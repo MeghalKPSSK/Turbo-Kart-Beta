@@ -69,6 +69,7 @@ def car_materials(paint, interior=False):
         "seat": principled("Cabin_Seat", (0.07, 0.035, 0.028), roughness=0.6),
         "paint": principled("VehiclePaint", paint, metallic=0.55, roughness=0.28, coat=1.0),
         "glass": tinted_glass() if interior else principled("Glass", (0.015, 0.02, 0.025), metallic=0.9, roughness=0.05),
+        "roofglass": principled("Canopy_Glass", (0.004, 0.006, 0.009), metallic=0.0, roughness=0.48, coat=0.08),
         "trim": principled("Trim_Black", (0.012, 0.012, 0.014), roughness=0.45),
         "rubber": principled("Tyre_Rubber", (0.02, 0.02, 0.022), roughness=0.82),
         "alloy": principled("Wheel_Alloy", (0.62, 0.64, 0.66), metallic=1.0, roughness=0.22),
@@ -95,16 +96,17 @@ COUPE_ZONES = ["tail", "deck", "deck", "rearglass", "cpillar", "window", "bpilla
                "windshield", "hood", "hood", "hood", "lamp", "nose"]
 
 CARS = {
-    # Front-engined sports coupe.
+    # Mid-engined hyper-GT: low visor canopy, deep side pods and a broad tail.
     "car_apex_gp": {
-        "aero": {"splitter": True, "skirts": True, "hood_vents": True, "fender_vents": True, "wing": "low", "diffuser": 4}, "pipes": [0.3, 0.42], "interior": True, "scallop": 0.05, "spokes": 10, "twin": False, "spoke_curve": 0.5, "haunch_rear": 0.045,
+        # Original design: flowing canopy, swollen wheel shoulders and flush side pods.
+        "aero": {"splitter": True, "skirts": True, "side_intakes": True, "door_airblade": True, "hood_vents": True, "fender_vents": True, "wing": "low", "diffuser": 6}, "open_roof": True, "driver": True, "levels": 2, "spacing": 0.12, "creases": {3: 0.04, 7: 0.08, 9: 0.03}, "pipes": [0.3, 0.42], "interior": True, "scallop": 0.11, "waist": 0.04, "spokes": 7, "twin": False, "spoke_curve": 0.5, "haunch_rear": 0.10, "haunch_front": 0.075,
         "face": {"lamp_sweep": 0.06, "tail": {"bar": False}},
-        "paint": (0.55, 0.02, 0.02), "wheel_radius": 0.345, "tyre_width": 0.27, "wheelbase": 2.66,
+        "paint": (0.78, 0.018, 0.025), "wheel_radius": 0.345, "tyre_width": 0.27, "wheelbase": 2.66,
         "stations": [
             (-2.25, 0.72, 0.42, 0.82, None, 0.0), (-2.17, 0.87, 0.32, 0.90, None, 0.0), (-1.85, 0.94, 0.22, 0.94, None, 0.0),
-            (-1.45, 0.96, 0.19, 0.95, 0.99, 0.62), (-0.98, 0.965, 0.18, 0.93, 1.19, 0.66), (-0.90, 0.965, 0.18, 0.93, 1.21, 0.665),
-            (-0.22, 0.965, 0.18, 0.905, 1.27, 0.69), (-0.16, 0.965, 0.18, 0.90, 1.27, 0.69), (0.46, 0.955, 0.18, 0.875, 1.15, 0.71),
-            (0.54, 0.955, 0.18, 0.87, 1.12, 0.715), (0.94, 0.95, 0.19, 0.85, 0.89, 0.74), (1.35, 0.945, 0.20, 0.80, None, 0.0),
+            (-1.45, 0.96, 0.19, 0.95, 0.99, 0.62), (-0.98, 0.965, 0.18, 0.93, 1.10, 0.66), (-0.90, 0.965, 0.18, 0.93, 1.13, 0.665),
+            (-0.22, 0.965, 0.18, 0.905, 1.17, 0.69), (-0.16, 0.965, 0.18, 0.90, 1.17, 0.69), (0.46, 0.955, 0.18, 0.875, 1.10, 0.71),
+            (0.54, 0.955, 0.18, 0.87, 1.07, 0.715), (0.94, 0.95, 0.19, 0.85, 0.89, 0.74), (1.35, 0.945, 0.20, 0.80, None, 0.0),
             (1.80, 0.92, 0.23, 0.72, None, 0.0), (2.08, 0.87, 0.28, 0.64, None, 0.0), (2.22, 0.77, 0.34, 0.56, None, 0.0),
             (2.27, 0.62, 0.40, 0.52, None, 0.0),
         ],
@@ -142,14 +144,14 @@ CARS = {
     },
     # Mid-engined supercar: low, wide and cab-forward.
     "car_northstar_gp": {
-        "aero": {"splitter": True, "skirts": True, "side_intakes": True, "wing": "high", "diffuser": 6}, "pipes": [0.1], "waist": 0.05, "interior": True, "scallop": 0.085, "spokes": 7, "haunch_rear": 0.05, "haunch_front": 0.07,
+        "aero": {"splitter": True, "skirts": True, "side_intakes": True, "hood_vents": True, "fender_vents": True, "canards": True, "wing": "high", "diffuser": 8}, "pipes": [0.1], "waist": 0.05, "interior": True, "scallop": 0.085, "spokes": 7, "haunch_rear": 0.05, "haunch_front": 0.07,
         "face": {"lamp_sweep": 0.08, "lamp_height": 0.07, "grille": 0.4, "tail": {"bar": True, "height": 0.045, "drop": 0.08}},
         "paint": (0.02, 0.10, 0.36), "wheel_radius": 0.35, "tyre_width": 0.30, "wheelbase": 2.70,
         "stations": [
             (-2.27, 0.78, 0.40, 0.74, None, 0.0), (-2.19, 0.93, 0.30, 0.82, None, 0.0), (-1.85, 1.00, 0.20, 0.86, None, 0.0),
-            (-1.25, 1.00, 0.17, 0.86, 0.90, 0.60), (-0.75, 1.00, 0.16, 0.85, 1.10, 0.64), (-0.67, 1.00, 0.16, 0.85, 1.12, 0.645),
-            (-0.10, 1.00, 0.16, 0.83, 1.16, 0.67), (-0.04, 1.00, 0.16, 0.83, 1.16, 0.67), (0.55, 0.995, 0.16, 0.80, 1.06, 0.69),
-            (0.63, 0.995, 0.16, 0.795, 1.03, 0.695), (1.12, 0.99, 0.17, 0.76, 0.80, 0.72), (1.50, 0.985, 0.18, 0.70, None, 0.0),
+            (-1.25, 1.00, 0.17, 0.86, 0.86, 0.60), (-0.75, 1.00, 0.16, 0.85, 0.94, 0.64), (-0.67, 1.00, 0.16, 0.85, 0.96, 0.645),
+            (-0.10, 1.00, 0.16, 0.83, 1.00, 0.67), (-0.04, 1.00, 0.16, 0.83, 1.00, 0.67), (0.55, 0.995, 0.16, 0.80, 0.94, 0.69),
+            (0.63, 0.995, 0.16, 0.795, 0.91, 0.695), (1.12, 0.99, 0.17, 0.76, 0.80, 0.72), (1.50, 0.985, 0.18, 0.70, None, 0.0),
             (1.90, 0.95, 0.21, 0.62, None, 0.0), (2.14, 0.88, 0.26, 0.55, None, 0.0), (2.25, 0.78, 0.31, 0.49, None, 0.0),
             (2.29, 0.64, 0.36, 0.45, None, 0.0),
         ],
@@ -345,13 +347,17 @@ def build_body(spec, mats):
         # Full ring: left side up to the top centre, then back down the right side.
         rings.append(left + right[::-1])
     count = len(rings[0])
-    sharp = {3: 0.7, 7: 0.88, 9: 0.72}                # rocker top, shoulder line, roof edge
+    sharp = spec.get("creases", {3: 0.7, 7: 0.88, 9: 0.72})  # rocker top, shoulder line, roof edge
     for index, zone in enumerate(zones):
         a, b = rings[index], rings[index + 1]
         for k in range(count):
             n = (k + 1) % count
-            face = mesh.faces.new((a[k], a[n], b[n], b[k]))
             band = k if k <= POINTS - 2 else count - 1 - k
+            # A roadster keeps the windscreen and rear deck but leaves the cabin open.
+            # Remove the roof and side glass strips from the cabin span.
+            if spec.get("open_roof") and zone in ("cpillar", "window", "bpillar", "apillar") and band >= 8:
+                continue
+            face = mesh.faces.new((a[k], a[n], b[n], b[k]))
             face.material_index = zone_material(zone, band)
             point = k if k <= POINTS - 1 else count - k
             if point in sharp:
@@ -375,6 +381,8 @@ def build_body(spec, mats):
     bpy.context.scene.collection.objects.link(body)
     for key in ("paint", "glass", "trim"):
         data.materials.append(mats[key])
+    if spec.get("glass_roof"):
+        data.materials.append(mats["roofglass"])
     subsurf = body.modifiers.new("Smooth", "SUBSURF")
     subsurf.levels = spec.get("levels", 2)
     subsurf.render_levels = spec.get("levels", 2)
@@ -977,6 +985,32 @@ def build_cabin(spec, mats):
         centre = Vector((hoop_x, hoop_w * math.cos(a), floor + (hoop_top - floor) * math.sin(a) ** 0.6))
         sections.append([tuple(centre + Vector(offset)) for offset in ((0.02, 0, 0.02), (-0.02, 0, 0.02), (-0.02, 0, -0.02), (0.02, 0, -0.02))])
     sweep(sections, "RollHoop", mats["chrome"], angle=0.9)
+    if spec.get("driver"):
+        # A compact seated race driver, placed on the wheel side of the cockpit.
+        suit = principled("Driver_Suit", (0.018, 0.035, 0.052), roughness=0.72)
+        helmet = principled("Driver_Helmet", (0.72, 0.018, 0.024), metallic=0.28, roughness=0.2, coat=0.8)
+        visor = principled("Driver_Visor", (0.008, 0.016, 0.023), metallic=0.72, roughness=0.12, coat=0.7)
+        accent = principled("Driver_Accent", (0.92, 0.68, 0.08), metallic=0.25, roughness=0.35)
+        driver_y = reach * 0.52
+        torso = (seat_x - 0.02, driver_y, floor + 0.34)
+        shoulder_z = floor + 0.52
+        hand_x, hand_z = cowl - 0.55, belt - 0.01
+        ellipsoid(torso, (0.20, 0.17, 0.27), suit, "Driver_Torso")
+        ellipsoid((seat_x - 0.08, driver_y, floor + 0.68), (0.145, 0.14, 0.16), helmet, "Driver_Helmet")
+        # Forward facing visor, with a narrow highlight band.
+        ellipsoid((seat_x + 0.045, driver_y, floor + 0.69), (0.055, 0.112, 0.075), visor, "Driver_Visor")
+        ellipsoid((seat_x + 0.087, driver_y, floor + 0.744), (0.018, 0.073, 0.009), accent, "Helmet_Trim")
+        for side in (-1, 1):
+            shoulder = (seat_x + 0.02, driver_y + side * 0.12, shoulder_z)
+            elbow = (seat_x + 0.18, driver_y + side * 0.17, (shoulder_z + hand_z) * 0.5 + 0.035)
+            hand = (hand_x, driver_y + side * 0.13, hand_z)
+            # Ellipsoids aligned between joints form soft suit sleeves and gloved hands.
+            for start, end, radius, name in ((shoulder, elbow, 0.065, "Driver_UpperArm"), (elbow, hand, 0.052, "Driver_Forearm")):
+                delta = Vector(end) - Vector(start)
+                obj = ellipsoid((Vector(start) + Vector(end)) * 0.5, (radius, radius, delta.length * 0.62), suit, name)
+                obj.rotation_mode = "QUATERNION"
+                obj.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(delta.normalized())
+            ellipsoid(hand, (0.055, 0.047, 0.045), suit, "Driver_Glove")
 
 
 def plan_strip(spec, x0, x1, inset, z, width, thick, material, name, taper=0.0):
@@ -1083,15 +1117,43 @@ def build_aero_package(skin, spec, mats):
                 sx = x - 0.05 - slat * 0.06
                 skin.ribbon(line((sx, 0, z - 0.07), (sx - 0.03, 0, z + 0.05), 0.02), (0, -side, 0), 0.014, mats["carbon"], "FenderVentSlat", lift=0.009)
     if aero.get("side_intakes"):
-        # Mid-engined: a deep intake cut into the body ahead of each rear wheel.
-        x = -half + clear + 0.02
+        # Mid-engined: a deep intake ahead of each rear wheel. The Apex gets a curved,
+        # inset mouth with a body-colour aero blade that sweeps across the door into it.
+        # Move the mouth ahead of the rear wheel so the projector cannot hit the arch liner.
+        x = -half + clear + (0.42 if aero.get("door_airblade") else 0.02)
         for side in (1, -1):
-            low = value_at(spec, x, 2) + 0.2
-            high = value_at(spec, x, 3) - 0.06
-            skin.patch([(x, 0, low), (x + 0.42, 0, low + 0.1), (x + 0.5, 0, high - 0.04), (x, 0, high)], (0, -side, 0), mats["trim"], "SideIntake", lift=0.004)
-            for slat in range(2):
-                z = low + (high - low) * (slat + 1) / 3
-                skin.ribbon(line((x + 0.02, 0, z), (x + 0.42, 0, z + 0.03), 0.02), (0, -side, 0), 0.016, mats["carbon"], "IntakeBlade", lift=0.012)
+            low = value_at(spec, x, 2) + (0.24 if aero.get("door_airblade") else 0.2)
+            high = value_at(spec, x, 3) - (0.12 if aero.get("door_airblade") else 0.06)
+            if aero.get("door_airblade"):
+                # Flush teardrop mouth projected as one continuous polygon onto the side panel.
+                cx = x + 0.20
+                cz = low + (high - low) * 0.48
+                mesh = bmesh.new()
+                hits = []
+                for step in range(40):
+                    angle = math.tau * step / 40
+                    px = cx + 0.22 * math.cos(angle)
+                    pz = cz + 0.082 * math.sin(angle) * (0.78 + 0.22 * math.cos(angle))
+                    hit = skin.cast((px, 0, pz), (0, -side, 0), grazing=0.01)
+                    if not hit:
+                        hits = []
+                        break
+                    hits.append((mesh.verts.new(hit[0] + hit[1] * 0.006), hit[1]))
+                if len(hits) == 40:
+                    face = mesh.faces.new([hit[0] for hit in hits])
+                    face.normal_update()
+                    normal = sum((hit[1] for hit in hits), Vector()).normalized()
+                    if face.normal.dot(normal) < 0:
+                        face.normal_flip()
+                    finish(mesh, "SideIntake", mats["trim"], angle=1.4, recalc=False)
+                else:
+                    mesh.free()
+            else:
+                skin.patch([(x, 0, low), (x + 0.42, 0, low + 0.1), (x + 0.5, 0, high - 0.04), (x, 0, high)], (0, -side, 0), mats["trim"], "SideIntake", lift=0.004)
+            if not aero.get("door_airblade"):
+                for slat in range(2):
+                    z = low + (high - low) * (slat + 1) / 3
+                    skin.ribbon(line((x + 0.02, 0, z), (x + 0.42, 0, z + 0.03), 0.02), (0, -side, 0), 0.016, mats["carbon"], "IntakeBlade", lift=0.012)
     if aero.get("stripes"):
         marks = spec["marks"]
         runs = []
@@ -1206,11 +1268,23 @@ def join(objects, name):
 def assemble(asset_id, wheels):
     scene = bpy.context.scene
     wheel_objects = {id(part) for parts in wheels.values() for part in parts}
-    body_parts = [obj for obj in scene.objects if obj.type == "MESH" and id(obj) not in wheel_objects]
+    # A bike's rider (see build_street_bikes.build_rider) is kept apart from the body. Its
+    # parts are freed from the build-time rig first, keeping where they are, so they are
+    # turned with every other mesh below; a fresh rig at the origin collects them at the end.
+    rider = next((obj for obj in scene.objects if obj.name == "RiderRig"), None)
+    riders = []
+    if rider:
+        riders = [obj for obj in scene.objects if obj.type == "MESH" and obj.parent is rider]
+        for part in riders:
+            world = part.matrix_world.copy()
+            part.parent = None
+            part.matrix_world = world
+        bpy.data.objects.remove(rider)
+    body_parts = [obj for obj in scene.objects if obj.type == "MESH" and id(obj) not in wheel_objects and obj not in riders]
     body = join(body_parts, "Body")
     root = bpy.data.objects.new(f"Vehicle_{asset_id}", None)
     scene.collection.objects.link(root)
-    meshes = [body]
+    meshes = [body] + riders
     pivots = []
     for key, parts in wheels.items():
         centre = parts[0].location.copy()      # the tyre sits on the axle centre
@@ -1230,6 +1304,12 @@ def assemble(asset_id, wheels):
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     body.parent = root
+    if riders:
+        rig = bpy.data.objects.new("RiderRig", None)
+        scene.collection.objects.link(rig)
+        rig.parent = root
+        for part in riders:
+            part.parent = rig
     for key, wheel, _ in pivots:
         pivot = bpy.data.objects.new(f"WheelPivot_{key}", None)
         scene.collection.objects.link(pivot)

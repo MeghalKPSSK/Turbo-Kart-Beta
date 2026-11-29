@@ -110,13 +110,13 @@ export const ROAD_VEHICLES = [
     },
     {
         id: 'car_apex_gp',
-        dims: carDims({ wheelbase: 2.66, track: 0.795, radius: 0.345, length: 4.52, width: 1.93, roof: 1.27, cabin: [-1.45, 0.94], cabinWidth: 0.74, wing: { z: -1.97, top: 1.25, halfWidth: 0.76 } }),
+        dims: carDims({ wheelbase: 2.66, track: 0.795, radius: 0.345, length: 4.52, width: 1.93, roof: 1.17, cabin: [-1.45, 0.94], cabinWidth: 0.74, wing: { z: -1.97, top: 1.25, halfWidth: 0.76 } }),
         name: 'Apex GT',
         type: 'CAR',
         model: 'car_apex_gp.glb',
-        description: 'A front-engined sports coupe: balanced, quick and happy to slide.',
+        description: 'A mid-engined hyper-GT with a teardrop canopy, formed side pods and track aero.',
         stats: { speed: 5, acceleration: 4, handling: 4, armor: 3 },
-        defaultPaint: 0xe83e2d
+        defaultPaint: 0xff7a24
     },
     {
         id: 'car_vector_gp',
@@ -140,11 +140,11 @@ export const ROAD_VEHICLES = [
     },
     {
         id: 'car_northstar_gp',
-        dims: carDims({ wheelbase: 2.7, track: 0.815, radius: 0.35, length: 4.56, width: 2.0, roof: 1.16, cabin: [-1.25, 1.12], cabinWidth: 0.72, wing: { z: -1.99, top: 1.3, halfWidth: 0.91 } }),
+        dims: carDims({ wheelbase: 2.7, track: 0.815, radius: 0.35, length: 4.56, width: 2.0, roof: 1.01, cabin: [-1.25, 1.12], cabinWidth: 0.72, wing: { z: -1.99, top: 1.3, halfWidth: 0.91 } }),
         name: 'Northstar S',
         type: 'CAR',
         model: 'car_northstar_gp.glb',
-        description: 'A low, wide mid-engined supercar: the fastest machine in the league.',
+        description: 'A cab-forward hypercar with deep side channels, active aero and the fastest pull in the league.',
         stats: { speed: 5, acceleration: 4, handling: 4, armor: 4 },
         defaultPaint: 0x176bdb
     }

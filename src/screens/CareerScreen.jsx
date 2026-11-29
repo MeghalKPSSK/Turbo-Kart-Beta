@@ -52,7 +52,7 @@ export default function CareerScreen({ profile, selectedId, onSelect, onBack, on
                     const earned = stars[item.id] || 0;
                     return (
                         <button key={item.id} className={`story-card ${item.id === selectedId ? 'selected' : ''} ${open ? '' : 'locked'}`} disabled={!open} onClick={() => onSelect(item.id)} style={{ '--course-tone': track.tone, '--course-sky': track.sky }}>
-                            <div className="story-card-art"><div className="course-art-ridge" /><div className="course-art-road" /><span>EVENT {pad2(index + 1)} · {EVENT_TYPES[item.type].label}</span><b><Stars count={earned} /></b></div>
+                            <div className="story-card-art"><div className="course-art-ridge" /><div className="course-art-road" /><span>EVENT {pad2(index + 1)} · {item.vehicleType} · {EVENT_TYPES[item.type].label}</span><b><Stars count={earned} /></b></div>
                             <div className="story-card-copy"><small>{track.name} · {track.biome}</small><strong>{item.name}</strong><p>{item.brief}</p><div><span>{item.type === 'takedown' ? `${item.timeLimit || 120} SECONDS` : item.type === 'elimination' ? 'LAST ONE RUNNING' : `${eventLaps(item)} LAPS`}</span><span>{earned === 3 ? 'MASTERED' : earned ? 'CLEARED' : 'NEW'}</span></div></div>
                         </button>
                     );

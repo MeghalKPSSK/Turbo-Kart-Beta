@@ -36,7 +36,9 @@ const _sunRight = new THREE.Vector3();
 const _sunUp = new THREE.Vector3();
 const _sunAnchor = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
-const HEADLIGHT = 95;        // candela of the player's headlight beam
+const HEADLIGHT = 95;
+const RIDER_SLIDE_SHARE = 0.93;   // how much of the sliding bike's speed a fallen rider keeps
+const RIDER_DRIFT_DECAY = 2.2;    // how quickly the sideways throw dies away (per second)        // candela of the player's headlight beam
 const MAX_STEPS_PER_FRAME = Math.ceil(MAX_FRAME_TIME / FIXED_DT);
 
 function loadAsset(filename) {
@@ -377,7 +379,7 @@ export class RoadRaceGame {
                 pos: new THREE.Vector3(), quat: new THREE.Quaternion(),
                 smokeTimer: 0, wasWrecked: false, crew: isPlayer ? 'YOU' : rival.crew,
                 police: Boolean(rival?.police), eliminated: false, eliminatedAt: null, beacon: null,
-                paint: isPlayer ? this.paint : rival.paint, shattered: false, burning: 0, ground
+                paint: isPlayer ? this.paint : rival.paint, shattered: false, burning: 0, ground, riderAnimation: null
             };
             if (racer.police) racer.beacon = this.addBeacon(visual, vehicleInfo);
             if (info.city) racer.lights = this.addLights(visual, vehicleInfo, isPlayer);
@@ -802,8 +804,8 @@ export class RoadRaceGame {
                 this.onTakedown(ev);
             } else if (ev.type === 'destroyed') {
                 const racer = this.racers.find((r) => r.vehicle === ev.vehicle);
-                this.explosion(ev.vehicle.position);
-                if (racer?.isPlayer) { this.showBanner('WRECKED', 'Your car took too much damage', 'wrecked', 2); this.audio.wrecked(); this.cameraRig.addShake(1); this.countWreck(); }
+                if (racer?.info.type !== 'BIKE') this.explosion(ev.vehicle.position);
+                if (racer?.isPlayer) { this.showBanner('WRECKED', 'Your vehicle took too much damage', 'wrecked', 2); this.audio.wrecked(); this.cameraRig.addShake(1); this.countWreck(); }
             }
         }
     }
@@ -811,7 +813,7 @@ export class RoadRaceGame {
     onTakedown(ev) {
         const attacker = this.racers.find((r) => r.vehicle === ev.attacker);
         const victim = this.racers.find((r) => r.vehicle === ev.victim);
-        this.explosion(ev.victim.position, 0.7);
+        if (victim?.info.type !== 'BIKE') this.explosion(ev.victim.position, 0.7);
         if (attacker?.isPlayer) {
             this.takedowns += 1;
             this.score += 500;
@@ -1094,24 +1096,123 @@ export class RoadRaceGame {
         });
     }
 
-    // What a wreck looks like. A bike breaks apart: the model is hidden and its pieces fly.
-    // A car is thrown over (see Vehicle.wreck) and burns until it is back in the race.
+    // Bikes stay intact. Their rider separates, tumbles, gets up, then runs back to the bike.
+    startRiderFall(racer) {
+        const { visual, vehicle } = racer;
+        const group = visual.riderGroup;
+        if (!group || visual.riderDetached) return;
+        group.updateWorldMatrix(true, true);
+        this.scene.attach(group);
+        visual.riderDetached = true;
+        const forward = new THREE.Vector3(vehicle.forward.x, 0, vehicle.forward.z).normalize();
+        const side = new THREE.Vector3(forward.z, 0, -forward.x).normalize().multiplyScalar(Math.random() < 0.5 ? -1 : 1);
+        const velocity = vehicle.velocity;
+        const speed = Math.hypot(velocity.x, velocity.z);
+        racer.riderAnimation = {
+            elapsed: 0,
+            // The rider is thrown off sideways and slides down the road alongside the bike (see
+            // updateRiderFall), so getting up and running back to it is a few strides, not a sprint.
+            velocity: new THREE.Vector3(0, 1.2 + Math.min(1.8, speed * 0.025), 0),
+            drift: side.clone().multiplyScalar(2.4),
+            side: Math.sign(side.x * forward.z - side.z * forward.x) || 1,
+            grounded: false
+        };
+    }
+
+    // A fallen rider skids along with the bike (a little slower, so they end up just behind it)
+    // and drifts off to one side as they were thrown.
+    slideRider(racer, state, group, dt) {
+        const bike = racer.vehicle.velocity;
+        state.drift.multiplyScalar(Math.exp(-RIDER_DRIFT_DECAY * dt));
+        group.position.x += (bike.x * RIDER_SLIDE_SHARE + state.drift.x) * dt;
+        group.position.z += (bike.z * RIDER_SLIDE_SHARE + state.drift.z) * dt;
+    }
+
+    updateRiderFall(racer, dt) {
+        const state = racer.riderAnimation;
+        const group = racer.visual.riderGroup;
+        if (!state || !group || dt <= 0) return;
+        state.elapsed += dt;
+        const road = this.model.roadPoint(racer.tracker.s, racer.tracker.lane);
+        const groundY = road.y + 0.42;
+        const elapsed = state.elapsed;
+        const upright = racer.quat.clone();
+        const sideFall = upright.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 0, state.side * 1.18)));
+        const swing = Math.sin(elapsed * 13);
+
+        if (elapsed < 0.72 && !state.grounded) {
+            state.velocity.y -= this.model.gravity * dt;
+            this.slideRider(racer, state, group, dt);
+            group.position.y += state.velocity.y * dt;
+            if (group.position.y <= groundY) {
+                group.position.y = groundY;
+                state.velocity.y = Math.max(0, -state.velocity.y * 0.12);
+                state.grounded = true;
+            }
+            const tumble = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), state.side * dt * 2.4);
+            group.quaternion.premultiply(tumble);
+        } else if (elapsed < 1.4) {
+            state.grounded = true;
+            this.slideRider(racer, state, group, dt);
+            group.position.y += (groundY - group.position.y) * Math.min(1, dt * 8);
+            group.quaternion.slerp(sideFall, Math.min(1, dt * 5));
+        } else if (elapsed < 2.0) {
+            const t = THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1);
+            group.position.lerpVectors(new THREE.Vector3(group.position.x, groundY, group.position.z), racer.pos, t * 0.12);
+            group.position.y += (racer.pos.y - group.position.y) * Math.min(1, dt * 4);
+            group.quaternion.slerp(upright, Math.min(1, dt * 3.2));
+        } else if (elapsed < 3.12) {
+            const t = THREE.MathUtils.smoothstep((elapsed - 2.0) / 1.12, 0, 1);
+            group.position.lerp(racer.pos, Math.min(1, dt * (1.8 + t * 3.5)));
+            group.position.y += Math.sin(elapsed * 16) * 0.025;
+            group.quaternion.slerp(upright, Math.min(1, dt * 4.2));
+        } else {
+            this.rejoinRider(racer);
+        }
+        if (racer.riderAnimation) {
+            const run = elapsed >= 2.0;
+            for (const [index, arm] of racer.visual.riderArms.entries()) {
+                const side = index === 0 ? 1 : -1;
+                const target = run ? swing * side * 0.48 : elapsed < 0.72 ? side * 0.8 : elapsed < 1.4 ? side * 0.2 : side * (1 - THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1)) * 0.75;
+                arm.rotation.x += (target - arm.rotation.x) * Math.min(1, dt * 8);
+                arm.rotation.z += (side * (run ? 0.08 : 0.24) - arm.rotation.z) * Math.min(1, dt * 5);
+            }
+            for (const [index, leg] of racer.visual.riderLegs.entries()) {
+                const side = index === 0 ? 1 : -1;
+                const target = run ? -swing * side * 0.52 : elapsed < 0.72 ? -side * 0.55 : elapsed < 1.4 ? side * 0.12 : side * (1 - THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1)) * 0.55;
+                leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 8);
+            }
+        }
+    }
+
+    rejoinRider(racer) {
+        const group = racer.visual.riderGroup;
+        if (!group || !racer.visual.riderDetached) return;
+        racer.visual.root.updateWorldMatrix(true, true);
+        racer.visual.lean.attach(group);
+        group.position.copy(racer.visual.riderHomePosition || new THREE.Vector3());
+        group.quaternion.copy(racer.visual.riderHomeQuaternion || new THREE.Quaternion());
+        group.scale.copy(racer.visual.riderHomeScale || new THREE.Vector3(1, 1, 1));
+        racer.visual.riderDetached = false;
+        racer.riderAnimation = null;
+    }
+
+    // A car rolls and smokes. A bike slides down and its rider is animated independently.
     updateWreck(racer, dt) {
         const { vehicle } = racer;
         const wrecked = vehicle.mode === 'wrecked';
         if (wrecked && !racer.wasWrecked) {
             if (racer.info.type === 'BIKE') {
-                racer.shattered = true;
-                this.wreckFx.burst(racer.pos, vehicle.velocity, racer.paint, 18);
-                this.explosion(racer.pos, 0.8);
+                this.startRiderFall(racer);
             } else {
                 racer.burning = 60;
             }
         }
         if (!wrecked && racer.wasWrecked) {
-            racer.shattered = false;
+            if (racer.info.type === 'BIKE') this.rejoinRider(racer);
             racer.burning = Math.min(racer.burning || 0, 0.8);    // the fire dies as it rejoins
         }
+        if (racer.riderAnimation) this.updateRiderFall(racer, dt);
         racer.wasWrecked = wrecked;
         if (racer.burning > 0 && dt > 0) {
             racer.burning -= dt;

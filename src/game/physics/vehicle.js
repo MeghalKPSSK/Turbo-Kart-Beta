@@ -334,7 +334,8 @@ export class Vehicle {
         // drift never jolts the car.
         const flatSpeed = Math.hypot(vel.x, vel.z);
         const driftIntent = !wrecked && input.handbrake && flatSpeed > DRIFT_MIN_SPEED && vf > 0 && this.groundedCount >= 2;
-        this.driftBlend += ((driftIntent ? 1 : 0) - this.driftBlend) * Math.min(1, (driftIntent ? 7 : 4.5) * dt);
+        const driftResponse = spec.isBike ? (driftIntent ? 4.2 : 2.8) : (driftIntent ? 7 : 4.5);
+        this.driftBlend += ((driftIntent ? 1 : 0) - this.driftBlend) * Math.min(1, driftResponse * dt);
         if (this.driftBlend < 0.004) this.driftBlend = 0;
         const drift = this.driftBlend;
         // How fast the direction of travel is turning (needed to hold a slip angle).
@@ -572,10 +573,14 @@ export class Vehicle {
             scrub += latForce * (lx * uvx + ly * uvy + lz * uvz);
         }
 
-        // Drifting keeps its speed: cancel most of the drag the sideways tyre forces would
-        // cause once the nose points away from the direction of travel.
-        if (drift > 0 && scrub < 0 && this.speedAbs > 4) {
-            const give = -scrub * 0.9 * drift * dt;
+        // A tyre's lateral force is not quite perpendicular to the car's travel direction,
+        // especially while steering. Return most of that projection in a clean turn so cornering
+        // does not act like an invisible brake. Keep the full correction tied to handbrake drift,
+        // and fade the clean-turn correction out when the car is genuinely sliding.
+        if (scrub < 0 && this.speedAbs > 4) {
+            const cleanCorner = handbrake ? 0 : clamp((0.5 - Math.abs(this.slipAngle)) / 0.4, 0, 1);
+            const scrubRecovery = drift > 0 ? 0.9 * drift : 0.72 * cleanCorner;
+            const give = -scrub * scrubRecovery * dt;
             body.applyImpulse({ x: uvx * give, y: uvy * give, z: uvz * give }, true);
         }
 
@@ -814,15 +819,18 @@ export class Vehicle {
     wreck(away, severity = 1, duration = 1.6) {
         if (this.mode === 'wrecked') return;
         this.mode = 'wrecked';
-        this.wreckTimer = duration;
+        const bikeCrash = this.spec.isBike;
+        this.wreckTimer = bikeCrash ? Math.max(duration, 3.35) : duration;
         const m = this.spec.mass;
         const v = this.body.linvel();
         const flatSpeed = Math.hypot(v.x, v.z);
-        const up = 3.2 + Math.min(4.5, flatSpeed * 0.07) * severity;
-        this.body.applyImpulse({ x: away.x * m * 3.5, y: m * up, z: away.z * m * 3.5 }, true);
-        const spin = (4 + 5 * severity) * (Math.random() < 0.5 ? -1 : 1);
+        const up = bikeCrash ? 1.0 + Math.min(2.1, flatSpeed * 0.035) * severity
+            : 3.2 + Math.min(4.5, flatSpeed * 0.07) * severity;
+        const shove = bikeCrash ? 1.45 : 3.5;
+        this.body.applyImpulse({ x: away.x * m * shove, y: m * up, z: away.z * m * shove }, true);
+        const spin = (bikeCrash ? 2.2 + 1.8 * severity : 4 + 5 * severity) * (Math.random() < 0.5 ? -1 : 1);
         // A car is rolled hard enough to go right over; a bike only needs to be thrown.
-        const roll = this.spec.isBike ? 0.35 : 1.0;
+        const roll = bikeCrash ? 0.12 : 1.0;
         this.body.applyTorqueImpulse({
             x: this.forward.x * m * 1.4 * spin * roll + this.up.x * this.spec.inertia.y * spin * 0.5,
             y: this.forward.y * m * 1.4 * spin * roll + this.up.y * this.spec.inertia.y * spin * 0.5,

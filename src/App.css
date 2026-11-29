@@ -91,6 +91,7 @@ button:focus-visible { outline: 2px solid #ffe28e; outline-offset: 3px; }
 .segmented-control { display: flex; gap: 8px; margin-bottom: 15px; }
 .segmented-control button { min-width: 92px; height: 34px; color: #879497; background: rgba(226, 239, 235, .035); border: 1px solid rgba(226, 239, 235, .12); font-size: 9px; font-weight: 700; letter-spacing: .12em; cursor: pointer; }
 .segmented-control button.active { color: #ffc08b; border-color: rgba(240, 142, 83, .62); background: rgba(226, 111, 57, .1); }
+.garage-class-lock { margin: 0 0 15px; padding: 10px 12px; color: #ffc08b; background: rgba(226, 111, 57, .08); border: 1px solid rgba(240, 142, 83, .38); font-size: 9px; font-weight: 700; letter-spacing: .14em; }
 .vehicle-card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
 .vehicle-option { min-height: 118px; padding: 14px; text-align: left; position: relative; color: #ecf0ed; background: #151e22; border: 1px solid rgba(222, 235, 231, .09); cursor: pointer; }
 .vehicle-option.selected { border-color: #e58c52; background: linear-gradient(135deg, rgba(224, 124, 67, .14), rgba(21, 30, 34, .86)); }

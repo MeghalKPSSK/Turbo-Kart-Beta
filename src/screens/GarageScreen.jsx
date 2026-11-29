@@ -26,8 +26,9 @@ function StatRow({ label, value }) {
     );
 }
 
-export default function GarageScreen({ profile, continueLabel, vehicle, paint, category, upgrades, onCategory, onVehicle, onPaint, onUpgrade, onBuy, onBack, onContinue }) {
-    const garageVehicles = useMemo(() => ROAD_VEHICLES.filter((item) => item.type === category), [category]);
+export default function GarageScreen({ profile, continueLabel, vehicle, paint, category, lockedCategory = null, upgrades, onCategory, onVehicle, onPaint, onUpgrade, onBuy, onBack, onContinue }) {
+    const activeCategory = lockedCategory || category;
+    const garageVehicles = useMemo(() => ROAD_VEHICLES.filter((item) => item.type === activeCategory), [activeCategory]);
     const specNow = useMemo(() => buildVehicleSpec(vehicle, upgrades), [vehicle, upgrades]);
     const describeWith = (key, level) => describeSpec(buildVehicleSpec(vehicle, { ...upgrades, [key]: level }));
     const selectedPaint = PAINT_COLORS.find((item) => item.color === paint) || PAINT_COLORS[0];
@@ -47,9 +48,11 @@ export default function GarageScreen({ profile, continueLabel, vehicle, paint, c
                 </div>
                 <div className="garage-controls">
                     <div className="section-kicker">01 / CHOOSE YOUR CLASS</div>
-                    <div className="segmented-control">
-                        {['BIKE', 'CAR'].map((item) => <button key={item} className={category === item ? 'active' : ''} onClick={() => onCategory(item)}>{item === 'BIKE' ? 'BIKES' : 'CARS'}</button>)}
-                    </div>
+                    {lockedCategory
+                        ? <div className="garage-class-lock">CAREER EVENT CLASS · {lockedCategory} RACE</div>
+                        : <div className="segmented-control">
+                            {['BIKE', 'CAR'].map((item) => <button key={item} className={category === item ? 'active' : ''} onClick={() => onCategory(item)}>{item === 'BIKE' ? 'BIKES' : 'CARS'}</button>)}
+                        </div>}
                     <div className="vehicle-card-grid">
                         {garageVehicles.map((item, index) => (
                             <button key={item.id} className={`vehicle-option ${item.id === vehicle.id ? 'selected' : ''} ${ownsVehicle(profile, item.id) ? '' : 'unowned'}`} onClick={() => onVehicle(item)}>

@@ -44,7 +44,19 @@ export const EVENT_TYPES = {
     pursuit: { label: 'POLICE PURSUIT', rule: 'Finish the run with pursuit units on your tail. Three wrecks and you are busted.' }
 };
 
-const event = (id, type, trackId, name, brief, extra = {}) => ({ id, type, trackId, name, brief, ...extra });
+// Each event has one vehicle class, and the entire grid is built from that class.
+// Alternate classes through the campaign while keeping each boss in their signature class.
+const EVENT_VEHICLE_TYPES = {
+    street: ['BIKE', 'BIKE', 'CAR', 'BIKE', 'BIKE', 'BIKE'],
+    club: ['CAR', 'BIKE', 'CAR', 'CAR', 'CAR', 'CAR'],
+    pro: ['BIKE', 'CAR', 'BIKE', 'CAR', 'CAR', 'BIKE'],
+    elite: ['CAR', 'BIKE', 'CAR', 'BIKE', 'CAR', 'CAR'],
+    legend: ['BIKE', 'CAR', 'BIKE', 'CAR', 'CAR', 'CAR']
+};
+const event = (id, type, trackId, name, brief, extra = {}) => {
+    const [tier, number] = id.split('-');
+    return { id, type, trackId, name, brief, vehicleType: EVENT_VEHICLE_TYPES[tier][Number(number) - 1], ...extra };
+};
 
 export const CAREER_TIERS = [
     {
@@ -166,10 +178,15 @@ export function driverLevel(xp = 0) {
 
 // ----------------------------------------------------------------------------- race setup
 
-const rival = (entry, tweak = {}) => {
+const rival = (entry, tweak = {}, vehicleType = null, index = 0) => {
     const style = DRIVING_STYLES[entry.style];
+    const classVehicles = vehicleType ? ROAD_VEHICLES.filter((vehicle) => vehicle.type === vehicleType) : null;
+    const signature = ROAD_VEHICLES.find((vehicle) => vehicle.id === entry.vehicleId);
+    const vehicleId = classVehicles
+        ? (signature?.type === vehicleType ? signature.id : classVehicles[index % classVehicles.length].id)
+        : entry.vehicleId;
     return {
-        name: entry.name, paint: entry.paint, vehicleId: entry.vehicleId, crew: entry.crew || 'FREE AGENTS', police: Boolean(entry.police),
+        name: entry.name, paint: entry.paint, vehicleId, crew: entry.crew || 'FREE AGENTS', police: Boolean(entry.police),
         power: tweak.power || 1,
         profile: { aggression: style.aggression, skill: style.skill + (tweak.skill || 0), hunter: style.hunter || 0, block: Boolean(style.block), nitroBias: style.nitroBias || 1 }
     };
@@ -208,23 +225,25 @@ export function eventRace(item) {
     const boss = { ...tier.crew.boss, crew: tier.crew.name };
     const pace = 0.9 + 0.045 * item.tierIndex;
     const power = 0.94 + 0.055 * item.tierIndex;
-    const field = ROSTER.map((entry) => rival(entry));
-    const base = { type: item.type, laps: eventLaps(item), pace, power, targets: item.targets };
+    const vehicleType = item.vehicleType || 'CAR';
+    const field = ROSTER.map((entry, index) => rival(entry, {}, vehicleType, index));
+    const bossRival = rival(boss, { skill: 0.03, power: 1.04 }, vehicleType, 0);
+    const base = { type: item.type, vehicleType, laps: eventLaps(item), pace, power, targets: item.targets };
     switch (item.type) {
         case 'timeTrial':
             return { ...base, rivals: [], targets: trialTargets(item) };
         case 'duel':
-            return { ...base, rivals: [rival(boss, { skill: 0.03, power: 1.04 })], bossName: boss.name };
+            return { ...base, rivals: [bossRival], bossName: boss.name };
         case 'drift':
             return { ...base, rivals: field.slice(0, 3) };
         case 'takedown':
             return { ...base, laps: 99, timeLimit: item.timeLimit || 120, rivals: field };
         case 'elimination':
-            return { ...base, laps: 99, interval: 20, rivals: [rival(boss, { skill: 0.01 }), ...field.slice(1)] };
+            return { ...base, laps: 99, interval: 20, rivals: [rival(boss, { skill: 0.01 }, vehicleType), ...field.slice(1)] };
         case 'pursuit':
-            return { ...base, rivals: POLICE_UNITS.map((unit) => rival(unit, { power: 1.1 })), playerSlot: 0 };
+            return { ...base, rivals: POLICE_UNITS.map((unit, index) => rival(unit, { power: 1.1 }, vehicleType, index)), playerSlot: 0 };
         default:
-            return { ...base, rivals: [rival(boss, { skill: 0.01 }), ...field.slice(1)] };
+            return { ...base, rivals: [rival(boss, { skill: 0.01 }, vehicleType), ...field.slice(1)] };
     }
 }
 

@@ -448,6 +448,7 @@ def joint(a, b, c, near=0.22):
 def build_rider(spec, mats, grips):
     """An adult rider (about 1.78 m) in panelled race leathers with armour, boots, gloves and a
     full-face helmet. Every limb is one continuous surface from joint to joint."""
+    rider_parts_before = set(bpy.context.scene.objects)
     posture = spec["posture"]
     hips = Vector((-0.30, 0, 0.93))
     lean = {"tuck": 62, "half": 46, "upright": 24}[posture]
@@ -456,6 +457,8 @@ def build_rider(spec, mats, grips):
     shoulders = hips + spine * 0.52
     neck = shoulders + Vector((0.07, 0, 0.07))
     head = neck + Vector((0.09 if posture != "upright" else 0.04, 0, 0.12))
+    arm_parts_by_side = []
+    leg_parts_by_side = []
 
     # Torso: pelvis, waist, rib cage and shoulders as one shell, arched a little in the back.
     torso = hose([hips - spine * 0.1, hips, hips + spine * 0.26 + back * 0.03, shoulders + back * 0.015, shoulders + spine * 0.06],
@@ -469,6 +472,7 @@ def build_rider(spec, mats, grips):
     if posture != "upright":
         hose([shoulders + back * 0.1 - spine * 0.3, shoulders + back * 0.135 - spine * 0.12, shoulders + back * 0.12 + spine * 0.03],
              [(0, 0.03, 0.01), (0.55, 0.075, 0.045), (1, 0.045, 0.02)], "SpeedHump", mats["paint"], sides=14, smooth=5)
+    head_parts_start = set(bpy.context.scene.objects)
     hose([neck - Vector((0.03, 0, 0.05)), head - Vector((0.02, 0, 0.07))], 0.062, "Rider_Neck", mats["leather"], sides=12, smooth=0)
 
     # Helmet: a shell drawn forward into a chin bar, with a wrap-round visor and a rear spoiler.
@@ -496,8 +500,10 @@ def build_rider(spec, mats, grips):
     cars.sweep([[(head.x - 0.1, -0.06, head.z + 0.085), (head.x - 0.1, 0.06, head.z + 0.085), (head.x - 0.06, 0.05, head.z + 0.115), (head.x - 0.06, -0.05, head.z + 0.115)],
                 [(head.x - 0.19, -0.04, head.z + 0.06), (head.x - 0.19, 0.04, head.z + 0.06), (head.x - 0.185, 0.035, head.z + 0.075), (head.x - 0.185, -0.035, head.z + 0.075)]],
                "HelmetSpoiler", mats["carbon"], angle=0.4)
+    head_parts = [obj for obj in bpy.context.scene.objects if obj not in head_parts_start and obj.type == "MESH"]
 
     for index, side in enumerate((1, -1)):
+        arm_start = set(bpy.context.scene.objects)
         out = Vector((0, side, 0))
         # Arm: shoulder to elbow to wrist as one sleeve, the elbow dropped and out.
         shoulder = shoulders + out * 0.195 - spine * 0.02
@@ -530,6 +536,10 @@ def build_rider(spec, mats, grips):
                 at = centre + axis * band * 0.02
                 hose([at - axis * 0.006, at + axis * 0.006], radius * 1.05, "StretchPanel", mats["leather"], sides=14, smooth=0, hint=(0, 0, 1))
 
+        arm_parts = [obj for obj in bpy.context.scene.objects if obj not in arm_start and obj.type == "MESH"]
+        arm_parts_by_side.append((arm_parts, shoulder, "L" if side > 0 else "R"))
+        leg_start = set(bpy.context.scene.objects)
+
         # Leg: thigh gripping the tank, knee forward, calf down to the boot on the peg.
         hip = hips + out * 0.11 + Vector((0.02, 0, -0.03))
         knee = Vector((0.13, side * 0.215, 0.7))
@@ -555,6 +565,34 @@ def build_rider(spec, mats, grips):
              [(0, 0.036, 0.04), (0.25, 0.048, 0.055), (0.7, 0.05, 0.04), (1, 0.034, 0.022)], "Rider_Boot", mats["boot"], sides=12, smooth=3)
         cars.ellipsoid(tuple(toe + Vector((-0.03, side * 0.045, 0.0))), (0.035, 0.012, 0.02), mats["trim"], "ToeSlider")
 
+        leg_parts_by_side.append(([obj for obj in bpy.context.scene.objects if obj not in leg_start and obj.type == "MESH"], hips, "L" if side > 0 else "R"))
+
+    # Keep the rider as a small articulated hierarchy: torso/head, two arm meshes and two
+    # leg meshes. The game can animate the joints after the rider leaves the bike.
+    articulated = {obj for parts, _, _ in arm_parts_by_side + leg_parts_by_side for obj in parts} | set(head_parts)
+    core_parts = [obj for obj in bpy.context.scene.objects if obj not in rider_parts_before and obj.type == "MESH" and obj not in articulated]
+    rig = bpy.data.objects.new("RiderRig", None)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.location = hips
+
+    def make_part(objects, name, pivot):
+        if not objects:
+            return
+        mesh = cars.join(objects, name)
+        bpy.context.scene.cursor.location = pivot
+        bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+        world = mesh.matrix_world.copy()
+        mesh.parent = rig
+        mesh.matrix_parent_inverse = rig.matrix_world.inverted()
+        mesh.matrix_world = world
+
+    make_part(core_parts, "RiderCore", hips)
+    make_part(head_parts, "RiderHead", neck)
+    for parts, pivot, suffix in arm_parts_by_side:
+        make_part(parts, f"RiderArm_{suffix}", pivot)
+    for parts, pivot, suffix in leg_parts_by_side:
+        make_part(parts, f"RiderLeg_{suffix}", pivot)
+
 
 def build(asset_id):
     spec = BIKES[asset_id]
@@ -571,8 +609,10 @@ def build(asset_id):
 
 def scale_up():
     """Scales the whole model about the origin and bakes it in."""
+    # Only top-level objects: a child (the rider's parts under their rig) is carried by its
+    # parent, and scaling it as well would scale it twice.
     for obj in bpy.context.scene.objects:
-        if obj.type != "MESH":
+        if obj.parent is not None:
             continue
         obj.location = obj.location * SCALE
         obj.scale = obj.scale * SCALE

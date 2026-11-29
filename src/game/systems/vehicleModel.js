@@ -11,6 +11,16 @@ import * as THREE from 'three';
 const _box = new THREE.Box3();
 const _size = new THREE.Vector3();
 
+function springTo(visual, key, target, dt, stiffness = 42, damping = 13) {
+    const motion = visual.motion || (visual.motion = {});
+    const state = motion[key] || (motion[key] = { value: 0, velocity: 0 });
+    const step = Math.min(dt, 0.05);
+    const acceleration = (target - state.value) * stiffness - state.velocity * damping;
+    state.velocity += acceleration * step;
+    state.value += state.velocity * step;
+    return state.value;
+}
+
 function paintMaterial(source, color) {
     const material = source.clone();
     if ((material.name || '').toLowerCase().includes('vehiclepaint')) {
@@ -57,11 +67,33 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
     const bodyGroup = new THREE.Group();
     bodyGroup.name = 'VehicleBody';
     bodyGroup.scale.copy(rootScale);
+    const isBike = pivots.length > 0 && pivots.every((pivot) => pivot.name.includes('Front') || pivot.name.includes('Rear'))
+        && pivots.every((pivot) => Math.abs(pivot.position.x) < 0.01);
+    const riderGroup = isBike ? new THREE.Group() : null;
+    if (riderGroup) {
+        riderGroup.name = 'RiderMotion';
+        riderGroup.scale.copy(rootScale);
+    }
+    let rider = null;
+    let riderHead = null;
+    const riderArms = [];
+    const riderLegs = [];
     for (const child of [...modelRoot.children]) {
-        if (!pivots.includes(child)) bodyGroup.add(child);
+        if (pivots.includes(child)) continue;
+        if (riderGroup && child.name === 'RiderRig') {
+            rider = child;
+            riderGroup.add(child);
+        } else {
+            bodyGroup.add(child);
+        }
     }
     // Wheel pivots nested deeper than the root (not expected) are detached the same way.
     for (const pivot of pivots) if (pivot.parent && pivot.parent !== modelRoot) pivot.parent.remove(pivot);
+    if (rider) rider.traverse((child) => {
+        if (child.name.startsWith('RiderArm_')) riderArms.push(child);
+        if (child.name.startsWith('RiderLeg_')) riderLegs.push(child);
+        if (child.name === 'RiderHead') riderHead = child;
+    });
 
     const root = new THREE.Group();
     root.name = 'VehicleVisual';
@@ -69,6 +101,7 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
     lean.name = 'VehicleLean';
     root.add(lean);
     lean.add(bodyGroup);
+    if (riderGroup) lean.add(riderGroup);
 
     const wheels = [];
     for (const pivot of pivots) {
@@ -90,7 +123,7 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
         const radius = Math.max(_size.y, _size.z) / 2 || 0.5;
         wheels.push({ mount, steer, spin, isFront, side: Math.sign(position.x), baseY: position.y, baseX: position.x, radius });
     }
-    const isBike = wheels.every((w) => Math.abs(w.baseX) < 0.01);
+    const bikeModel = wheels.every((w) => Math.abs(w.baseX) < 0.01);
 
     // Physics wheels -> visual wheels: cars map one to one by corner, bikes average the pair.
     if (spec) {
@@ -103,7 +136,13 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
     }
 
     const dispose = () => materials.forEach((m) => m.dispose());
-    return { root, lean, bodyGroup, wheels, isBike, materials, dispose };
+    return {
+        root, lean, bodyGroup, riderGroup, rider, riderHead, riderArms, riderLegs, wheels, isBike: bikeModel, materials, dispose,
+        riderHomePosition: riderGroup?.position.clone() || null,
+        riderHomeQuaternion: riderGroup?.quaternion.clone() || null,
+        riderHomeScale: riderGroup?.scale.clone() || null,
+        riderDetached: false
+    };
 }
 
 
@@ -133,9 +172,45 @@ export function updateVehicleVisual(visual, vehicle, dt) {
     }
     const g = spec.gravity;
     if (visual.isBike) {
-        const target = THREE.MathUtils.clamp(Math.atan2(vehicle.lateralAccel, g) * 0.95, -0.62, 0.62);
-        visual.lean.rotation.z += (-target - visual.lean.rotation.z) * Math.min(1, dt * 8);
-        visual.lean.rotation.x += (THREE.MathUtils.clamp(-vehicle.longAccel * 0.004, -0.06, 0.06) - visual.lean.rotation.x) * Math.min(1, dt * 6);
+        // Use path curvature for steady-state bank and blend in a little measured lateral
+        // acceleration for turn-in. This avoids the jittery lean caused by suspension impulses.
+        const speed = Math.hypot(vehicle.velocity.x, vehicle.velocity.z);
+        const curveAccel = speed * vehicle.courseRate;
+        const lateral = vehicle.airborne ? 0 : curveAccel * 0.78 + vehicle.lateralAccel * 0.22;
+        const target = THREE.MathUtils.clamp(Math.atan2(lateral, g), -0.82, 0.82);
+        const steer = THREE.MathUtils.clamp(vehicle.steer || 0, -1, 1);
+        const bank = springTo(visual, 'bikeBank', -target, dt, 38, 12.3);
+        visual.lean.rotation.z = bank;
+        visual.lean.rotation.x = springTo(visual, 'bikePitch', THREE.MathUtils.clamp(-vehicle.longAccel * 0.003, -0.05, 0.05), dt, 34, 11.7);
+        if (visual.riderGroup && !visual.riderDetached) {
+            const amount = Math.min(1, Math.abs(target) / 0.65);
+            visual.riderGroup.position.x = springTo(visual, 'riderShift', Math.sign(target) * 0.055 * amount, dt, 28, 10.6);
+        }
+        if (visual.rider && !visual.riderDetached) {
+            // Anticipate steering, then let the hips and shoulders follow the bike with lag.
+            const torsoTarget = THREE.MathUtils.clamp(target * 0.18 + steer * 0.035, -0.2, 0.2);
+            visual.rider.rotation.z = springTo(visual, 'riderTorso', torsoTarget, dt, 27, 10.4);
+            visual.rider.rotation.x = springTo(visual, 'riderPitch', THREE.MathUtils.clamp(vehicle.longAccel * 0.0018, -0.08, 0.08), dt, 24, 9.8);
+        }
+        if (visual.riderHead && !visual.riderDetached) {
+            const headLevel = THREE.MathUtils.clamp(target * 0.67, -0.48, 0.48);
+            visual.riderHead.rotation.z = springTo(visual, 'riderHeadRoll', headLevel, dt, 31, 11.1);
+            visual.riderHead.rotation.y = springTo(visual, 'riderHeadYaw', THREE.MathUtils.clamp(steer * 0.12, -0.12, 0.12), dt, 25, 10);
+            visual.riderHead.rotation.x = springTo(visual, 'riderHeadPitch', THREE.MathUtils.clamp(vehicle.longAccel * 0.0023, -0.1, 0.1), dt, 24, 9.8);
+        }
+        if (!visual.riderDetached) {
+            const armX = THREE.MathUtils.clamp(-vehicle.longAccel * 0.002, -0.08, 0.08);
+            for (let i = 0; i < visual.riderArms.length; i += 1) {
+                const side = i === 0 ? 1 : -1;
+                visual.riderArms[i].rotation.x = springTo(visual, `riderArm${i}`, armX + steer * side * 0.018, dt, 24, 9.8);
+                visual.riderArms[i].rotation.z = springTo(visual, `riderArmSide${i}`, -target * 0.045, dt, 24, 9.8);
+            }
+            for (let i = 0; i < visual.riderLegs.length; i += 1) {
+                const side = i === 0 ? 1 : -1;
+                visual.riderLegs[i].rotation.x = springTo(visual, `riderLeg${i}`, THREE.MathUtils.clamp(vehicle.longAccel * 0.0012, -0.05, 0.05), dt, 22, 9.4);
+                visual.riderLegs[i].rotation.z = springTo(visual, `riderLegSide${i}`, Math.sign(target) * side * Math.min(0.07, Math.abs(target) * 0.09), dt, 22, 9.4);
+            }
+        }
     } else {
         const roll = THREE.MathUtils.clamp(-vehicle.lateralAccel * 0.0036, -0.08, 0.08);
         const pitch = THREE.MathUtils.clamp(vehicle.longAccel * 0.0028, -0.06, 0.06);

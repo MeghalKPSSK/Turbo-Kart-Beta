@@ -300,6 +300,20 @@ export default function App() {
         setPaint(item.defaultPaint);
     };
 
+    const selectCareerEvent = (id) => {
+        const item = findEvent(id);
+        setEventId(id);
+        if (item?.vehicleType) {
+            setCategory(item.vehicleType);
+            if (vehicle.type !== item.vehicleType) {
+                const next = ROAD_VEHICLES.find((entry) => entry.type === item.vehicleType && ownsVehicle(profile, entry.id))
+                    || ROAD_VEHICLES.find((entry) => entry.type === item.vehicleType);
+                if (next) selectVehicle(next);
+            }
+        }
+        if (item?.trackId) preloadRace({ trackId: item.trackId });
+    };
+
     const selectCategory = (item) => {
         setCategory(item);
         const first = ROAD_VEHICLES.find((entry) => entry.type === item && ownsVehicle(profile, entry.id)) || ROAD_VEHICLES.find((entry) => entry.type === item);
@@ -321,8 +335,12 @@ export default function App() {
                     onGarage={() => openGarage('garage')} onRecords={() => setScreen('records')} onSettings={() => setScreen('settings')} />
             )}
             {screen === 'career' && (
-                <CareerScreen profile={profile} selectedId={eventId} onSelect={(id) => { setEventId(id); preloadRace({ trackId: findEvent(id)?.trackId }); }}
-                    onBack={() => setScreen('home')} onBuild={() => openGarage('career')} />
+                <CareerScreen profile={profile} selectedId={eventId} onSelect={selectCareerEvent}
+                    onBack={() => setScreen('home')} onBuild={() => {
+                        const item = findEvent(eventId);
+                        if (item?.vehicleType) setCategory(item.vehicleType);
+                        openGarage('career');
+                    }} />
             )}
             {screen === 'cups' && (
                 <CupsScreen profile={profile} onBack={() => setScreen('home')}
@@ -330,7 +348,7 @@ export default function App() {
                     onContinue={() => openGarage('cup')} onAbandon={() => setProfile(abandonCup)} />
             )}
             {screen === 'garage' && (
-                <GarageScreen profile={profile} continueLabel={continueLabel} vehicle={vehicle} paint={paint} category={category} upgrades={vehicleUpgrades}
+                <GarageScreen profile={profile} continueLabel={continueLabel} vehicle={vehicle} paint={paint} category={category} lockedCategory={mode === 'career' ? findEvent(eventId)?.vehicleType : null} upgrades={vehicleUpgrades}
                     onCategory={selectCategory} onVehicle={selectVehicle} onPaint={setPaint}
                     onUpgrade={(key) => { uiAudio.buy(); setProfile((current) => buyUpgrade(current, vehicleId, key)); }}
                     onBuy={(id) => { uiAudio.buy(); setProfile((current) => buyVehicle(current, id)); }}
