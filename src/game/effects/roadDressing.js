@@ -545,3 +545,136 @@ export function hangSigns(scene, trackScene, meta, { every = 17 } = {}) {
         }
     };
 }
+
+// --------------------------------------------------------------------------------------- //
+// Scanned props
+// --------------------------------------------------------------------------------------- //
+
+// Height of the landscape under any point, from a grid of its triangles (one ray against
+// every triangle would be far too slow for thousands of props).
+export function heightField(meshes, cell = 16) {
+    const triangles = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (const mesh of meshes) {
+        mesh.updateMatrixWorld(true);
+        const position = mesh.geometry.attributes.position;
+        const index = mesh.geometry.index;
+        const count = index ? index.count : position.count;
+        for (let i = 0; i < count; i += 3) {
+            const ia = index ? index.getX(i) : i, ib = index ? index.getX(i + 1) : i + 1, ic = index ? index.getX(i + 2) : i + 2;
+            a.fromBufferAttribute(position, ia).applyMatrix4(mesh.matrixWorld);
+            b.fromBufferAttribute(position, ib).applyMatrix4(mesh.matrixWorld);
+            c.fromBufferAttribute(position, ic).applyMatrix4(mesh.matrixWorld);
+            triangles.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+        }
+    }
+    const grid = new Map();
+    for (let t = 0; t < triangles.length; t += 9) {
+        const x0 = Math.floor(Math.min(triangles[t], triangles[t + 3], triangles[t + 6]) / cell);
+        const x1 = Math.floor(Math.max(triangles[t], triangles[t + 3], triangles[t + 6]) / cell);
+        const z0 = Math.floor(Math.min(triangles[t + 2], triangles[t + 5], triangles[t + 8]) / cell);
+        const z1 = Math.floor(Math.max(triangles[t + 2], triangles[t + 5], triangles[t + 8]) / cell);
+        for (let ix = x0; ix <= x1; ix += 1) for (let iz = z0; iz <= z1; iz += 1) {
+            const key = ix * 73856093 ^ iz * 19349663;
+            if (!grid.has(key)) grid.set(key, []);
+            grid.get(key).push(t);
+        }
+    }
+    // Returns { y, slope } (slope 0 flat .. 1 vertical) or null off the landscape.
+    return (x, z) => {
+        const list = grid.get(Math.floor(x / cell) * 73856093 ^ Math.floor(z / cell) * 19349663);
+        if (!list) return null;
+        let best = null;
+        for (const t of list) {
+            const ax = triangles[t], ay = triangles[t + 1], az = triangles[t + 2];
+            const bx = triangles[t + 3], by = triangles[t + 4], bz = triangles[t + 5];
+            const cx = triangles[t + 6], cy = triangles[t + 7], cz = triangles[t + 8];
+            const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+            if (Math.abs(d) < 1e-9) continue;
+            const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+            const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+            if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
+            const y = u * ay + v * by + (1 - u - v) * cy;
+            if (!best || y > best.y) {
+                const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+                const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+                const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                best = { y, slope: 1 - Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1) };
+            }
+        }
+        return best;
+    };
+}
+
+// Scanned rocks, stumps and ferns along the road. `plan` lists, per prop: the model's parts
+// (see cityLook.treeParts), how many, their size range, how far from the road edge they
+// stand, the steepest ground they sit on, and the distance they are drawn to.
+export function scatterProps(scene, trackScene, meta, plan, { shadows = false } = {}) {
+    const terrain = meshesNamed(trackScene, /_Terrain_(Base|Rock|High|LightPatches|ShadowPatches)$/);
+    if (!terrain.length || !plan.length) return { update() {}, dispose() {} };
+    const ground = heightField(terrain);
+    const random = seeded(hashText(meta.id) + 501);
+    const route = meta.route;
+    const edge = meta.width / 2 + (meta.guardrailOffset || 3) + 1.2;
+    const near = new THREE.Vector3();
+    const dummy = new THREE.Object3D();
+    const CHUNK = 110;
+    const groups = [];
+    for (const prop of plan) {
+        const chunks = new Map();
+        for (let n = 0, tries = 0; n < prop.count && tries < prop.count * 4; tries += 1) {
+            const index = Math.floor(random() * route.length);
+            const here = route[index];
+            const ahead = route[(index + 1) % route.length];
+            const length = Math.hypot(ahead[0] - here[0], ahead[2] - here[2]) || 1;
+            const side = random() < 0.5 ? -1 : 1;
+            const out = edge + prop.from + (random() ** prop.bunch) * (prop.to - prop.from);
+            const x = here[0] + (-(ahead[2] - here[2]) / length) * out * side + (random() - 0.5) * 6;
+            const z = here[2] + ((ahead[0] - here[0]) / length) * out * side + (random() - 0.5) * 6;
+            let nearest = Infinity;
+            for (let i = 0; i < route.length; i += 3) nearest = Math.min(nearest, Math.hypot(route[i][0] - x, route[i][2] - z));
+            if (nearest < edge) continue;
+            const spot = ground(x, z);
+            if (!spot || spot.slope > prop.slope) continue;
+            const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+            if (!chunks.has(key)) chunks.set(key, []);
+            const size = prop.size[0] + random() * (prop.size[1] - prop.size[0]);
+            chunks.get(key).push({ x, y: spot.y - prop.sink * size, z, yaw: random() * Math.PI * 2, size, tilt: (random() - 0.5) * 0.25 });
+            n += 1;
+        }
+        for (const list of chunks.values()) {
+            const group = new THREE.Group();
+            const centre = near.set(0, 0, 0);
+            for (const item of list) centre.add(new THREE.Vector3(item.x, item.y, item.z));
+            centre.divideScalar(list.length);
+            for (const part of prop.parts) {
+                const mesh = new THREE.InstancedMesh(part.geometry, part.material, list.length);
+                list.forEach((item, i) => {
+                    dummy.position.set(item.x, item.y, item.z);
+                    dummy.rotation.set(item.tilt, item.yaw, item.tilt * 0.6);
+                    dummy.scale.setScalar(item.size);
+                    dummy.updateMatrix();
+                    mesh.setMatrixAt(i, dummy.matrix);
+                });
+                mesh.instanceMatrix.needsUpdate = true;
+                mesh.computeBoundingSphere();
+                mesh.castShadow = shadows && prop.shadow;
+                mesh.receiveShadow = true;
+                group.add(mesh);
+            }
+            group.name = 'Props';
+            scene.add(group);
+            groups.push({ group, centre: centre.clone(), range: prop.range });
+        }
+    }
+    return {
+        count: groups.reduce((sum, g) => sum + g.group.children[0].count, 0),
+        update(camera) {
+            for (const g of groups) g.group.visible = g.centre.distanceTo(camera.position) < g.range;
+        },
+        dispose() {
+            for (const g of groups) { scene.remove(g.group); for (const mesh of g.group.children) mesh.dispose(); }
+            for (const prop of plan) for (const part of prop.parts) { part.geometry.dispose(); part.material.dispose(); }
+        }
+    };
+}

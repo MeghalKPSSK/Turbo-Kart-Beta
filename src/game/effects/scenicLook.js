@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { loadProgress } from '../loadProgress.js';
-import { carve, fillSea, makeCrags, paintLanes, raiseMountains, scatterRocks } from './roadDressing.js';
+import { carve, fillSea, makeCrags, paintLanes, raiseMountains, scatterProps, scatterRocks } from './roadDressing.js';
 import { TREE_SPECIES, loadBackdrop, loadImage, loadModel, loadSky, plantTrees, surface, tiled, treeParts } from './cityLook.js';
 
 // The look of the scenic circuits. Like the city look, it dresses the Blender export at load
@@ -65,14 +65,39 @@ export const SCENIC_THEMES = {
 // The country around each circuit: how high the distant ranges stand (metres; `terraces` steps
 // them into canyon walls, `gap` opens the ring toward the sea) and how much loose rock lies about.
 const COUNTRY = {
-    mountain_adventure: { crags: { height: 15 }, mountains: { height: 540 }, rocks: { count: 620, reach: 90 } },
-    canyon: { crags: { height: 24, terraces: 3 }, mountains: { height: 320, terraces: 5 }, rocks: { count: 380, size: 1.3 } },
-    island: { crags: { height: 5 }, mountains: { height: 0 }, rocks: { count: 140 } },
-    volcano: { crags: { height: 17 }, mountains: { height: 440 }, rocks: { count: 380, size: 1.2 } },
-    ice: { crags: { height: 13 }, mountains: { height: 500 }, rocks: { count: 260 } },
-    jungle: { crags: { height: 9 }, mountains: { height: 300 }, rocks: { count: 160 } },
-    industrial: { crags: { height: 4 }, mountains: { height: 170 }, rocks: { count: 80 } },
-    coastal_sunset: { crags: { height: 11 }, mountains: { height: 340, gap: 0.42 }, rocks: { count: 260 } }
+    mountain_adventure: { crags: { height: 15 }, mountains: { height: 540 }, rocks: { count: 160, reach: 90 } },
+    canyon: { crags: { height: 24, terraces: 3 }, mountains: { height: 320, terraces: 5 }, rocks: { count: 110, size: 1.3 } },
+    island: { crags: { height: 5 }, mountains: { height: 0 }, rocks: { count: 40 } },
+    volcano: { crags: { height: 17 }, mountains: { height: 440 }, rocks: { count: 110, size: 1.2 } },
+    ice: { crags: { height: 13 }, mountains: { height: 500 }, rocks: { count: 90 } },
+    jungle: { crags: { height: 9 }, mountains: { height: 300 }, rocks: { count: 50 } },
+    industrial: { crags: { height: 4 }, mountains: { height: 170 }, rocks: { count: 30 } },
+    coastal_sunset: { crags: { height: 11 }, mountains: { height: 340, gap: 0.42 }, rocks: { count: 80 } }
+};
+
+// Scanned props (public/models/nature/prop_*.glb, from tools/blender/build_nature_props.py):
+// how many of each per circuit theme. Sizes multiply the scan's real size: the small rock
+// scans become boulders. `from`/`to` is the distance beyond the barrier, `bunch` > 1 keeps
+// most of them close to the road, `slope` the steepest ground (0 flat, 1 vertical), `sink`
+// how far into the ground they settle, `range` how far away they are drawn.
+const PROPS = {
+    boulder_dry: { size: [0.8, 2.3], from: 0, to: 70, bunch: 1.6, slope: 0.6, sink: 0.25, range: 520, shadow: true },
+    rock_moss: { size: [0.5, 1.2], from: 2, to: 80, bunch: 1.4, slope: 0.55, sink: 0.2, range: 520, shadow: true },
+    rock_round: { size: [10, 24], from: 0, to: 40, bunch: 1.8, slope: 0.7, sink: 0.3, range: 300, shadow: true },
+    rock_slab: { size: [6, 13], from: 0, to: 40, bunch: 1.8, slope: 0.7, sink: 0.3, range: 300, shadow: true },
+    stones: { size: [4, 10], from: 0, to: 20, bunch: 2.2, slope: 0.5, sink: 0.25, range: 160, shadow: false },
+    stump: { size: [0.7, 1.2], from: 1, to: 45, bunch: 1.5, slope: 0.4, sink: 0.1, range: 260, shadow: true },
+    fern: { size: [1.4, 2.4], from: 0, to: 25, bunch: 2.0, slope: 0.45, sink: 0, range: 170, shadow: false }
+};
+const SCATTER = {
+    mountain_adventure: { boulder_dry: 90, rock_moss: 70, rock_round: 120, rock_slab: 90, stones: 260, stump: 50, fern: 420 },
+    canyon: { boulder_dry: 220, rock_round: 160, rock_slab: 160, stones: 320 },
+    island: { rock_moss: 50, rock_round: 60, stones: 140, fern: 520 },
+    volcano: { boulder_dry: 120, rock_slab: 180, rock_round: 120, stones: 260 },
+    ice: { boulder_dry: 80, rock_slab: 120, rock_round: 120, stones: 160 },
+    jungle: { rock_moss: 120, stump: 70, stones: 140, fern: 900 },
+    industrial: { rock_slab: 60, stones: 160, stump: 20 },
+    coastal_sunset: { boulder_dry: 100, rock_moss: 50, rock_round: 120, stones: 220, fern: 200 }
 };
 
 const HIDDEN = /_(Scenery_Canopy|Scenery_Canopy_Light|Scenery_Trunk|Scenery_SnowTips|Ridge_Silhouette)$/;
@@ -183,6 +208,9 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
     const theme = SCENIC_THEMES[meta.theme];
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const wait = (promise) => loadProgress.track(promise);
+    const scatter = SCATTER[meta.theme] || {};
+    const propNames = Object.keys(scatter);
+    const propModels = await Promise.all(propNames.map((name) => wait(loadModel(`prop_${name}`)).catch(() => null)));
     const [environment, backdrop, meadowImage, rockImage, snowImage, asphalt, ...treeModels] = await Promise.all([
         wait(loadSky(theme.sky)), wait(loadBackdrop(theme.sky)),
         wait(loadImage('meadow_diff')), wait(loadImage('rock_diff')), wait(loadImage('snow_diff')),
@@ -267,6 +295,9 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
     const species = TREE_SPECIES.map((_, index) => ({ near: treeParts(treeModels[index * 2]), far: treeParts(treeModels[index * 2 + 1]) }));
     // Trees were placed on the exported ground: lift each with the relief under it.
     const planted = (meta.trees || []).map((tree) => ({ ...tree, position: [tree.position[0], tree.position[1] + crags(tree.position[0], tree.position[2]), tree.position[2]] }));
+    const props = scatterProps(scene, trackScene, meta, propNames.map((name, i) => propModels[i] && ({
+        ...PROPS[name], count: Math.round(scatter[name] * (quality.particles ?? 1)), parts: treeParts(propModels[i])
+    })).filter(Boolean), { shadows: quality.shadows > 0 });
     const trees = plantTrees(scene, planted, species, {
         shadows: quality.shadows > 0,
         detailed: quality.particles >= 0.8,
@@ -288,13 +319,14 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
 
     return {
         sunOffset: sunDirection(environment).multiplyScalar(230),
-        update() { trees.update(camera); },
+        update() { trees.update(camera); props.update(camera); },
         render() { if (composer) composer.render(); else renderer.render(scene, camera); },
         resize(width, height) { composer?.setSize(width, height); },
         setPixelRatio(ratio) { composer?.setPixelRatio(ratio); },
         dispose() {
             composer?.dispose();
             trees.dispose();
+            props.dispose();
             for (const item of dressing) item.dispose();
             envMap.dispose();
             background.dispose();

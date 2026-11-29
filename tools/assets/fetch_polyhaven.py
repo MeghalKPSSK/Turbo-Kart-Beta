@@ -45,6 +45,9 @@ SKIES = {
     "day": "kloofendal_48d_partly_cloudy_puresky",
 }
 TREES = ["island_tree_02", "island_tree_01", "jacaranda_tree"]
+# Scanned ground cover and rocks for the scenic circuits, reduced by
+# tools/blender/build_nature_props.py.
+PROPS = ["rock_moss_set_01", "rock_09", "rock_07", "namaqualand_boulder_03", "stone_01", "fern_02", "tree_stump_01"]
 
 
 def fetch_json(url):
@@ -105,7 +108,7 @@ def main():
         download(files["tonemapped"]["url"], backdrop)
         shrink(backdrop, 4096, 82)
 
-    for asset in TREES:
+    for asset in TREES + PROPS:
         print(f"model {asset}")
         files = fetch_json(API + asset)
         entry = files["gltf"]["1k"]["gltf"]

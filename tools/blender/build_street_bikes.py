@@ -445,13 +445,19 @@ def joint(a, b, c, near=0.22):
     return [a, a.lerp(b, 0.5), b.lerp(a, near), b, b.lerp(c, near), b.lerp(c, 0.5), c]
 
 
-def build_rider(spec, mats, grips):
+def build_rider(spec, mats, grips, stand=False):
     """An adult rider (about 1.78 m) in panelled race leathers with armour, boots, gloves and a
-    full-face helmet. Every limb is one continuous surface from joint to joint."""
+    full-face helmet. Every limb is one continuous surface from joint to joint.
+
+    ``stand`` builds the same rider standing up straight, arms at the sides, for when they are
+    off the bike (fallen, getting up, running back). Its parts are named Stand* and are hidden
+    while the rider is on the bike. Standing, the hips are at the same height as when seated,
+    so the feet come down to the road."""
     rider_parts_before = set(bpy.context.scene.objects)
-    posture = spec["posture"]
+    prefix = "Stand" if stand else "Rider"
+    posture = "upright" if stand else spec["posture"]
     hips = Vector((-0.30, 0, 0.93))
-    lean = {"tuck": 62, "half": 46, "upright": 24}[posture]
+    lean = 5 if stand else {"tuck": 62, "half": 46, "upright": 24}[posture]
     spine = Vector((math.sin(math.radians(lean)), 0, math.cos(math.radians(lean))))
     back = Vector((-spine.z, 0, spine.x))            # out of the rider's back
     shoulders = hips + spine * 0.52
@@ -507,8 +513,13 @@ def build_rider(spec, mats, grips):
         out = Vector((0, side, 0))
         # Arm: shoulder to elbow to wrist as one sleeve, the elbow dropped and out.
         shoulder = shoulders + out * 0.195 - spine * 0.02
-        hand = grips[index] + Vector((-0.03, 0, 0.03))
-        elbow = (shoulder + hand) / 2 + Vector((-0.05, side * 0.08, -0.09))
+        if stand:
+            # Hanging at the side, the elbow a little bent.
+            elbow = shoulder + Vector((-0.02, side * 0.04, -0.29))
+            hand = elbow + Vector((0.07, side * 0.01, -0.26))
+        else:
+            hand = grips[index] + Vector((-0.03, 0, 0.03))
+            elbow = (shoulder + hand) / 2 + Vector((-0.05, side * 0.08, -0.09))
         sleeve = hose(joint(shoulder, elbow, hand),
                       [(0, 0.078, 0.076), (0.25, 0.068, 0.066), (0.46, 0.054, 0.054), (0.52, 0.055, 0.055), (0.7, 0.053, 0.05), (1, 0.038, 0.035)],
                       "Rider_Arm", mats["leather"], sides=14, smooth=4, hint=(0, 0, 1))
@@ -518,17 +529,21 @@ def build_rider(spec, mats, grips):
         cars.ellipsoid(tuple(elbow + (elbow - (shoulder + hand) / 2).normalized() * 0.022), (0.04, 0.036, 0.042), mats["carbon"], "ElbowCap")
         # Glove: a gauntlet cuff over the sleeve and a closed fist on the grip.
         hose([hand.lerp(elbow, 0.22), hand.lerp(elbow, 0.02)], [(0, 0.047, 0.044), (1, 0.04, 0.036)], "Rider_Glove", mats["boot"], sides=12, smooth=0, hint=(0, 0, 1))
+        if stand:
+            # A loosely closed fist.
+            cars.ellipsoid(tuple(hand + (hand - elbow).normalized() * 0.05), (0.045, 0.04, 0.055), mats["boot"], "Rider_Glove")
         # The hand: a palm behind the bar, four fingers curled over it and a thumb under.
         along = Vector((-0.12 if spec["fairing"] else -0.08, side, 0.0)).normalized()
         grip = grips[index]
-        cars.ellipsoid(tuple(grip - along * 0.05 + Vector((-0.036, 0, 0.012))), (0.034, 0.05, 0.022), mats["boot"], "Rider_Glove")
-        for finger in range(4):
-            g = grip - along * (0.014 + 0.024 * finger)
-            hose([g + Vector((-0.04, 0, 0.016)), g + Vector((-0.012, 0, 0.03)), g + Vector((0.022, 0, 0.018)), g + Vector((0.026, 0, -0.012)), g + Vector((0.006, 0, -0.024))],
-                 [(0, 0.012, 0.012), (1, 0.009, 0.009)], "Rider_Finger", mats["boot"], sides=6, smooth=3)
-        g = grip - along * 0.095
-        hose([g + Vector((-0.036, 0, 0.004)), g + Vector((-0.012, 0, -0.022)), g + Vector((0.016, 0, -0.022))], [(0, 0.013, 0.013), (1, 0.01, 0.01)], "Rider_Thumb", mats["boot"], sides=6, smooth=3)
-        cars.ellipsoid(tuple(grip - along * 0.05 + Vector((-0.02, 0, 0.032))), (0.022, 0.048, 0.012), mats["carbon"], "KnuckleGuard")
+        for _ in () if stand else (1,):
+            cars.ellipsoid(tuple(grip - along * 0.05 + Vector((-0.036, 0, 0.012))), (0.034, 0.05, 0.022), mats["boot"], "Rider_Glove")
+            for finger in range(4):
+                g = grip - along * (0.014 + 0.024 * finger)
+                hose([g + Vector((-0.04, 0, 0.016)), g + Vector((-0.012, 0, 0.03)), g + Vector((0.022, 0, 0.018)), g + Vector((0.026, 0, -0.012)), g + Vector((0.006, 0, -0.024))],
+                     [(0, 0.012, 0.012), (1, 0.009, 0.009)], "Rider_Finger", mats["boot"], sides=6, smooth=3)
+            g = grip - along * 0.095
+            hose([g + Vector((-0.036, 0, 0.004)), g + Vector((-0.012, 0, -0.022)), g + Vector((0.016, 0, -0.022))], [(0, 0.013, 0.013), (1, 0.01, 0.01)], "Rider_Thumb", mats["boot"], sides=6, smooth=3)
+            cars.ellipsoid(tuple(grip - along * 0.05 + Vector((-0.02, 0, 0.032))), (0.022, 0.048, 0.012), mats["carbon"], "KnuckleGuard")
         # Stretch panels: ribbed bands above the elbow and the knee, where real leathers flex.
         for centre, toward, radius in ((elbow.lerp(shoulder, 0.26), shoulder - elbow, 0.062),):
             axis = toward.normalized()
@@ -542,8 +557,13 @@ def build_rider(spec, mats, grips):
 
         # Leg: thigh gripping the tank, knee forward, calf down to the boot on the peg.
         hip = hips + out * 0.11 + Vector((0.02, 0, -0.03))
-        knee = Vector((0.13, side * 0.215, 0.7))
-        ankle = Vector((-0.2, side * 0.225, 0.47))
+        if stand:
+            # Straight down, the knee a touch forward.
+            knee = hip + Vector((0.035, side * 0.01, -0.405))
+            ankle = knee + Vector((-0.03, side * 0.005, -0.4))
+        else:
+            knee = Vector((0.13, side * 0.215, 0.7))
+            ankle = Vector((-0.2, side * 0.225, 0.47))
         trouser = hose(joint(hip, knee, ankle, near=0.16),
                        [(0, 0.1, 0.1), (0.2, 0.094, 0.098), (0.44, 0.066, 0.07), (0.52, 0.064, 0.066), (0.66, 0.062, 0.07), (0.85, 0.05, 0.052), (1, 0.046, 0.046)],
                        "Rider_Leg", mats["leather"], sides=16, smooth=4)
@@ -559,21 +579,23 @@ def build_rider(spec, mats, grips):
         hose([ankle.lerp(knee, 0.42), ankle.lerp(knee, 0.2), ankle + Vector((0, 0, -0.02))], [(0, 0.062, 0.068), (0.5, 0.058, 0.064), (1, 0.05, 0.056)],
              "Rider_Boot", mats["boot"], sides=14, smooth=3)
         cars.ellipsoid(tuple(ankle.lerp(knee, 0.26) + Vector((0.045, 0, 0.03))), (0.03, 0.045, 0.085), mats["carbon"], "ShinPlate")
-        heel = ankle + Vector((-0.07, 0, -0.07))
-        toe = ankle + Vector((0.2, 0, -0.13))
+        heel = ankle + (Vector((-0.06, 0, -0.06)) if stand else Vector((-0.07, 0, -0.07)))
+        toe = ankle + (Vector((0.2, 0, -0.07)) if stand else Vector((0.2, 0, -0.13)))
         hose([heel, heel.lerp(toe, 0.3), heel.lerp(toe, 0.75), toe],
              [(0, 0.036, 0.04), (0.25, 0.048, 0.055), (0.7, 0.05, 0.04), (1, 0.034, 0.022)], "Rider_Boot", mats["boot"], sides=12, smooth=3)
         cars.ellipsoid(tuple(toe + Vector((-0.03, side * 0.045, 0.0))), (0.035, 0.012, 0.02), mats["trim"], "ToeSlider")
 
-        leg_parts_by_side.append(([obj for obj in bpy.context.scene.objects if obj not in leg_start and obj.type == "MESH"], hips, "L" if side > 0 else "R"))
+        leg_parts_by_side.append(([obj for obj in bpy.context.scene.objects if obj not in leg_start and obj.type == "MESH"], hip if stand else hips, "L" if side > 0 else "R"))
 
     # Keep the rider as a small articulated hierarchy: torso/head, two arm meshes and two
     # leg meshes. The game can animate the joints after the rider leaves the bike.
     articulated = {obj for parts, _, _ in arm_parts_by_side + leg_parts_by_side for obj in parts} | set(head_parts)
     core_parts = [obj for obj in bpy.context.scene.objects if obj not in rider_parts_before and obj.type == "MESH" and obj not in articulated]
-    rig = bpy.data.objects.new("RiderRig", None)
-    bpy.context.scene.collection.objects.link(rig)
-    rig.location = hips
+    rig = bpy.data.objects.get("RiderRig")
+    if rig is None:
+        rig = bpy.data.objects.new("RiderRig", None)
+        bpy.context.scene.collection.objects.link(rig)
+        rig.location = hips
 
     def make_part(objects, name, pivot):
         if not objects:
@@ -585,13 +607,14 @@ def build_rider(spec, mats, grips):
         mesh.parent = rig
         mesh.matrix_parent_inverse = rig.matrix_world.inverted()
         mesh.matrix_world = world
+        mesh.hide_render = stand          # keep the bike previews to the seated rider
 
-    make_part(core_parts, "RiderCore", hips)
-    make_part(head_parts, "RiderHead", neck)
+    make_part(core_parts, f"{prefix}Core", hips)
+    make_part(head_parts, f"{prefix}Head", neck)
     for parts, pivot, suffix in arm_parts_by_side:
-        make_part(parts, f"RiderArm_{suffix}", pivot)
+        make_part(parts, f"{prefix}Arm_{suffix}", pivot)
     for parts, pivot, suffix in leg_parts_by_side:
-        make_part(parts, f"RiderLeg_{suffix}", pivot)
+        make_part(parts, f"{prefix}Leg_{suffix}", pivot)
 
 
 def build(asset_id):
@@ -603,6 +626,7 @@ def build(asset_id):
     }
     grips = build_bike(spec, mats)
     build_rider(spec, mats, grips)
+    build_rider(spec, mats, grips, stand=True)
     return wheels
 
 

@@ -89,11 +89,22 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
     }
     // Wheel pivots nested deeper than the root (not expected) are detached the same way.
     for (const pivot of pivots) if (pivot.parent && pivot.parent !== modelRoot) pivot.parent.remove(pivot);
+    // The rig holds the rider twice: seated on the bike (Rider*) and standing (Stand*), shown
+    // when the rider is off it after a crash (see setRiderPose).
+    const stand = { core: null, head: null, arms: [], legs: [], parts: [] };
+    const seated = [];
     if (rider) rider.traverse((child) => {
         if (child.name.startsWith('RiderArm_')) riderArms.push(child);
         if (child.name.startsWith('RiderLeg_')) riderLegs.push(child);
         if (child.name === 'RiderHead') riderHead = child;
+        if (/^Rider(Core|Head|Arm_|Leg_)/.test(child.name)) seated.push(child);
+        if (child.name.startsWith('StandArm_')) stand.arms.push(child);
+        if (child.name.startsWith('StandLeg_')) stand.legs.push(child);
+        if (child.name === 'StandHead') stand.head = child;
+        if (child.name === 'StandCore') stand.core = child;
+        if (/^Stand(Core|Head|Arm_|Leg_)/.test(child.name)) stand.parts.push(child);
     });
+    for (const part of stand.parts) part.visible = false;
 
     const root = new THREE.Group();
     root.name = 'VehicleVisual';
@@ -137,7 +148,7 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
 
     const dispose = () => materials.forEach((m) => m.dispose());
     return {
-        root, lean, bodyGroup, riderGroup, rider, riderHead, riderArms, riderLegs, wheels, isBike: bikeModel, materials, dispose,
+        root, lean, bodyGroup, riderGroup, rider, riderHead, riderArms, riderLegs, stand, seated, wheels, isBike: bikeModel, materials, dispose,
         riderHomePosition: riderGroup?.position.clone() || null,
         riderHomeQuaternion: riderGroup?.quaternion.clone() || null,
         riderHomeScale: riderGroup?.scale.clone() || null,
@@ -148,6 +159,15 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
 
 // Applies the live physics state to the visual: wheel spin, steering, suspension travel,
 // body roll/pitch (cars) and lean (bikes).
+// Shows the rider seated on the bike or standing (off it). A model without a standing rider
+// keeps the seated one.
+export function setRiderPose(visual, pose) {
+    if (!visual.stand?.parts.length) return;
+    const standing = pose === 'stand';
+    for (const part of visual.stand.parts) part.visible = standing;
+    for (const part of visual.seated) part.visible = !standing;
+}
+
 export function updateVehicleVisual(visual, vehicle, dt) {
     const spec = vehicle.spec;
     const sus = spec.suspension;
