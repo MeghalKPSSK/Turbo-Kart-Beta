@@ -37,8 +37,29 @@ const _sunUp = new THREE.Vector3();
 const _sunAnchor = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 const HEADLIGHT = 95;
-const RIDER_SLIDE_SHARE = 0.93;   // how much of the sliding bike's speed a fallen rider keeps
-const RIDER_DRIFT_DECAY = 2.2;    // how quickly the sideways throw dies away (per second)        // candela of the player's headlight beam
+// A bike crash (see startRiderFall). Distances in metres, times in seconds.
+const RIDER_SLIDE_FRICTION = 15;   // m/s² a tumbling, rolling, sliding rider loses on the road
+const RIDER_LYING_HEIGHT = 0.18;   // the rider node's height above the road when lying down
+const RIDER_STANDING_HEIGHT = 0;   // ... and when standing (the node sits at the hips' seated height)
+const RIDER_WINDED = 0.7;          // how long the rider lies still before moving
+const RIDER_GET_UP = 0.9;
+const RIDER_RUN_SPEED = 6.8;       // a hard sprint in boots and leathers
+const RIDER_STRIDE_RATE = 1.45;    // gait cycles per metre run, times 2π
+const RIDER_REACH = 1.0;           // close enough to grab the bars
+const RIDER_RUN_LIMIT = 9;         // a racer is never left running for longer than this
+const RIDER_MAX_GAP = 26;          // furthest a thrown rider ends up from the bike
+const RIDER_MOUNT = 0.75;
+const BIKE_LYING_ANGLE = 1.38;     // a bike on its side rests on the bars and footpeg, not flat
+const _riderUp = new THREE.Vector3();
+const _riderFwd = new THREE.Vector3();
+const _riderSpin = new THREE.Quaternion();
+const _riderEuler = new THREE.Euler();
+const _riderTarget = new THREE.Quaternion();
+const _riderSeat = new THREE.Vector3();
+const _riderGrip = new THREE.Vector3();
+const _worldUpRider = new THREE.Vector3(0, 1, 0);
+const _riderNear = {};
+const _riderEdge = {};        // candela of the player's headlight beam
 const MAX_STEPS_PER_FRAME = Math.ceil(MAX_FRAME_TIME / FIXED_DT);
 
 function loadAsset(filename) {
@@ -685,13 +706,17 @@ export class RoadRaceGame {
         for (const racer of this.racers) {
             const { vehicle, tracker } = racer;
             if (racer.eliminated) continue;
+            // A crashed bike stays down until its rider has run back and climbed on.
+            const riderAway = racer.info.type === 'BIKE' && racer.visual.riderDetached && !racer.riderBack;
+            if (riderAway && vehicle.mode === 'wrecked') vehicle.wreckTimer = Math.max(vehicle.wreckTimer, 0.05);
+            if (racer.riderBack && vehicle.mode === 'wrecked') vehicle.wreckTimer = Math.min(vehicle.wreckTimer, 0);
             if (needsRecovery(vehicle)) {
                 if (vehicle.invalid && import.meta.env.DEV) console.warn(`[physics] ${racer.id} had a non-finite or disabled body; repaired`);
                 recoverVehicle(this.model, tracker, vehicle);
                 tracker.relocate();
                 if (racer.isPlayer) this.showToast('BACK IN THE RACE', 'info', 1.2);
             }
-            const stranded = tracker.offRoadTime > 3 || vehicle.flippedTime > 2.2;
+            const stranded = !riderAway && (tracker.offRoadTime > 3 || vehicle.flippedTime > 2.2);
             if (racer.isPlayer) {
                 // Stuck means trying to drive and getting nowhere; a player who simply stops is left alone.
                 const pushing = vehicle.input.throttle > 0.1 || vehicle.input.brake > 0.1;
@@ -1096,7 +1121,11 @@ export class RoadRaceGame {
         });
     }
 
-    // Bikes stay intact. Their rider separates, tumbles, gets up, then runs back to the bike.
+    // A bike crash, start to finish. The bike goes down on its side and scrapes to a stop
+    // (Vehicle.afterStep). The rider is thrown clear, tumbles and slides on the leathers until
+    // friction stops them, lies winded for a moment, pushes up, then runs back to wherever the
+    // bike ended up, picks it up and climbs on. Only then is the bike back in the race
+    // (updateRecovery waits for `racer.riderBack`).
     startRiderFall(racer) {
         const { visual, vehicle } = racer;
         const group = visual.riderGroup;
@@ -1104,28 +1133,35 @@ export class RoadRaceGame {
         group.updateWorldMatrix(true, true);
         this.scene.attach(group);
         visual.riderDetached = true;
+        racer.riderBack = false;
+        const v = vehicle.velocity;
         const forward = new THREE.Vector3(vehicle.forward.x, 0, vehicle.forward.z).normalize();
-        const side = new THREE.Vector3(forward.z, 0, -forward.x).normalize().multiplyScalar(Math.random() < 0.5 ? -1 : 1);
-        const velocity = vehicle.velocity;
-        const speed = Math.hypot(velocity.x, velocity.z);
+        const sideSign = Math.random() < 0.5 ? -1 : 1;
+        const side = new THREE.Vector3(forward.z, 0, -forward.x).multiplyScalar(sideSign);
+        const speed = Math.hypot(v.x, v.z);
         racer.riderAnimation = {
+            phase: 'thrown',
+            phaseTime: 0,
             elapsed: 0,
-            // The rider is thrown off sideways and slides down the road alongside the bike (see
-            // updateRiderFall), so getting up and running back to it is a few strides, not a sprint.
-            velocity: new THREE.Vector3(0, 1.2 + Math.min(1.8, speed * 0.025), 0),
-            drift: side.clone().multiplyScalar(2.4),
-            side: Math.sign(side.x * forward.z - side.z * forward.x) || 1,
-            grounded: false
+            gaitPhase: 0,
+            side: sideSign,
+            // Thrown off over the bars with nearly all of the bike's speed, and a little sideways.
+            velocity: new THREE.Vector3(v.x * 0.82 + side.x * 2.2, 1.6 + Math.min(2.6, speed * 0.04), v.z * 0.82 + side.z * 2.2),
+            // How the body turns while airborne and while rolling down the road.
+            spin: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.5, sideSign * (3 + Math.random() * 3)),
+            ground: group.position.y,
+            heading: Math.atan2(forward.x, forward.z),
+            fallen: null
         };
+        racer.bikeDown = { side: -sideSign, amount: 0 };
     }
 
-    // A fallen rider skids along with the bike (a little slower, so they end up just behind it)
-    // and drifts off to one side as they were thrown.
-    slideRider(racer, state, group, dt) {
-        const bike = racer.vehicle.velocity;
-        state.drift.multiplyScalar(Math.exp(-RIDER_DRIFT_DECAY * dt));
-        group.position.x += (bike.x * RIDER_SLIDE_SHARE + state.drift.x) * dt;
-        group.position.z += (bike.z * RIDER_SLIDE_SHARE + state.drift.z) * dt;
+    // Height of the ground under a point: the road surface if there is one, else the route.
+    groundUnder(x, y, z, fallback) {
+        const hit = this.physics.probe(x, y + 2.5, z, 0, -1, 0, 12);
+        if (hit) return y + 2.5 - hit.toi;
+        const near = this.model.project(x, z, -1, _riderNear);
+        return near ? near.y : fallback;
     }
 
     updateRiderFall(racer, dt) {
@@ -1133,56 +1169,174 @@ export class RoadRaceGame {
         const group = racer.visual.riderGroup;
         if (!state || !group || dt <= 0) return;
         state.elapsed += dt;
-        const road = this.model.roadPoint(racer.tracker.s, racer.tracker.lane);
-        const groundY = road.y + 0.42;
-        const elapsed = state.elapsed;
-        const upright = racer.quat.clone();
-        const sideFall = upright.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 0, state.side * 1.18)));
-        const swing = Math.sin(elapsed * 13);
+        state.phaseTime += dt;
+        const p = group.position;
+        const ground = this.groundUnder(p.x, p.y, p.z, state.ground);
+        state.ground = ground;
+        const up = _riderUp;
+        const flat = Math.hypot(state.velocity.x, state.velocity.z);
+        const next = (phase) => { state.phase = phase; state.phaseTime = 0; };
 
-        if (elapsed < 0.72 && !state.grounded) {
+        if (state.phase === 'thrown' || state.phase === 'sliding') {
+            // Ballistic until the first impact, then tumbling and sliding: friction on the
+            // leathers takes the speed off, and the body rolls slower as it slows.
             state.velocity.y -= this.model.gravity * dt;
-            this.slideRider(racer, state, group, dt);
-            group.position.y += state.velocity.y * dt;
-            if (group.position.y <= groundY) {
-                group.position.y = groundY;
-                state.velocity.y = Math.max(0, -state.velocity.y * 0.12);
-                state.grounded = true;
+            p.addScaledVector(state.velocity, dt);
+            // Friction acts whenever the body is on or skipping just above the road.
+            if (state.phase === 'sliding' && p.y <= ground + RIDER_LYING_HEIGHT + 0.35 && flat > 0) {
+                const slowed = Math.max(0, flat - RIDER_SLIDE_FRICTION * dt) / flat;
+                state.velocity.x *= slowed;
+                state.velocity.z *= slowed;
             }
-            const tumble = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), state.side * dt * 2.4);
-            group.quaternion.premultiply(tumble);
-        } else if (elapsed < 1.4) {
-            state.grounded = true;
-            this.slideRider(racer, state, group, dt);
-            group.position.y += (groundY - group.position.y) * Math.min(1, dt * 8);
-            group.quaternion.slerp(sideFall, Math.min(1, dt * 5));
-        } else if (elapsed < 2.0) {
-            const t = THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1);
-            group.position.lerpVectors(new THREE.Vector3(group.position.x, groundY, group.position.z), racer.pos, t * 0.12);
-            group.position.y += (racer.pos.y - group.position.y) * Math.min(1, dt * 4);
-            group.quaternion.slerp(upright, Math.min(1, dt * 3.2));
-        } else if (elapsed < 3.12) {
-            const t = THREE.MathUtils.smoothstep((elapsed - 2.0) / 1.12, 0, 1);
-            group.position.lerp(racer.pos, Math.min(1, dt * (1.8 + t * 3.5)));
-            group.position.y += Math.sin(elapsed * 16) * 0.025;
-            group.quaternion.slerp(upright, Math.min(1, dt * 4.2));
-        } else {
-            this.rejoinRider(racer);
+            if (p.y <= ground + RIDER_LYING_HEIGHT) {
+                p.y = ground + RIDER_LYING_HEIGHT;
+                if (state.phase === 'thrown') {
+                    state.velocity.y = Math.max(0, -state.velocity.y * 0.25);     // a small bounce
+                    next('sliding');
+                    this.sparks(p.x, ground + 0.1, p.z, { x: 0, y: 0.6, z: 0 }, 6, 0.6);
+                } else state.velocity.y = Math.max(0, state.velocity.y);
+            }
+            this.keepRiderNear(racer, state, p);
+            const roll = state.phase === 'thrown' ? 1 : Math.min(1, flat / 14);
+            _riderSpin.setFromEuler(_riderEuler.set(state.spin.x * roll * dt, state.spin.y * roll * dt, state.spin.z * roll * dt));
+            group.quaternion.multiply(_riderSpin);
+            if (state.phase === 'sliding' && flat < 0.6 && state.phaseTime > 0.4) {
+                state.velocity.set(0, 0, 0);
+                // Come to rest flat on the back or front, whichever is nearer.
+                up.set(0, 1, 0).applyQuaternion(group.quaternion);
+                const yaw = Math.atan2(_riderFwd.set(0, 0, 1).applyQuaternion(group.quaternion).x, _riderFwd.z);
+                state.fallen = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 * (up.z >= 0 ? 1 : -1) * 0.95, yaw, 0, 'YXZ'));
+                state.heading = yaw;
+                next('lying');
+            }
+        } else if (state.phase === 'lying') {
+            group.quaternion.slerp(state.fallen, Math.min(1, dt * 6));
+            p.y += (ground + RIDER_LYING_HEIGHT - p.y) * Math.min(1, dt * 10);
+            if (state.phaseTime > RIDER_WINDED) next('rising');
+        } else if (state.phase === 'rising') {
+            // Push up onto the knees, then stand: the body pivots up from the ground.
+            const t = THREE.MathUtils.smoothstep(state.phaseTime / RIDER_GET_UP, 0, 1);
+            const standing = _riderTarget.setFromAxisAngle(_worldUpRider, this.headingToBike(racer, p));
+            group.quaternion.copy(state.fallen).slerp(standing, t);
+            p.y = ground + RIDER_LYING_HEIGHT + (RIDER_STANDING_HEIGHT - RIDER_LYING_HEIGHT) * t;
+            if (state.phaseTime >= RIDER_GET_UP) next('running');
+        } else if (state.phase === 'running') {
+            // A real run: accelerate over a few strides, ease off before reaching the bike.
+            const target = this.bikeGrip(racer);
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            const distance = Math.hypot(dx, dz);
+            const pace = Math.min(RIDER_RUN_SPEED, 2.5 + state.phaseTime * 6, 1.2 + distance * 2.2);
+            if (distance > 0.05) {
+                const step = Math.min(distance, pace * dt);
+                p.x += (dx / distance) * step;
+                p.z += (dz / distance) * step;
+            }
+            state.gaitPhase += dt * pace * RIDER_STRIDE_RATE;
+            const heading = Math.atan2(dx, dz);
+            _riderTarget.setFromAxisAngle(_worldUpRider, heading);
+            group.quaternion.slerp(_riderTarget, Math.min(1, dt * 9));
+            // The body rises and falls twice a stride, and leans into the run.
+            p.y = ground + RIDER_STANDING_HEIGHT + Math.abs(Math.sin(state.gaitPhase)) * 0.06;
+            state.pace = pace;
+            if (distance < RIDER_REACH) next('lifting');
+            if (state.phaseTime > RIDER_RUN_LIMIT) next('lifting');          // never strand a racer
+        } else if (state.phase === 'lifting') {
+            // Haul the bike upright, then swing a leg over.
+            const t = THREE.MathUtils.smoothstep(state.phaseTime / RIDER_MOUNT, 0, 1);
+            const seat = _riderSeat.copy(racer.visual.riderHomePosition || _riderSeat.set(0, 0, 0)).applyMatrix4(racer.visual.lean.matrixWorld);
+            p.lerp(seat, Math.min(1, dt * 7));
+            group.quaternion.slerp(racer.quat, Math.min(1, dt * 7));
+            if (racer.bikeDown) racer.bikeDown.lift = t;
+            if (state.phaseTime >= RIDER_MOUNT) racer.riderBack = true;
         }
-        if (racer.riderAnimation) {
-            const run = elapsed >= 2.0;
-            for (const [index, arm] of racer.visual.riderArms.entries()) {
-                const side = index === 0 ? 1 : -1;
-                const target = run ? swing * side * 0.48 : elapsed < 0.72 ? side * 0.8 : elapsed < 1.4 ? side * 0.2 : side * (1 - THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1)) * 0.75;
-                arm.rotation.x += (target - arm.rotation.x) * Math.min(1, dt * 8);
-                arm.rotation.z += (side * (run ? 0.08 : 0.24) - arm.rotation.z) * Math.min(1, dt * 5);
-            }
-            for (const [index, leg] of racer.visual.riderLegs.entries()) {
-                const side = index === 0 ? 1 : -1;
-                const target = run ? -swing * side * 0.52 : elapsed < 0.72 ? -side * 0.55 : elapsed < 1.4 ? side * 0.12 : side * (1 - THREE.MathUtils.smoothstep((elapsed - 1.4) / 0.6, 0, 1)) * 0.55;
-                leg.rotation.x += (target - leg.rotation.x) * Math.min(1, dt * 8);
-            }
+        if (racer.riderAnimation) this.poseFallenRider(racer, state, dt);
+    }
+
+    // A thrown rider stays on the road (the barriers stop them) and within sight of the bike,
+    // so the run back is a few seconds however hard the crash.
+    keepRiderNear(racer, state, p) {
+        const near = this.model.project(p.x, p.z, -1, _riderNear);
+        const edge = this.model.halfWidth + 1.2;
+        if (near && Math.abs(near.lane) > edge) {
+            const back = this.model.roadPoint(near.s, Math.sign(near.lane) * edge, _riderEdge);
+            p.x = back.x;
+            p.z = back.z;
+            state.velocity.x *= 0.6;
+            state.velocity.z *= 0.6;
         }
+        const dx = p.x - racer.pos.x;
+        const dz = p.z - racer.pos.z;
+        const gap = Math.hypot(dx, dz);
+        if (gap > RIDER_MAX_GAP) {
+            p.x = racer.pos.x + (dx / gap) * RIDER_MAX_GAP;
+            p.z = racer.pos.z + (dz / gap) * RIDER_MAX_GAP;
+            state.velocity.x *= 0.5;
+            state.velocity.z *= 0.5;
+        }
+    }
+
+    // Where the rider runs to: beside the fallen bike, at the handlebars.
+    bikeGrip(racer) {
+        return _riderGrip.set(-(racer.bikeDown?.side || 1) * 0.6, 0, 0.4).applyQuaternion(racer.quat).add(racer.pos);
+    }
+
+    headingToBike(racer, from) {
+        const target = this.bikeGrip(racer);
+        return Math.atan2(target.x - from.x, target.z - from.z);
+    }
+
+    // Limbs, body and head for each phase of the fall.
+    poseFallenRider(racer, state, dt) {
+        const visual = racer.visual;
+        const k = (rate) => Math.min(1, dt * rate);
+        const swing = Math.sin(state.gaitPhase);
+        const running = state.phase === 'running';
+        const pace = running ? Math.min(1, (state.pace || 0) / RIDER_RUN_SPEED) : 0;
+        for (const [index, arm] of visual.riderArms.entries()) {
+            const side = index === 0 ? 1 : -1;
+            let x = 0;
+            let z = side * 0.15;
+            if (state.phase === 'thrown') { x = -1.3; z = side * 0.9; }                       // arms flung up
+            else if (state.phase === 'sliding') { x = -0.6 + Math.sin(state.elapsed * 9 + side) * 0.4; z = side * 0.7; }
+            else if (state.phase === 'lying') { x = -0.2; z = side * 0.5; }
+            else if (state.phase === 'rising') { x = 0.9; z = side * 0.25; }                     // hands push off the road
+            else if (running) { x = swing * side * (0.35 + 0.55 * pace); z = side * 0.12; }      // pumping
+            else if (state.phase === 'lifting') { x = -0.9; z = side * 0.2; }                    // reaching for the bars
+            arm.rotation.x += (x - arm.rotation.x) * k(running ? 14 : 7);
+            arm.rotation.z += (z - arm.rotation.z) * k(7);
+        }
+        for (const [index, leg] of visual.riderLegs.entries()) {
+            const side = index === 0 ? 1 : -1;
+            let x = 0;
+            if (state.phase === 'thrown') x = side * 0.5;
+            else if (state.phase === 'sliding') x = Math.sin(state.elapsed * 7 - side) * 0.35;
+            else if (state.phase === 'lying') x = side * 0.15;
+            else if (state.phase === 'rising') x = -1.1 + THREE.MathUtils.smoothstep(state.phaseTime / RIDER_GET_UP, 0, 1) * 1.1;   // knee down, then up
+            else if (running) x = -swing * side * (0.45 + 0.6 * pace);
+            leg.rotation.x += (x - leg.rotation.x) * k(running ? 14 : 7);
+        }
+        if (visual.rider) {
+            // Lean into the run; hunch while getting up.
+            const pitch = running ? 0.12 + 0.16 * pace : state.phase === 'rising' ? 0.35 : state.phase === 'lifting' ? 0.4 : 0;
+            visual.rider.rotation.x += (pitch - visual.rider.rotation.x) * k(6);
+            visual.rider.rotation.z += (0 - visual.rider.rotation.z) * k(6);
+        }
+        if (visual.riderHead) {
+            const look = state.phase === 'lying' ? 0.25 : running ? -0.1 : 0;     // lifts to find the bike
+            visual.riderHead.rotation.x += (look - visual.riderHead.rotation.x) * k(5);
+            visual.riderHead.rotation.y += (0 - visual.riderHead.rotation.y) * k(5);
+        }
+    }
+
+    // The fallen bike lies on its side until the rider hauls it up.
+    poseFallenBike(racer, dt) {
+        const down = racer.bikeDown;
+        if (!down) return;
+        const lying = racer.vehicle.mode === 'wrecked' && !down.lift ? 1 : 1 - (down.lift || 0);
+        down.amount += (lying - down.amount) * Math.min(1, dt * (lying > down.amount ? 6 : 10));
+        racer.visual.lean.rotation.z = down.side * BIKE_LYING_ANGLE * down.amount;
+        if (racer.vehicle.mode !== 'wrecked' && down.amount < 0.02) racer.bikeDown = null;
     }
 
     rejoinRider(racer) {
@@ -1193,8 +1347,13 @@ export class RoadRaceGame {
         group.position.copy(racer.visual.riderHomePosition || new THREE.Vector3());
         group.quaternion.copy(racer.visual.riderHomeQuaternion || new THREE.Quaternion());
         group.scale.copy(racer.visual.riderHomeScale || new THREE.Vector3(1, 1, 1));
+        racer.visual.motion = {};
+        racer.visual.rider?.rotation.set(0, 0, 0);
+        racer.visual.riderHead?.rotation.set(0, 0, 0);
+        for (const limb of [...racer.visual.riderArms, ...racer.visual.riderLegs]) limb.rotation.set(0, 0, 0);
         racer.visual.riderDetached = false;
         racer.riderAnimation = null;
+        racer.riderBack = false;
     }
 
     // A car rolls and smokes. A bike slides down and its rider is animated independently.
@@ -1213,6 +1372,7 @@ export class RoadRaceGame {
             racer.burning = Math.min(racer.burning || 0, 0.8);    // the fire dies as it rejoins
         }
         if (racer.riderAnimation) this.updateRiderFall(racer, dt);
+        if (racer.bikeDown) this.poseFallenBike(racer, dt);
         racer.wasWrecked = wrecked;
         if (racer.burning > 0 && dt > 0) {
             racer.burning -= dt;

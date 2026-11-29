@@ -5,6 +5,8 @@
 
 import { FIXED_DT, GROUP, groups } from './trackWorld.js';
 
+const BIKE_SCRAPE_DECEL = 7.5;    // m/s² a bike sliding on its side loses
+
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // Handbrake drifts only start above this speed (m/s).
@@ -296,6 +298,17 @@ export class Vehicle {
         const left = this.left;
         const vel = this.velocity;
         const wrecked = this.mode === 'wrecked';
+        // A crashed bike lies on its side: footpeg, bars and fairing scrape along the road and
+        // bring it to a stop (the tyres no longer carry it).
+        // (Its wheels are often off the road by then, so "on the ground" is judged by the body not
+        // rising or falling quickly.)
+        if (wrecked && spec.isBike && (this.groundedCount > 0 || Math.abs(vel.y) < 2.5)) {
+            const flat = Math.hypot(vel.x, vel.z);
+            if (flat > 0.05) {
+                const dv = Math.min(flat, BIKE_SCRAPE_DECEL * dt) * spec.mass;
+                body.applyImpulse({ x: (-vel.x / flat) * dv, y: 0, z: (-vel.z / flat) * dv }, true);
+            }
+        }
 
         // --- driver intent ------------------------------------------------------------
         const vf = this.speed;
