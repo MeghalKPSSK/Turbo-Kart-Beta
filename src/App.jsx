@@ -7,7 +7,7 @@ import { RoadRaceGame, preloadRace } from './game/systems/RoadRaceGame';
 import { preloadCityLook } from './game/effects/cityLook';
 import { preloadTrackside } from './game/effects/trackside';
 import { abandonCup, applyRaceResult, buyUpgrade, buyVehicle, loadProfile, ownsVehicle, saveProfile, startCup } from './state/profile';
-import { QUALITY_LEVELS, isTouchDevice, loadSettings, saveSettings, wantsTouchControls } from './state/settings';
+import { QUALITY_LEVELS, isTouchDevice, loadSettings, saveSettings, wantsIntro, wantsTouchControls } from './state/settings';
 import { useRaceInput } from './input/useRaceInput';
 import { fillPhone, usePhoneRace } from './input/usePhoneRace';
 import { useUpright } from './input/useUpright';
@@ -22,6 +22,7 @@ import ResultScreen from './screens/ResultScreen';
 import RecordsScreen from './screens/RecordsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import StoryScreen from './screens/StoryScreen';
+import StudioIntro from './screens/StudioIntro';
 import './App.css';
 import './mobile.css';
 
@@ -30,6 +31,8 @@ const INPUT_PHASES = ['loading', 'countdown', 'running', 'paused'];
 
 export default function App() {
     const [screen, setScreen] = useState('home');
+    const [intro, setIntro] = useState(wantsIntro);
+    const endIntro = useCallback(() => setIntro(false), []);
     // What the player is setting up a race for: 'career' (one event), 'cup' (the next round of
     // the cup in progress), 'quick' (any route) or 'garage' (just visiting the garage).
     const [mode, setMode] = useState('quick');
@@ -95,10 +98,11 @@ export default function App() {
     // The theme plays in the menus, the darker piece under story scenes, and the races are left
     // to the engines.
     useEffect(() => {
+        if (intro) return;
         if (screen !== 'race') music.play('theme');
         else if (racePhase === 'loading') music.play('tension');
         else if (racePhase !== 'scene') music.play(null);
-    }, [screen, racePhase]);
+    }, [intro, screen, racePhase]);
 
     // Fetch what every race needs while the player is still in the menus: first the physics
     // engine, then the city sky, textures and trees, then the vehicle models. Skipped when the
@@ -453,6 +457,7 @@ export default function App() {
 
     return (
         <main ref={appShellRef} className={`app-shell ${screen === 'race' ? 'app-racing' : ''}`}>
+            {intro && <StudioIntro volume={settings.music > 0 ? Math.min(1, settings.music * 1.5) : 0} onDone={endIntro} />}
             {screen === 'home' && (
                 <HomeScreen profile={profile} vehicle={vehicle} paint={paint} keys={settings.keys}
                     onCareer={(id) => { setLeague(id); setScreen('career'); }} onCups={() => setScreen('cups')} onQuickRace={() => openGarage('quick')}

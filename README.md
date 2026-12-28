@@ -23,8 +23,8 @@ Open the local address Vite prints.
 | Accelerate | W or Up | Right trigger | By itself (or a GAS pedal) |
 | Brake, then reverse | S or Down | Left trigger | BRAKE |
 | Steer | A / D or Left / Right | Left stick or d-pad | Arrows, a sliding thumb, or tilt |
-| Nitro | Space or Ctrl | A | NITRO |
-| Handbrake drift (while steering) | Shift | X or right bumper | DRIFT |
+| Nitro | Shift or Ctrl | A | NITRO |
+| Handbrake drift (while steering) | Space | X or right bumper | DRIFT |
 | Reset to the track | R | Y | RESET |
 | Pause | Esc | Start | Pause button |
 
@@ -94,10 +94,14 @@ load: vehicles, upgrades, credits, cups and matching stars carry over.
 ## Story, voices and music
 
 - The script (every line, who says it and which shot it is in) is `tools/voice/script.py`.
-- `tools/voice/record.py` records it with the Kokoro voice model (Apache 2.0, run locally) into
-  `public/voice/` and writes `src/game/data/script.json`, which is all the game reads. Only
+- `tools/voice/acting.py` gives every line a mood (excited, angry, hurt, teasing, ...).
+- `tools/voice/record.py` performs it into `public/voice/`, all run locally: Kokoro (Apache 2.0)
+  gives each character a voice, [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai
+  (CC BY 4.0) acts the line, and Whisper checks that it can be understood. It also writes `src/game/data/script.json`, which is all the game reads. Only
   changed lines are recorded again.
-- `tools/voice/score.py` composes the three pieces of music. Races have no music.
+- `tools/voice/score.py` composes the three punk rock tracks. Races have no music.
+- `public/intro/` holds the Lunara Studios and Phoenix Dragon Games intro, made by
+  `tools/unity/intro/punk.py` on the `most-wanted` branch.
 - Scenes play in the race scene itself: `src/game/systems/director.js` holds the shots and the
   actors. Space or a click moves on a line; Esc skips.
 

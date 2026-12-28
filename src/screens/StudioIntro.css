@@ -1,0 +1,10 @@
+.studio-intro { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; width: 100%; padding: 0; border: 0; border-radius: 0; background: #0b0a12; cursor: pointer; overflow: hidden; }
+.studio-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.studio-intro:not(.is-playing) video { object-fit: cover; opacity: .75; }
+.studio-start { position: absolute; bottom: 14vh; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 10px; width: max-content; max-width: 94vw; }
+.studio-start b { padding: .12em .4em; background: #f3efe6; color: #111; font: 900 clamp(26px, 6vw, 72px)/1.05 Impact, 'Arial Narrow Bold', 'Haettenschweiler', sans-serif; letter-spacing: .02em; rotate: -2deg; clip-path: polygon(0 6%, 9% 0, 23% 5%, 41% 1%, 63% 6%, 82% 0, 100% 5%, 99% 52%, 100% 95%, 78% 100%, 55% 94%, 34% 100%, 14% 95%, 1% 100%); }
+.studio-start i { padding: .3em .9em; background: #ff2e88; color: #111; font: 800 clamp(16px, 2.6vw, 28px)/1.1 'Courier New', monospace; font-style: normal; rotate: 1.5deg; animation: studio-knock 1.1s steps(2, jump-none) infinite; }
+.studio-intro:focus-visible .studio-start i { outline: 3px solid #f4ee2a; outline-offset: 4px; }
+.studio-intro small { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); color: #fff; opacity: .55; font: 700 11px 'Courier New', monospace; letter-spacing: .12em; }
+@keyframes studio-knock { from { rotate: 1.5deg; } to { rotate: -1.5deg; scale: 1.05; } }
+@media (prefers-reduced-motion: reduce) { .studio-start i { animation: none; } }

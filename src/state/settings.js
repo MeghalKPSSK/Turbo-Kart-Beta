@@ -2,7 +2,7 @@
 
 const SETTINGS_KEY = 'turbo-road-league-settings-v1';
 // Bumped when the default keys change, so saved defaults follow and custom keys are kept.
-const KEYS_VERSION = 2;
+const KEYS_VERSION = 3;
 
 export const ACTIONS = [
     { id: 'accelerate', label: 'Accelerate' },
@@ -23,10 +23,10 @@ export const DEFAULT_KEYS = {
     brake: ['s', 'ArrowDown'],
     left: ['a', 'ArrowLeft'],
     right: ['d', 'ArrowRight'],
-    // Nitro is Space or Control. Command is deliberately not offered: browsers reserve
+    // Nitro is Shift or Control, the handbrake is Space. Command is deliberately not offered: browsers reserve
     // Command+W (close tab) and stop reporting other key releases while it is held.
-    boost: [' ', 'Control'],
-    drift: ['Shift'],
+    boost: ['Shift', 'Control'],
+    drift: [' '],
     reset: ['r'],
     pause: ['Escape']
 };
@@ -67,7 +67,8 @@ export const defaultSettings = () => ({ volume: 0.8, voice: 0.9, music: 0.55, su
 // moves to the new defaults; anything the player rebound is left alone.
 function migrateKeys(stored) {
     const keys = cloneKeys(stored.keys);
-    if ((stored.keysVersion || 1) < 2 && keys.boost.join() === 'Shift' && keys.drift.join() === ' ') {
+    // Version 2 had nitro on Space and the handbrake on Shift. Keys the player chose are kept.
+    if ((stored.keysVersion || 1) < 3 && keys.boost.join() === ' ,Control' && keys.drift.join() === 'Shift') {
         keys.boost = [...DEFAULT_KEYS.boost];
         keys.drift = [...DEFAULT_KEYS.drift];
     }
@@ -145,3 +146,6 @@ export function wantsTouchControls(mode) {
     if (mode === 'off' || typeof window === 'undefined') return false;
     return isTouchDevice();
 }
+
+// The studio logos play once per visit. Automated tests go straight to the menu; ?intro shows them there too.
+export const wantsIntro = () => new URLSearchParams(window.location.search).has('intro') || !navigator.webdriver;

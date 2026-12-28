@@ -49,8 +49,8 @@ export default function SettingsScreen({ settings, onChange, onBack }) {
                 <div className="settings-panel">
                     <div className="section-kicker">01 / SOUND</div>
                     <Volume label="Effects" note="Engines, tyres, impacts and crowd. Races have no music." value={settings.volume} onChange={(volume) => onChange({ ...settings, volume })} />
-                    <Volume label="Voices" note="Story scenes, briefings and race radio." value={settings.voice} onChange={(voice) => onChange({ ...settings, voice })} />
-                    <Volume label="Music" note="The score in the menus and story scenes." value={settings.music} onChange={(music) => onChange({ ...settings, music })} />
+                    <Volume label="Voices" note="Story scenes, briefings and race radio. Performed with Pocket TTS by Kyutai (CC BY 4.0)." value={settings.voice} onChange={(voice) => onChange({ ...settings, voice })} />
+                    <Volume label="Music" note="Punk rock in the menus and story scenes." value={settings.music} onChange={(music) => onChange({ ...settings, music })} />
                     <div className="settings-row">
                         <span>Subtitles<small>Show what is said, and who says it.</small></span>
                         <Choice options={{ on: { label: 'On' }, off: { label: 'Off' } }} value={settings.subtitles ? 'on' : 'off'} onChange={(value) => onChange({ ...settings, subtitles: value === 'on' })} />
