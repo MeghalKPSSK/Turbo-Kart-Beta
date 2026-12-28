@@ -262,7 +262,7 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
         fillSea(scene, trackScene)
     ];
 
-    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: theme.mist, fog: theme.fog });
+    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: theme.mist, fog: theme.fog, skyWidth: quality.skyWidth });
 
     const palette = theme.foliage.map(([r, g, b]) => new THREE.Color(r, g, b));
     const species = TREE_SPECIES.map((_, index) => ({ near: treeParts(treeModels[index * 2]), far: treeParts(treeModels[index * 2 + 1]) }));
@@ -279,11 +279,13 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
         tint: (tree, index) => palette[Math.abs(index * 13 + Math.floor(tree.position[2])) % palette.length]
     });
 
-    const film = quality.film !== false
+    let film = quality.film !== false
         ? createFilm({ renderer, scene, camera, quality, condition, bloom: [0.22, 0.6, 1.0] }) : null;
 
     return {
-        film,
+        get film() { return film; },
+        // Draws the scene straight to the screen from now on.
+        dropFilm() { film?.dispose(); film = null; },
         envMap: atmosphere.envMap,
         sunOffset: atmosphere.sunOffset,
         update() { trees.update(camera); props.update(camera); for (const item of dressing) item.update?.(performance.now() / 1000 % 3600); },

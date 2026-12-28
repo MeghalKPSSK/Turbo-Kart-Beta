@@ -5,6 +5,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { loadProgress } from '../loadProgress.js';
 import { applyAtmosphere } from './atmosphere.js';
 import { createFilm, wetRoad } from './film.js';
+import { detailMap } from '../graphics/support.js';
 
 // The look of the city routes. The Blender export carries geometry, UVs in metres and named
 // materials only; this module dresses it at load time with photographic surface textures,
@@ -42,7 +43,7 @@ export function preloadCityLook() {
 }
 
 export function tiled(image, { color = false, anisotropy = 1 } = {}) {
-    const texture = new THREE.Texture(image);
+    const texture = new THREE.Texture(color ? image : detailMap(image));
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     texture.anisotropy = anisotropy;
@@ -161,7 +162,7 @@ function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ff
         }
     }
     const texture = (canvas, isColour) => {
-        const t = new THREE.CanvasTexture(canvas);
+        const t = new THREE.CanvasTexture(isColour && canvas !== emissive ? canvas : detailMap(canvas));
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = isColour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         t.repeat.setScalar(0.5);
@@ -439,7 +440,7 @@ export async function createCityLook({ renderer, scene, camera, trackScene, meta
         replaced.push(material);
     });
 
-    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: 0xb4c4d2, fog: [200, 1050] });
+    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: 0xb4c4d2, fog: [200, 1050], skyWidth: quality.skyWidth });
 
     const species = TREE_SPECIES.map((_, index) => ({ near: treeParts(treeModels[index * 2]), far: treeParts(treeModels[index * 2 + 1]) }));
     const trees = plantTrees(scene, meta.trees || [], species,
@@ -450,11 +451,13 @@ export async function createCityLook({ renderer, scene, camera, trackScene, meta
     // Blade signs on the building fronts along the route.
     const signs = hangSigns(scene, trackScene, meta, { glow: 0.35 + 0.65 * condition.windows });
 
-    const film = quality.film !== false
+    let film = quality.film !== false
         ? createFilm({ renderer, scene, camera, quality, condition, bloom: condition.lamps > 0.9 ? [0.22, 0.45, 1.1] : [0.24, 0.6, 1.0] }) : null;
 
     return {
-        film,
+        get film() { return film; },
+        // Draws the scene straight to the screen from now on.
+        dropFilm() { film?.dispose(); film = null; },
         envMap: atmosphere.envMap,
         sunOffset: atmosphere.sunOffset,
         update() { trees.update(camera); },

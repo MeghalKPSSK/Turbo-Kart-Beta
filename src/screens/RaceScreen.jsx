@@ -3,7 +3,7 @@ import TouchControls from '../components/TouchControls';
 import TurnPhone from '../components/TurnPhone';
 import SceneOverlay from '../components/SceneOverlay';
 
-export default function RaceScreen({ hostRef, phase, countdown, hud, vehicle, track, label, title, rule, progress = 0, minimapPath, error, keys, touch, steering, autoGas, press, line, sceneTitle, subtitles, onAdvance, onSkip, onPause, onResume, onRestart, onQuit, onBackToRoutes }) {
+export default function RaceScreen({ hostRef, phase, countdown, hud, vehicle, track, label, title, rule, progress = 0, minimapPath, error, keys, touch, steering, autoGas, askTurn, onStayUpright, notice, press, line, sceneTitle, subtitles, onAdvance, onSkip, onPause, onResume, onRestart, onQuit, onBackToRoutes }) {
     return (
         <section className={`race-screen ${touch ? 'touch' : ''}`}>
             <div className="race-canvas" ref={hostRef} />
@@ -17,6 +17,7 @@ export default function RaceScreen({ hostRef, phase, countdown, hud, vehicle, tr
                     minimapPath={minimapPath}
                     keys={keys}
                     subtitles={subtitles}
+                    autoGas={touch && autoGas}
                     showKeys={!touch}
                     compact={touch}
                     eventLabel={label}
@@ -25,7 +26,8 @@ export default function RaceScreen({ hostRef, phase, countdown, hud, vehicle, tr
                 />
             )}
             {touch && (phase === 'running' || phase === 'countdown') && <TouchControls press={press} steering={steering} autoGas={autoGas} />}
-            {touch && phase !== 'loading' && <TurnPhone />}
+            {askTurn && ['waiting', 'scene', 'countdown', 'paused'].includes(phase) && <TurnPhone onStay={onStayUpright} />}
+            {notice && phase !== 'error' && <div className="race-notice" role="status">{notice}</div>}
             {phase === 'paused' && (
                 <div className="race-overlay"><div className="overlay-card">
                     <span className="eyebrow">TAKE A BREATHER</span><h2>RACE PAUSED</h2><p>{track.name} · {vehicle.name}</p>

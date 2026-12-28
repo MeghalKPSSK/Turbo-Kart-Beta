@@ -184,10 +184,10 @@ export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1, 0];
 
 // Three cups in each league.
 export const CUPS = [
-    { id: 'city-lights', league: 'CAR', name: 'CITY LIGHTS CUP', tier: 'car1', prize: 6000, tracks: ['downtown_circuit', 'industrial_zone', 'harbour_docks'], conditions: ['night', 'nightRain', 'sunset'], blurb: 'Three rounds across the city districts after dark.' },
+    { id: 'city-lights', league: 'CAR', name: 'CITY LIGHTS CUP', card: 'downtown_circuit', tier: 'car1', prize: 6000, tracks: ['downtown_circuit', 'industrial_zone', 'harbour_docks'], conditions: ['night', 'nightRain', 'sunset'], blurb: 'Three rounds across the city districts after dark.' },
     { id: 'sprint', league: 'CAR', name: 'SPRINT SERIES', tier: 'car2', prize: 11000, tracks: ['riverside_sprint', 'highway_ring', 'crosstown_sprint'], conditions: ['day', 'sunset', 'rain'], blurb: 'Three long, fast rounds: two city sprints and the ring road between them.' },
     { id: 'crown', league: 'CAR', name: 'CROWN SERIES', tier: 'car4', prize: 25000, tracks: ['harbour_gp', 'ember_crater', 'rivet_factory', 'hillside_suburbs', 'meridian_gp'], conditions: ['night', 'sunset', 'rain', 'day', 'day'], blurb: 'Five rounds against the best drivers in the league.' },
-    { id: 'harbour', league: 'BIKE', name: 'HARBOUR CUP', tier: 'bike1', prize: 6000, tracks: ['harbour_docks', 'coral_bay', 'park_boulevard'], conditions: ['sunset', 'day', 'day'], blurb: 'Three quick rounds by the water. A first trophy for a new name.' },
+    { id: 'harbour', league: 'BIKE', name: 'HARBOUR CUP', card: 'harbour_docks', tier: 'bike1', prize: 6000, tracks: ['harbour_docks', 'coral_bay', 'park_boulevard'], conditions: ['sunset', 'day', 'day'], blurb: 'Three quick rounds by the water. A first trophy for a new name.' },
     { id: 'highland', league: 'BIKE', name: 'HIGHLAND CUP', tier: 'bike2', prize: 12000, tracks: ['rovers_rift', 'canyon_springs', 'jungle_falls', 'frost_harbor'], conditions: ['day', 'sunset', 'rain', 'day'], blurb: 'Out of town, over the crests and off the ramps.' },
     { id: 'kestrel', league: 'BIKE', name: 'KESTREL TROPHY', tier: 'bike4', prize: 25000, tracks: ['sunset_shores', 'ember_crater', 'serpent_pass', 'riverside_sprint', 'kestrel_tt'], conditions: ['sunset', 'sunset', 'day', 'day', 'day'], blurb: 'Five road courses, ending on the greatest of them.' }
 ];

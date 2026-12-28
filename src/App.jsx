@@ -10,6 +10,7 @@ import { abandonCup, applyRaceResult, buyUpgrade, buyVehicle, loadProfile, ownsV
 import { QUALITY_LEVELS, isTouchDevice, loadSettings, saveSettings, wantsTouchControls } from './state/settings';
 import { useRaceInput } from './input/useRaceInput';
 import { fillPhone, usePhoneRace } from './input/usePhoneRace';
+import { useUpright } from './input/useUpright';
 import { uiAudio } from './state/uiAudio';
 import HomeScreen from './screens/HomeScreen';
 import CareerScreen from './screens/CareerScreen';
@@ -65,6 +66,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const vehicleUpgrades = useMemo(() => garageEntry || {}, [upgradeKey]);
     const touch = useMemo(() => wantsTouchControls(settings.touch), [settings.touch]);
+    // A phone held upright is asked about it before anything of the race starts.
+    const upright = useUpright();
+    const [stayUpright, setStayUpright] = useState(false);
+    const askTurn = touch && upright && !stayUpright;
+    const askTurnRef = useRef(askTurn);
+    const turnWaiters = useRef([]);
+    useEffect(() => {
+        askTurnRef.current = askTurn;
+        if (!askTurn) turnWaiters.current.splice(0).forEach((go) => go());
+    }, [askTurn]);
+    // The graphics level a race falls back to when the picture is lost, and what to say about it.
+    const lighterRef = useRef(null);
+    const [notice, setNotice] = useState('');
     const activeCup = profile.activeCup ? CUPS.find((cup) => cup.id === profile.activeCup.id) : null;
 
     useEffect(() => { saveProfile(profile); }, [profile]);
@@ -87,7 +101,8 @@ export default function App() {
     // engine, then the city sky, textures and trees, then the vehicle models. Skipped when the
     // browser reports a data-saver connection.
     useEffect(() => {
-        if (navigator.connection?.saveData) return undefined;
+        // Phones fetch only what the race they pick needs: everything at once would fill their memory.
+        if (navigator.connection?.saveData || isTouchDevice()) return undefined;
         let cancelled = false;
         const timer = window.setTimeout(async () => {
             await preloadRace();
@@ -186,7 +201,7 @@ export default function App() {
             paint: setup.paint,
             upgrades: setup.upgrades,
             event: setup.rules,
-            quality: { ...QUALITY_LEVELS[settingsRef.current.quality] },
+            quality: { ...QUALITY_LEVELS[lighterRef.current || settingsRef.current.quality] },
             volume: settingsRef.current.volume,
             assist: settingsRef.current.assist,
             haptics: settingsRef.current.haptics && isTouchDevice(),
@@ -195,6 +210,7 @@ export default function App() {
             onReady: async (info) => {
                 if (!live) return;
                 setMinimapPath(info?.minimapPath || []);
+                if (askTurnRef.current) { setRacePhase('waiting'); await new Promise((go) => { turnWaiters.current.push(go); }); if (!live) return; }
                 // Scenes first, if this event has any the player has not watched.
                 const before = setup.story?.before;
                 if (before?.lines.length && setup.scenes !== false) {
@@ -232,9 +248,20 @@ export default function App() {
                 setRacePhase('results');
                 setScreen('result');
             },
+            onPictureLost: () => {
+                if (!live) return;
+                if (lighterRef.current === 'low' || settingsRef.current.quality === 'low') {
+                    setGameError('This browser stopped drawing the 3D picture, even on the lightest graphics. Close other tabs and apps, or open the game in Chrome or Safari itself rather than inside another app.');
+                    setRacePhase('error');
+                    return;
+                }
+                lighterRef.current = 'low';
+                setNotice('The 3D picture was lost, so the race started again with lighter graphics.');
+                startRace({ ...setup, scenes: false });
+            },
             onError: (error) => {
                 if (!live) return;
-                setGameError(error?.message || 'The race scene could not be loaded.');
+                setGameError(error?.no3d ? 'This browser has 3D graphics turned off or does not offer them, so races cannot be drawn. Open the game in an up-to-date Chrome, Safari, Edge or Firefox. If you are already in one, turn on graphics (hardware) acceleration in its settings.' : error?.message || 'The race scene could not be loaded.');
                 setRacePhase('error');
             }
         });
@@ -244,10 +271,16 @@ export default function App() {
             game.dispose();
             gameRef.current = null;
         };
-    }, [screen, raceSession, setup]);
+    }, [screen, raceSession, setup, startRace]);
 
     useEffect(() => {
-        if (screen !== 'race' || racePhase !== 'countdown') return undefined;
+        if (!notice || racePhase !== 'running') return undefined;
+        const timer = window.setTimeout(() => setNotice(''), 6000);
+        return () => window.clearTimeout(timer);
+    }, [notice, racePhase]);
+
+    useEffect(() => {
+        if (screen !== 'race' || racePhase !== 'countdown' || askTurn) return undefined;
         const timer = window.setTimeout(() => {
             if (countdown > 1) {
                 gameRef.current?.countBeep();
@@ -259,12 +292,15 @@ export default function App() {
             }
         }, 850);
         return () => window.clearTimeout(timer);
-    }, [screen, racePhase, countdown]);
+    }, [screen, racePhase, countdown, askTurn]);
 
     const pauseRace = useCallback(() => {
         setRacePhase('paused');
         gameRef.current?.setPaused(true);
     }, []);
+
+    // Turned upright in the middle of a race: hold it there.
+    useEffect(() => { if (askTurn && racePhase === 'running') pauseRace(); }, [askTurn, racePhase, pauseRace]);
 
     const resumeRace = useCallback(() => {
         gameRef.current?.setPaused(false);
@@ -432,7 +468,7 @@ export default function App() {
             )}
             {screen === 'race' && setup && (
                 <RaceScreen hostRef={gameHostRef} phase={racePhase} countdown={countdown} hud={hud} vehicle={setup.vehicle} track={setup.track}
-                    label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} steering={settings.steering} autoGas={settings.autoGas} press={press}
+                    label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} steering={settings.steering} autoGas={settings.autoGas} askTurn={askTurn} onStayUpright={() => setStayUpright(true)} notice={notice} press={press}
                     line={sceneLine} sceneTitle={sceneTitle} subtitles={settings.subtitles} onAdvance={advanceScene} onSkip={skipScene}
                     onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace(setup && { ...setup, scenes: false })} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
             )}

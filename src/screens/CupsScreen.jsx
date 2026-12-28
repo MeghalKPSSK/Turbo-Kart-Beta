@@ -35,7 +35,7 @@ export default function CupsScreen({ profile, onBack, onStart, onContinue, onAba
                     const tone = trackById(cup.tracks[0]);
                     return (
                         <div key={cup.id} className={`course-card cup-card ${open ? '' : 'locked'}`} style={{ '--course-tone': tone.tone, '--course-sky': tone.sky }}>
-                            <div className="course-card-art photo" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}cards/${cup.tracks[cup.tracks.length - 1]}.jpg)` }}><span className="course-number">{cup.tracks.length} ROUNDS</span><span className="course-grade">{best ? `BEST ${ordinal(best)}` : open ? 'OPEN' : 'LOCKED'}</span></div>
+                            <div className="course-card-art photo" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}cards/${cup.card || cup.tracks[cup.tracks.length - 1]}.jpg)` }}><span className="course-number">{cup.tracks.length} ROUNDS</span><span className="course-grade">{best ? `BEST ${ordinal(best)}` : open ? 'OPEN' : 'LOCKED'}</span></div>
                             <div className="course-info"><small>{tierById(cup.tier).name} · ¢{cup.prize.toLocaleString()} TO THE WINNER</small><b>{cup.name}</b><p>{cup.blurb}</p>
                                 <ul className="cup-rounds">{cup.tracks.map((id, index) => <li key={`${id}-${index}`}>{trackById(id).name}</li>)}</ul>
                                 <button className="button-secondary" disabled={!open || Boolean(active)} onClick={() => onStart(cup.id)}>{open ? (active ? 'FINISH YOUR CUP FIRST' : 'ENTER CUP') : `OPENS WITH ${tierById(cup.tier).name}`}</button>

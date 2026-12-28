@@ -48,7 +48,7 @@ function Radio({ line }) {
     return <div className={`hud-radio ${line.who === 'police' ? 'police' : ''}`} aria-live="polite"><i><u /><u /><u /><u /></i><div><b>{who.name}</b><span>{line.text}</span></div></div>;
 }
 
-function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minimapPath, keys, showKeys = true, compact = false, onPause }) {
+function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minimapPath, keys, showKeys = true, compact = false, autoGas = false, onPause }) {
     const rows = hud.leaderboard || [];
     const playerIndex = rows.findIndex((row) => row.isPlayer);
     // Phones show the leader and the two around the player.
@@ -72,6 +72,7 @@ function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minim
                 <button className="race-pause" onClick={onPause} aria-label="Pause">Ⅱ</button>
             </header>
 
+            {autoGas && hud.time < 5 && <div className="hud-auto">ACCELERATING FOR YOU · STEER, BRAKE, BOOST</div>}
             {hud.objective && (
                 <div className={`hud-objective ${hud.objective.urgent ? 'urgent' : ''}`}><span>{hud.objective.label}</span><b>{hud.objective.value}</b><small>{hud.objective.sub}</small></div>
             )}

@@ -118,6 +118,19 @@ classes, that every spoken line is recorded, asset
 dimensions, vehicle dynamics, flip recovery, every ramp jump, and a crash fuzz test. `npm run lint`
 checks the source.
 
+```sh
+npm run build && npm run test:picture
+```
+
+Plays the built game in Chrome as an upright phone and takes screenshots: the race in clear
+weather, storm and night rain, and the garage before and after a repaint. It fails if any of them
+is black or empty. It then breaks the browser on purpose (film buffers that draw nothing, the 3D
+taken away in mid-race, no 3D at all) and checks that the game recovers or says why it cannot.
+GitHub runs it after every push (`.github/workflows/picture-test.yml`).
+
+While a race runs, the game checks its own picture the same way (`src/game/graphics/support.js`):
+if it is black, the film effects go first, then the race restarts on the lightest graphics.
+
 ## Blender vehicle assets
 
 - **Race cars:** the Apex GT, Vector RS, Emberline V8 and Northstar S are sculpted by

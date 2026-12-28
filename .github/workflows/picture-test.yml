@@ -1,0 +1,19 @@
+# Plays the built site in Chrome after every push and fails if the race or garage is black.
+name: Picture test
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  picture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run test:picture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: .picture-test, include-hidden-files: true }

@@ -2,8 +2,6 @@
    1. Racing with touch controls (.race-screen.touch), both ways up.
    2. Menus on small screens: readable text, thumb-sized targets, actions always in reach. */
 
-.turn-phone { display: none; }
-
 /* -------------------------------------------------------------------------- 1. racing */
 .race-screen.touch { min-height: 0; --edge-l: max(14px, env(safe-area-inset-left)); --edge-r: max(14px, env(safe-area-inset-right)); --edge-t: max(10px, env(safe-area-inset-top)); --edge-b: max(12px, env(safe-area-inset-bottom)); }
 .app-racing { overscroll-behavior: none; }
@@ -42,6 +40,7 @@
 .touch .scene-line p { font-size: clamp(15px, 4.2vmin, 20px); line-height: 1.35; }
 .touch .scene-card { left: var(--edge-l); top: calc(11.5vh + 14px); }
 .touch .keys-only { display: none; }
+.hud-auto { position: absolute; z-index: 4; left: 50%; top: 34%; transform: translateX(-50%); padding: 7px 14px; color: #fff; background: rgba(9, 14, 18, .6); border-radius: 4px; font: 700 14px 'Barlow Condensed', sans-serif; letter-spacing: .04em; width: max-content; max-width: 86vw; text-align: center; }
 
 @media (orientation: portrait) {
   .race-screen.touch .touch-controls { --big: 72px; }
@@ -53,12 +52,12 @@
   .touch .touch-reset { right: calc(max(14px, env(safe-area-inset-right)) + 50px); }
   .touch .hud-objective { top: calc(var(--edge-t) + 52px); }
   .touch .hud-objective ~ .hud-leaderboard { top: calc(var(--edge-t) + 140px); }
-  .turn-phone { position: absolute; inset: 0; z-index: 9; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: #fff; background: rgba(6, 10, 13, .9); }
-  .turn-phone i { width: 46px; height: 82px; margin-bottom: 18px; border: 3px solid #ef9558; border-radius: 9px; animation: turn-phone 2.4s ease-in-out infinite; }
-  .turn-phone b { font: 800 27px 'Barlow Condensed', sans-serif; letter-spacing: .02em; }
-  .turn-phone span { color: #b8c4c3; font-size: 15px; }
-  .turn-phone button { min-height: 48px; margin-top: 20px; padding: 0 22px; color: #dce5e3; background: none; border: 1px solid rgba(216, 230, 227, .35); border-radius: 3px; font: 700 14px 'DM Sans', sans-serif; }
 }
+.turn-phone { position: absolute; inset: 0; z-index: 9; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: #fff; background: rgba(6, 10, 13, .9); }
+.turn-phone i { width: 46px; height: 82px; margin-bottom: 18px; border: 3px solid #ef9558; border-radius: 9px; animation: turn-phone 2.4s ease-in-out infinite; }
+.turn-phone b { font: 800 27px 'Barlow Condensed', sans-serif; letter-spacing: .02em; }
+.turn-phone span { color: #b8c4c3; font-size: 15px; }
+.turn-phone button { min-height: 48px; margin-top: 20px; padding: 0 22px; color: #dce5e3; background: none; border: 1px solid rgba(216, 230, 227, .35); border-radius: 3px; font: 700 14px 'DM Sans', sans-serif; }
 @keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 @media (prefers-reduced-motion: reduce) { .turn-phone i { animation: none; transform: rotate(-90deg); } }
 
@@ -93,7 +92,7 @@
   .setup-header { position: sticky; top: 0; z-index: 8; height: auto; min-height: 58px; flex-basis: auto; padding-top: env(safe-area-inset-top); gap: 6px; background: #0d1317; }
   .setup-header .eyebrow { display: none; }
   .setup-header > div { min-width: 0; padding-left: 4px; }
-  .setup-header h1 { margin: 0; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .setup-header h1 { margin: 0; font-size: clamp(16px, 4.6vw, 21px); line-height: 1.05; letter-spacing: .02em; text-wrap: balance; }
   .setup-header > .garage-wallet { padding-left: 0; }
   .level-chip i, .level-chip small { display: none; }
   .settings-reset { min-height: 44px; padding: 0 12px; }
@@ -131,10 +130,16 @@
   .tier-tab { padding-top: 7px; padding-bottom: 7px; }
 }
 @media (pointer: coarse) and (orientation: portrait), (max-width: 700px) {
-  .garage-preview-panel { height: 34dvh; min-height: 230px; }
+  .garage-preview-panel { align-self: stretch; width: 100%; height: 34dvh; min-height: 230px; background: linear-gradient(180deg, #161f24, #0d1419); }
+  .garage-preview-panel::after, .hero-vehicle-halo { display: none; }
+  .home-screen { background: linear-gradient(180deg, #10181d, #0b1115); }
   .garage-model-caption { bottom: 10px; left: 14px; right: 14px; } .garage-model-caption small { display: none; }
   .story-launch, .course-launch-bar { gap: 10px; }
   .story-launch > div > b { white-space: normal; }
+  .course-launch-bar .button-primary, .cup-actions button { white-space: nowrap; }
+  .cup-actions { flex-wrap: wrap; } .cup-table { width: 100%; max-width: none; }
+  .story-card-copy > small, .course-info small { white-space: normal; }
+  .race-options .course-loadout { display: none; }
   .credit-chip { padding: 8px 9px; }
 }
 @media (pointer: coarse) and (max-width: 480px) and (orientation: portrait) {

@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node tools/sim/career-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs && node tools/sim/delivery-test.mjs",
-    "test:sim": "node tools/sim/career-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs"
+    "test:sim": "node tools/sim/career-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs",
+    "test:picture": "node tools/test/picture-test.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
@@ -27,6 +28,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "playwright-core": "1.56",
     "vite": "npm:rolldown-vite@7.2.5"
   },
   "overrides": {

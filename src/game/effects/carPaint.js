@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shrink } from '../graphics/support.js';
 
 // The finish of the sculpted cars (tools/blender/build_race_cars.py). One sheet per car says,
 // pixel by pixel, what is body colour (red), what is glass or lens (green) and how dark
@@ -12,6 +13,11 @@ export function loadCarSheets(id) {
     if (!cache.has(id)) {
         const loader = new THREE.TextureLoader();
         const pending = Promise.all([loader.loadAsync(`${BASE}textures/cars/${id}.png`), loader.loadAsync(`${BASE}textures/cars/${id}_glow.png`)]).then(([sheet, glow]) => {
+            // Phones: the lamps and passing traffic do not need the full size.
+            if (window.matchMedia?.('(pointer: coarse)').matches) {
+                sheet.image = shrink(sheet.image, id.startsWith('traffic_') ? 512 : 1024);
+                glow.image = shrink(glow.image, 512);
+            }
             for (const texture of [sheet, glow]) { texture.flipY = false; texture.anisotropy = 8; }
             return { sheet, glow };
         });

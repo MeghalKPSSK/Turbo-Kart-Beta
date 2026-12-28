@@ -13,6 +13,7 @@ import { gridSlot, placeOnRoad, recoverVehicle, needsRecovery } from './raceRule
 import { contactShadow } from '../effects/contactShadow.js';
 import { loadVehicle } from './vehicleAssets.js';
 import { createVehicleVisual, updateVehicleVisual } from './vehicleModel.js';
+import { graphicsSupport, limitTextures, pictureIsBlack } from '../graphics/support.js';
 import { strideOf } from './bikeRider.js';
 import { NearMisses, PERFECT_START, updateDraft } from './racecraft.js';
 import { CoinField, NitroPickups } from './pickups.js';
@@ -148,7 +149,7 @@ export function preloadRace({ trackId = null, vehicles = false } = {}) {
 }
 
 export class RoadRaceGame {
-    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, haptics = false, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError }) {
+    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, haptics = false, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError, onPictureLost }) {
         this.container = container;
         this.trackInfo = track;
         this.vehicleInfo = vehicle;
@@ -174,6 +175,7 @@ export class RoadRaceGame {
         this.onHUD = onHUD;
         this.onFinish = onFinish;
         this.onError = onError;
+        this.onPictureLost = onPictureLost;
 
         this.racers = [];
         this.player = null;
@@ -369,6 +371,8 @@ export class RoadRaceGame {
         const info = this.trackInfo;
         const width = Math.max(1, this.container.clientWidth);
         const height = Math.max(1, this.container.clientHeight);
+        if (!graphicsSupport().webgl) throw Object.assign(new Error('This browser cannot draw 3D graphics.'), { no3d: true });
+        if (!graphicsSupport().film) this.quality.film = false;
         this.renderer = new THREE.WebGLRenderer({ antialias: this.quality.antialias, powerPreference: 'high-performance' });
         // The canvas always has the screen's own pixels; what adapts to the machine is how large
         // the scene is drawn before the last pass sharpens it up to them (effects/film.js).
@@ -376,6 +380,12 @@ export class RoadRaceGame {
         this.renderScale = this.quality.pixelRatio = Math.min(device, this.quality.pixelRatio);
         this.renderer.setPixelRatio(this.quality.film === false ? this.renderScale : Math.min(device, this.quality.canvas || 2));
         this.renderer.setSize(width, height);
+        limitTextures(this.renderer, this.quality.textures);
+        // A phone short of memory takes the graphics away without a word. Say so, and start again lighter.
+        this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
+            event.preventDefault();
+            if (!this.disposed) this.pictureLost('lost');
+        });
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         // Neutral tone mapping keeps saturated paint its own colour; the filmic curve turned
         // bright reds and blues pale in daylight.
@@ -722,7 +732,7 @@ export class RoadRaceGame {
 
     // ------------------------------------------------------------------------------ main loop
     frame(now) {
-        if (this.disposed) return;
+        if (this.disposed || this.pictureGone) return;
         const elapsed = Math.max(0, (now - this.lastFrame) / 1000);
         const delta = Math.min(MAX_FRAME_TIME, elapsed);
         this.lastFrame = now;
@@ -739,6 +749,45 @@ export class RoadRaceGame {
         this.renderer.shadowMap.needsUpdate = this.frameCount % 2 === 0;
         if (this.look) this.look.render();
         else this.renderer.render(this.scene, this.camera);
+        this.checkPicture();
+    }
+
+    // Is there anything to see? Looked at on the first frames and every few seconds after. If the
+    // picture is black, first the film effects go, then the race is rebuilt on a lighter level.
+    checkPicture() {
+        const watch = this.watch || (this.watch = { frame: 0, next: 4, black: 0 });
+        watch.frame += 1;
+        if (watch.frame < watch.next || this.pictureGone) return;
+        watch.next = watch.frame + (watch.frame < 60 ? 12 : 240);
+        // Cutscenes may fade through black on purpose.
+        if (this.look?.film && this.look.film.state.fade < 0.9) return;
+        if (!pictureIsBlack(this.renderer)) { watch.black = 0; return; }
+        watch.black += 1;
+        watch.next = watch.frame + 3;
+        if (watch.black < 3) return;
+        watch.black = 0;
+        if (this.look?.film && !this.renderer.getContext().isContextLost()) {
+            console.warn('The picture is black: drawing without film effects.');
+            this.look.dropFilm();
+            this.quality.film = false;
+            // The photographed sky and the light from it go through the same kind of buffer: use a
+            // plain sky, and daylight that does not depend on it.
+            const sky = this.condition.fog ?? 0x9cc3e6;
+            this.scene.background = new THREE.Color(sky);
+            this.scene.environment = null;
+            for (const material of new Set(this.racers.flatMap((racer) => racer.visual.materials))) material.envMap = null;
+            this.hemisphere.intensity = Math.max(1.6, this.hemisphere.intensity * 3);
+            return;
+        }
+        this.pictureLost('black');
+    }
+
+    pictureLost(reason) {
+        if (this.pictureGone) return;
+        this.pictureGone = true;
+        console.warn(`The 3D picture was ${reason === 'lost' ? 'taken away by the browser' : 'black'}.`);
+        this.setPaused(true);
+        this.onPictureLost?.(reason);
     }
 
     // Keeps the race smooth on any machine: if frames are taking too long the picture is drawn
@@ -1114,7 +1163,7 @@ export class RoadRaceGame {
         const left = (seconds) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
         switch (config.type) {
             case 'timeTrial': return { label: 'TARGET', value: `${config.targets[2]}s`, sub: `${config.targets[1]}s · ${config.targets[0]}s` };
-            case 'drift': return { label: 'DRIFT POINTS', value: Math.round(this.driftPoints).toLocaleString(), sub: `★ ${config.targets.join(' · ')}` };
+            case 'drift': return { label: 'DRIFT POINTS', value: Math.round(this.driftPoints).toLocaleString(), sub: this.driftPoints < 1 && this.elapsed > 4 ? 'HOLD DRIFT WHILE STEERING' : `★ ${config.targets.join(' · ')}` };
             case 'takedown': return { label: 'TAKEDOWNS', value: String(this.takedowns), sub: `★ ${config.targets.join(' · ')} · ${left(config.timeLimit - this.elapsed)} LEFT`, urgent: config.timeLimit - this.elapsed < 15 };
             case 'elimination': return { label: 'NEXT OUT IN', value: left(this.nextCut - this.elapsed), sub: `${this.racers.filter((racer) => !racer.eliminated).length} STILL RUNNING`, urgent: this.player.rank === this.racers.filter((racer) => !racer.eliminated).length };
             case 'pursuit': return { label: 'WRECKS', value: `${this.wrecks} / 3`, sub: 'THREE AND YOU ARE BUSTED', urgent: this.wrecks >= 2 };
@@ -1168,7 +1217,11 @@ export class RoadRaceGame {
             // Drift events score angle as well as speed.
             this.driftPoints += dt * v.speedAbs * (0.6 + Math.min(1, Math.abs(v.slipAngle) * 2));
         }
-        else if (this.driftWasActive && v.driftCharge > 0.12) {
+        else if (this.input.drift && v.speedAbs > 9 && Math.abs(v.slipAngle) > 0.09 && !v.airborne) {
+            // The start and end of a slide count too, for less.
+            this.driftPoints += dt * v.speedAbs * 0.5;
+        }
+        if (!v.drifting && this.driftWasActive && v.driftCharge > 0.12) {
             const reward = Math.min(0.32, v.driftCharge * 0.34);
             v.nitro = Math.min(1, v.nitro + reward);
             this.score += Math.round(v.driftCharge * 700);

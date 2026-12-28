@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shrink } from '../graphics/support.js';
 
 // Applies a condition (data/conditions.js) to the scene: the sky, the light that comes from
 // it, the air, and the exposure. Returns where the key light stands and how to put things back.
@@ -19,12 +20,12 @@ function sunDirection(texture, lowest) {
     return new THREE.Vector3(Math.cos(latitude) * Math.cos(longitude), Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude)).normalize();
 }
 
-export function applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist = null, fog = [220, 1300] }) {
+export function applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist = null, fog = [220, 1300], skyWidth = 0 }) {
     const generator = new THREE.PMREMGenerator(renderer);
     environment.mapping = THREE.EquirectangularReflectionMapping;
     const envMap = generator.fromEquirectangular(environment).texture;
     generator.dispose();
-    const background = new THREE.Texture(backdrop);
+    const background = new THREE.Texture(shrink(backdrop, skyWidth));
     background.mapping = THREE.EquirectangularReflectionMapping;
     background.colorSpace = THREE.SRGBColorSpace;
     background.needsUpdate = true;
