@@ -10,6 +10,7 @@ namespace PMW
             var t = (TextureImporter)assetImporter; var data = assetPath.Contains("_nor_gl") || (assetPath.Contains("/car_") || assetPath.Contains("/traffic_"));
             t.sRGBTexture = !data; t.anisoLevel = 8; t.mipmapEnabled = true; t.maxTextureSize = assetPath.Contains("shops") || assetPath.Contains("sky_") ? 4096 : 2048;
             if (assetPath.Contains("leaves") || assetPath.Contains("branches")) { t.alphaIsTransparency = true; t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = .4f; }
+            if (assetPath.Contains("/UI/") || assetPath.Contains("/Title/")) { t.alphaIsTransparency = true; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; t.npotScale = TextureImporterNPOTScale.None; } if (assetPath.Contains("/World/")) { t.maxTextureSize = 4096; t.npotScale = TextureImporterNPOTScale.None; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; }
             if (assetPath.Contains("sky_")) t.wrapMode = UnityEngine.TextureWrapMode.Clamp;
             t.textureCompression = TextureImporterCompression.CompressedHQ;
         }

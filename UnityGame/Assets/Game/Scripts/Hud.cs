@@ -1,35 +1,46 @@
-using UnityEngine; using UnityEngine.UI;
+using System.Collections.Generic; using UnityEngine; using UnityEngine.UI;
 namespace PMW
 {
-    /// Speed, gear, nitro and the turning mini map.
+    /// Speed on torn paper, spray-paint revs and nitro, and a round window on the streets.
     public class Hud : MonoBehaviour
     {
-        Text speed, gear, unit, street, help, title; float titleAt; Image nitro, revs; RawImage map; RectTransform arrow; Font font; Transform root; Sprite disc, ring, arc, tri;
-        public const float MapMetres = 170;
+        const int Bars = 22; Text speed, gear, unit, area, title, goal, help; readonly Image[] revs = new Image[Bars], nitro = new Image[12]; RectTransform tile, dash, window, arrow, north, pin; Image titlePaper, goalPaper; CanvasGroup helpGroup; RawImage plan; float titleAt = -9, scale = 1, lastGear, kick; Vector2 dashAt; readonly List<(RectTransform icon, World.Place place)> icons = new();
         void Awake()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); var c = gameObject.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; var s = gameObject.AddComponent<CanvasScaler>(); s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; s.referenceResolution = new Vector2(1920, 1080); s.matchWidthOrHeight = 1; root = transform;
-            disc = Shape(256, (r, a) => 1 - Mathf.Clamp01((r - .98f) * 60)); ring = Shape(256, (r, a) => Mathf.Clamp01((r - .93f) * 60) * Mathf.Clamp01((.985f - r) * 60)); arc = Shape(512, (r, a) => Mathf.Clamp01((r - .84f) * 90) * Mathf.Clamp01((.97f - r) * 90) * (Mathf.Repeat(a * 48, 1) < .72f ? 1 : 0)); tri = Triangle();
-            // Mini map, bottom left
-            var m = Img("Map", disc, new Color(.05f, .06f, .08f, .8f), new(0, 0), new(170, 170), new(270, 270)); m.gameObject.AddComponent<Mask>().showMaskGraphic = true; map = new GameObject("Plan").AddComponent<RawImage>(); map.transform.SetParent(m.transform, false); map.rectTransform.sizeDelta = new(400, 400); map.texture = City.I.Map; map.color = new Color(1, 1, 1, .92f);
-            Img("Rim", ring, new Color(1, .62f, .2f, .95f), new(0, 0), new(170, 170), new(284, 284)); arrow = Img("You", tri, new Color(1, .55f, .1f), new(0, 0), new(170, 170), new(30, 36)).rectTransform; Label("N", 20, new(0, 0), new(170, 322), TextAnchor.MiddleCenter);
-            // Speed, bottom right
-            Img("Back", disc, new Color(.03f, .04f, .06f, .62f), new(1, 0), new(-190, 190), new(330, 330)); var dim = Img("RevBack", arc, new Color(1, 1, 1, .14f), new(1, 0), new(-190, 190), new(330, 330)); Fill(dim, .75f); revs = Img("Revs", arc, new Color(1, .62f, .2f), new(1, 0), new(-190, 190), new(330, 330)); Fill(revs, 0); nitro = Img("Nitro", arc, new Color(.3f, .75f, 1), new(1, 0), new(-190, 190), new(262, 262)); Fill(nitro, 0);
-            speed = Label("0", 92, new(1, 0), new(-190, 200), TextAnchor.MiddleCenter, FontStyle.BoldAndItalic); unit = Label("KM/H", 20, new(1, 0), new(-190, 142), TextAnchor.MiddleCenter); gear = Label("1", 40, new(1, 0), new(-190, 98), TextAnchor.MiddleCenter, FontStyle.Bold); gear.color = new Color(1, .62f, .2f);
-            title = Label("", 64, new(.5f, 0), new(0, 130), TextAnchor.MiddleCenter, FontStyle.BoldAndItalic); help = Label("W A S D  drive     SPACE  handbrake drift     SHIFT  nitro     R  back on the road     C  next car     B  next bike", 22, new(.5f, 0), new(0, 46), TextAnchor.MiddleCenter);
+            Ui.Canvas(gameObject, 10); var root = transform; Vector2 bl = new(0, 0), br = new(1, 0), mid = new(.5f, .5f);
+            // Mini map
+            var hole = Ui.Pic(root, "hole", bl, new(196, 208), new(330, 330)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", mid, Vector2.zero, new(10, 10));
+            plan = Ui.Box(window, "Plan", mid, Vector2.zero, new(400, 400)).gameObject.AddComponent<RawImage>(); plan.texture = City.I.Map; plan.raycastTarget = false;
+            foreach (var p in World.Places) if (p.here) icons.Add((Ui.Pic(window, "icons/" + p.kind, mid, Vector2.zero, new(38, 38)).rectTransform, p));
+            pin = Ui.Pic(window, "icons/pin", mid, Vector2.zero, new(46, 46)).rectTransform; arrow = Ui.Pic(hole.transform, "you", mid, Vector2.zero, new(44, 44)).rectTransform;
+            Ui.Pic(root, "rim", bl, new(196, 208), new(404, 404)); north = Ui.Strip(root, "yellow", "N", Ui.Anton, 20, Ui.Ink, bl, new(196, 372), 0, 38).transform.parent as RectTransform; area = Ui.Strip(root, "pink", "METRO CENTRAL", Ui.Anton, 26, Ui.Ink, bl, new(200, 38), 2.5f, 200);
+            // Speed
+            dash = Ui.Box(root, "Dash", br, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", mid, new(0, -6), new(492, 236), null, 60); Ui.Pic(dash, "tape", mid, new(-196, 108), new(120, 30), null, 0, 34);
+            speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, mid, new(98, -4), TextAnchor.MiddleRight); unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, mid, new(152, -34), TextAnchor.MiddleCenter, -4);
+            tile = Ui.Pic(dash, "tile", mid, new(-172, -8), new(116, 116), null, 0, -7).rectTransform; gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, mid, new(0, 2));
+            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); revs[i] = Ui.Pic(dash, "bar", mid, new(-204 + i * 19.4f, 88 + t * t * 12), new(23, 34 + t * t * 26)); }
+            for (var i = 0; i < nitro.Length; i++) nitro[i] = Ui.Pic(dash, "bar", mid, new(-84 + i * 25f, -88), new(30, 24)); Ui.Say(dash, "NITRO", Ui.Marker, 22, Ui.Pink, mid, new(-158, -88), TextAnchor.MiddleCenter, 3);
+            // Words
+            goal = Ui.Strip(root, "black", "-", Ui.Anton, 28, Ui.Acid, new(.5f, 1), new(0, -58), -1); goalPaper = goal.transform.parent.GetComponent<Image>(); title = Ui.Strip(root, "pink", "-", Ui.Marker, 58, Ui.Ink, new(.5f, 0), new(0, 170), -2.5f); titlePaper = title.transform.parent.GetComponent<Image>();
+            var bar = Ui.Box(root, "Help", new(.5f, 0), new(0, 44), new(10, 10)); helpGroup = bar.gameObject.AddComponent<CanvasGroup>(); help = Ui.Strip(bar, "tape", "W A S D  drive    SPACE  drift    SHIFT  nitro    R  back on road    M  map    ESC  menu", Ui.Typed, 24, Ui.Ink, mid, Vector2.zero, .6f);
         }
-        public void Say(string t) { title.text = t.ToUpperInvariant(); titleAt = Time.time; }
-        static void Fill(Image i, float v) { i.type = Image.Type.Filled; i.fillMethod = Image.FillMethod.Radial360; i.fillOrigin = (int)Image.Origin360.Bottom; i.fillClockwise = true; i.rectTransform.localRotation = Quaternion.Euler(0, 0, -45); i.fillAmount = v; }
-        public Image Img(string n, Sprite s, Color c, Vector2 anchor, Vector2 at, Vector2 size) { var i = new GameObject(n).AddComponent<Image>(); i.transform.SetParent(root, false); i.sprite = s; i.color = c; i.raycastTarget = false; var r = i.rectTransform; r.anchorMin = r.anchorMax = anchor; r.anchoredPosition = at; r.sizeDelta = size; return i; }
-        public Text Label(string t, int size, Vector2 anchor, Vector2 at, TextAnchor align, FontStyle style = FontStyle.Bold) { var x = new GameObject("Text").AddComponent<Text>(); x.transform.SetParent(root, false); x.font = font; x.text = t; x.fontSize = size; x.fontStyle = style; x.alignment = align; x.horizontalOverflow = HorizontalWrapMode.Overflow; x.verticalOverflow = VerticalWrapMode.Overflow; x.raycastTarget = false; var r = x.rectTransform; r.anchorMin = r.anchorMax = anchor; r.anchoredPosition = at; r.sizeDelta = new(300, size + 10); var s = x.gameObject.AddComponent<Shadow>(); s.effectColor = new Color(0, 0, 0, .7f); s.effectDistance = new(2, -2); return x; }
-        static Sprite Shape(int n, System.Func<float, float, float> f) { var t = new Texture2D(n, n, TextureFormat.RGBA32, true); var p = new Color32[n * n]; for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var v = new Vector2(x + .5f, y + .5f) / n * 2 - Vector2.one; p[y * n + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(f(v.magnitude, Mathf.Atan2(v.x, -v.y) / 6.2832f + .5f)))); } t.SetPixels32(p); t.Apply(); return Sprite.Create(t, new Rect(0, 0, n, n), Vector2.one / 2); }
-        static Sprite Triangle() { const int n = 64; var t = new Texture2D(n, n, TextureFormat.RGBA32, true); var p = new Color32[n * n]; for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { float u = Mathf.Abs(x - 31.5f) / 32, v = y / 63f; var a = Mathf.Clamp01(((1 - v) * .9f - u) * 24) * Mathf.Clamp01((v - .22f * (1 - u * 1.4f)) * 24); p[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255)); } t.SetPixels32(p); t.Apply(); return Sprite.Create(t, new Rect(0, 0, n, n), Vector2.one / 2); }
+        public void Say(string t) { Ui.Refit(title, t.ToUpperInvariant()); titleAt = Time.unscaledTime; }
+        /// Puts an icon on the mini map; far ones slide along the rim if they matter.
+        void Pin(RectTransform i, Vector3 at, Vector3 me, float metres, bool always, float turn) { var d = new Vector2(at.x - me.x, at.z - me.z) * (165 / metres); var show = always || d.magnitude < 160; if (i.gameObject.activeSelf != show) i.gameObject.SetActive(show); if (!show) return; i.anchoredPosition = d.magnitude > 142 ? d.normalized * 142 : d; i.localRotation = Quaternion.Euler(0, 0, -turn); }
         void LateUpdate()
         {
-            var g = Game.I; var p = g.player; if (!p) return; speed.text = Mathf.RoundToInt(Mathf.Abs(p.speed) * 3.6f).ToString(); gear.text = p.speed < -1 ? "R" : p.gear.ToString(); revs.fillAmount = p.rpm * .75f; revs.color = p.rpm > .93f ? new Color(1, .2f, .1f) : new Color(1, .62f, .2f); nitro.fillAmount = p.nitro * .75f; nitro.color = p.nitroOn ? Color.white : new Color(.3f, .75f, 1);
-            var c = City.I; var uv = c.MapUV(p.transform.position); var size = new Vector2(MapMetres * 2 * 400 / 270 / c.Map.width * 2, MapMetres * 2 * 400 / 270 / c.Map.height * 2); map.uvRect = new Rect(uv - size / 2, size); map.rectTransform.localRotation = Quaternion.Euler(0, 0, g.cam.transform.eulerAngles.y); arrow.localRotation = Quaternion.Euler(0, 0, g.cam.transform.eulerAngles.y - p.transform.eulerAngles.y);
-            title.color = new Color(1, 1, 1, Mathf.Clamp01(2.6f - (Time.time - titleAt)));
-            if (Time.timeSinceLevelLoad > 14) help.color = Color.Lerp(help.color, Color.clear, Time.deltaTime * 2);
+            var g = Game.I; var p = g.player; if (!p) return; var dt = Time.deltaTime; var me = p.transform.position; var fast = Mathf.Clamp01(Mathf.Abs(p.speed) / 70);
+            speed.text = Mathf.RoundToInt(Options.Speed(Mathf.Abs(p.speed))).ToString(); unit.text = Options.Unit; var now = p.speed < -1 ? 0 : p.gear; if (now != lastGear) { lastGear = now; gear.text = now == 0 ? "R" : now.ToString(); kick = 1; } kick = Mathf.MoveTowards(kick, 0, dt * 5); tile.localScale = Vector3.one * (1 + kick * .28f); tile.localRotation = Quaternion.Euler(0, 0, -7 + kick * 14);
+            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); var on = t < p.rpm - .02f; revs[i].color = on ? t > .82f ? Ui.Pink : t > .6f ? new Color(1, .56f, .16f) : Ui.Acid : new Color(1, 1, 1, .11f); }
+            for (var i = 0; i < nitro.Length; i++) nitro[i].color = (i + .5f) / nitro.Length < p.nitro ? p.nitroOn ? Color.Lerp(Ui.Pink, Color.white, Mathf.PingPong(Time.time * 9 + i * .3f, 1)) : Ui.Pink : new Color(1, 1, 1, .1f);
+            var tick = Mathf.Floor(Time.time * 14); var rattle = p.nitroOn ? 5 : p.rpm > .95f ? 2 : 0; dash.anchoredPosition = dashAt + new Vector2(Mathf.PerlinNoise(tick, 0) - .5f, Mathf.PerlinNoise(0, tick) - .5f) * rattle;
+            // The map looks further ahead the faster we go.
+            var metres = Mathf.Lerp(150, 290, fast); scale = Mathf.Lerp(scale, metres, 1 - Mathf.Exp(-2 * dt)); if (scale < 100) scale = metres; var c = City.I; var span = scale * 2 * 400 / 330; var size = new Vector2(span / (c.Map.width * .5f), span / (c.Map.height * .5f)); plan.uvRect = new Rect(c.MapUV(me) - size / 2, size);
+            var turn = Options.NorthUp == 1 ? 0 : g.cam.transform.eulerAngles.y; window.localRotation = Quaternion.Euler(0, 0, turn); arrow.localRotation = Quaternion.Euler(0, 0, turn - p.transform.eulerAngles.y); var a = (90 + turn) * Mathf.Deg2Rad; north.anchoredPosition = new Vector2(196, 208) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 164;
+            foreach (var (icon, place) in icons) Pin(icon, World.ToGame(new(place.x, place.y)), me, scale, false, turn);
+            var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (new Vector2(at.x - me.x, at.z - me.z).magnitude < 25) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{(World.WaypointName ?? "Waypoint").ToUpperInvariant()}   {Options.Far(World.Remaining)}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null);
+            Ui.Refit(area, World.Area(World.ToMap(me)).ToUpperInvariant(), 200);
+            var show = Mathf.Clamp01(2.4f - (Time.unscaledTime - titleAt)); titlePaper.color = new Color(1, 1, 1, show); title.color = new Color(Ui.Ink.r, Ui.Ink.g, Ui.Ink.b, show); titlePaper.transform.localScale = Vector3.one * (1 + .5f * Mathf.Exp(-(Time.unscaledTime - titleAt) * 14)); if (Time.timeSinceLevelLoad > 40) helpGroup.alpha = Mathf.MoveTowards(helpGroup.alpha, 0, dt);
         }
     }
 }

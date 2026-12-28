@@ -4,7 +4,7 @@ namespace PMW
     /// Everyday drivers. They keep to their lanes on rails until something hits them; then they are loose metal like the rest of us.
     public class Traffic : MonoBehaviour
     {
-        public static Traffic I; public int Count = 38; public readonly List<TrafficCar> cars = new(); readonly Plane[] frustum = new Plane[6]; float next;
+        public static Traffic I; public int Count = 52; public readonly List<TrafficCar> cars = new(); readonly Plane[] frustum = new Plane[6]; float next;
         static readonly (string id, int share)[] Fleet = { ("traffic_sedan", 9), ("traffic_hatch", 7), ("traffic_van", 4), ("traffic_truck", 2), ("traffic_bus", 2), ("car_regent", 1), ("car_bastion", 2), ("car_pip", 1) };
         static readonly Color[] Paints = { new(.86f, .86f, .84f), new(.55f, .57f, .6f), new(.1f, .11f, .12f), new(.32f, .34f, .37f), new(.5f, .06f, .06f), new(.08f, .17f, .36f), new(.75f, .72f, .62f), new(.13f, .27f, .2f), new(.62f, .4f, .16f) };
 
@@ -25,8 +25,9 @@ namespace PMW
         void Update()
         {
             City.I.Signals(Go(0, 0, true), Go(1, 0, true)); if (Time.time < next) return; next = Time.time + .05f; var p = Game.I.player; if (!p) return; var here = p.transform.position; GeometryUtility.CalculateFrustumPlanes(Game.I.cam, frustum);
-            foreach (var c in cars)
+            var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
+                if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
                 if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); if (d > 240 || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position)))) c.gameObject.SetActive(false); else continue; }
                 for (var tries = 0; tries < 4; tries++) if (Place(c, here)) break; break;
             }
