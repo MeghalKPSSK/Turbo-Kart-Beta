@@ -6,27 +6,9 @@
 // It also breaks the browser on purpose, three ways seen on real phones, and checks that the
 // game notices and carries on: film buffers that draw nothing, a graphics context taken away in
 // mid-race, and no 3D at all.
-import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
-import { chromium } from 'playwright-core';
-
-const root = resolve(process.env.SITE || resolve(import.meta.dirname, '../../docs'));
-const shots = resolve(import.meta.dirname, '../../.picture-test');
-mkdirSync(shots, { recursive: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
-const server = createServer((request, response) => {
-    let path = join(root, decodeURIComponent(new URL(request.url, 'http://x').pathname).replace(/^\/Turbo-Kart-Beta/, ''));
-    if (existsSync(path) && statSync(path).isDirectory()) path = join(path, 'index.html');
-    if (!existsSync(path)) { response.writeHead(404).end(); return; }
-    response.writeHead(200, { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' }).end(readFileSync(path));
-});
-await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
-const url = `http://127.0.0.1:${server.address().port}/Turbo-Kart-Beta/`;
-
-const executablePath = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((path) => path && existsSync(path));
-const options = { executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] };
-const browser = await chromium.launch(options);
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { browser, server, shots, url } from './site.mjs';
 
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures += 1; };
@@ -95,7 +77,8 @@ async function toRace(page, weather) {
 const speed = (page) => page.evaluate(() => Number(document.querySelector('.hud-speed strong')?.textContent || 0));
 
 try {
-    for (const weather of ['CLEAR DAY', 'STORM', 'NIGHT RAIN']) {
+    // QUICK=1 leaves out the three weathers, the garage and the broken film.
+    if (!process.env.QUICK) for (const weather of ['CLEAR DAY', 'STORM', 'NIGHT RAIN']) {
         const page = await phone();
         await toRace(page, weather);
         await page.waitForSelector('.turn-phone');
@@ -112,7 +95,7 @@ try {
         await page.context().close();
     }
 
-    {
+    if (!process.env.QUICK) {
         const page = await phone();
         await page.tap('text=QUICK RACE');
         await page.waitForSelector('.garage-model[data-preview="live"]');
@@ -129,7 +112,7 @@ try {
         await page.context().close();
     }
 
-    {
+    if (!process.env.QUICK) {
         const page = await phone('film');
         await toRace(page, 'CLEAR DAY');
         await page.tap('.turn-phone button');
@@ -145,12 +128,60 @@ try {
         await toRace(page, 'CLEAR DAY');
         await page.tap('.turn-phone button');
         await page.waitForSelector('.hud-dash');
-        await page.evaluate(() => document.querySelector('.race-canvas canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
-        await page.waitForSelector('.race-message, .race-notice');
+        const progress = () => page.evaluate(() => parseFloat(document.querySelector('.race-progress-track i')?.style.width || 0));
+        for (let i = 0; i < 120 && await progress() < 4; i += 1) await page.waitForTimeout(1000);
+        const before = await progress();
+        // Taken away and handed back a moment later, as a phone does.
+        await page.evaluate(() => {
+            const lose = document.querySelector('.race-canvas canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+            lose.loseContext();
+            setTimeout(() => lose.restoreContext(), 700);
+        });
+        await page.waitForSelector('.race-notice');
+        await page.waitForSelector('.hud-dash', { state: 'detached' });
         await page.waitForSelector('.hud-dash');
+        const after = await progress();
+        const said = await page.evaluate(() => document.querySelector('.race-notice')?.textContent || '');
+        check('graphics taken away in mid-race: the same race carries on', after >= before - 0.6 && after > 3, `${before.toFixed(1)}% of the race before, ${after.toFixed(1)}% after`);
+        check('  and it says so, with the graphics as they were', /Carrying on/.test(said) && !/lighter/.test(said), said);
         await page.waitForTimeout(4000);
         const result = await look(page, '.race-canvas', 'context-lost');
-        check('graphics taken away in mid-race: it starts again and can be seen', visible(result), seen(result));
+        check('  and it can be seen', visible(result), seen(result));
+        await page.context().close();
+    }
+
+    {
+        // Turned to landscape while the race loads, then looked at on every count.
+        const page = await phone();
+        await toRace(page, 'NIGHT RAIN');
+        await page.waitForSelector('.race-message');
+        await page.setViewportSize({ width: 740, height: 340 });
+        // A slow machine cannot photograph every count, so whichever ones it catches are judged.
+        await page.waitForSelector('.race-countdown');
+        let caught = 0;
+        for (let turn = 0; turn < 6 && await page.$('.race-countdown'); turn += 1) {
+            const wide = turn % 2 === 0;
+            const count = await page.evaluate(() => document.querySelector('.race-countdown span')?.textContent);
+            const size = await page.evaluate(() => { const c = document.querySelector('.race-canvas canvas'); const box = c.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height), c.width, c.height, innerWidth, innerHeight]; });
+            const png = await page.screenshot();
+            if (!(await page.$('.race-countdown')) && caught) break;
+            caught += 1;
+            writeFileSync(join(shots, `countdown-${turn}.png`), png);
+            const fills = size[0] === size[4] && size[1] === size[5] && Math.abs(size[2] / size[3] - size[4] / size[5]) < 0.03;
+            check(`countdown ${count}: the picture fills the ${wide ? 'turned' : 'resized'} screen`, fills, `canvas ${size[2]}x${size[3]} shown at ${size[0]}x${size[1]} on ${size[4]}x${size[5]}`);
+            const result = await page.evaluate(async (data) => {
+                const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+                const canvas = new OffscreenCanvas(120, 60), pen = canvas.getContext('2d');
+                pen.drawImage(image, 0, 0, 120, 60);
+                const { data: px } = pen.getImageData(0, 0, 120, 60);
+                const colours = new Set(); let black = 0;
+                for (let i = 0; i < px.length; i += 4) { if (Math.max(px[i], px[i + 1], px[i + 2]) < 16) black += 1; colours.add((px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4); }
+                return { black: black / 7200, colours: colours.size };
+            }, png.toString('base64'));
+            check(`countdown ${count}: the whole scene is there`, visible(result), seen(result));
+            await page.setViewportSize(wide ? { width: 740, height: 390 } : { width: 740, height: 340 });
+            await page.waitForTimeout(120);
+        }
         await page.context().close();
     }
 

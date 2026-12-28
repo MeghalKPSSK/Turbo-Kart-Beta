@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ROAD_TRACKS, ROAD_VEHICLES } from './game/data/roadRacing';
-import { CAREER_TIERS, CUPS, EVENT_TYPES, LEAGUES, cupRace, eventRace, findEvent, quickRace, trackById } from './game/data/career';
+import { CAREER_TIERS, CLOSED, CUPS, EVENT_TYPES, LEAGUES, STREET, STREET_ROUTES, cupRace, eventRace, findEvent, quickRace, trackById } from './game/data/career';
 import { mentorOf, sceneAfter, scenesBefore } from './game/data/story';
 import { music, voice } from './game/audio/voice';
 import { RoadRaceGame, preloadRace } from './game/systems/RoadRaceGame';
@@ -36,6 +36,8 @@ export default function App() {
     const [eventId, setEventId] = useState(null);
     const [league, setLeague] = useState('CAR');
     const [mixed, setMixed] = useState(false);
+    // Quick Race: a closed circuit unless the player asks for a street race.
+    const [eventKind, setEventKind] = useState(CLOSED);
     const [condition, setCondition] = useState(null);
     const [sceneLine, setSceneLine] = useState(null);
     const [sceneTitle, setSceneTitle] = useState(null);
@@ -78,6 +80,7 @@ export default function App() {
     }, [askTurn]);
     // The graphics level a race falls back to when the picture is lost, and what to say about it.
     const lighterRef = useRef(null);
+    const lossesRef = useRef(0);
     const [notice, setNotice] = useState('');
     const activeCup = profile.activeCup ? CUPS.find((cup) => cup.id === profile.activeCup.id) : null;
 
@@ -168,8 +171,9 @@ export default function App() {
             return { ...machine, mode, track: cupTrack, rules: cupRace(activeCup, round),
                 label: `${activeCup.name} · ROUND ${round + 1} OF ${activeCup.tracks.length}`, title: cupTrack.name, rule: 'Points for every finishing position. Most points after the last round takes the cup.' };
         }
-        return { ...machine, mode: 'quick', track, rules: quickRace({ vehicleType: vehicle.type, mixed, condition }),
-            label: mixed ? 'QUICK RACE · MIXED GRID' : `QUICK RACE · ${vehicle.type === 'CAR' ? 'CARS' : 'BIKES'}`, title: track.name, rule: '' };
+        const kind = eventKind === STREET && track.streetRoute ? STREET : CLOSED;
+        return { ...machine, mode: 'quick', track, rules: quickRace({ vehicleType: vehicle.type, mixed, condition, eventKind: kind }),
+            label: `${kind === STREET ? 'STREET RACE' : 'QUICK RACE'} · ${mixed ? 'MIXED GRID' : vehicle.type === 'CAR' ? 'CARS' : 'BIKES'}`, title: track.name, rule: kind === STREET ? EVENT_TYPES.street.rule.split(' Podium')[0] : '' };
     };
 
     // Also restarts: a new session number tears the running race down and builds a fresh one.
@@ -207,6 +211,7 @@ export default function App() {
             haptics: settingsRef.current.haptics && isTouchDevice(),
             story: setup.story,
             mentor: setup.mentor,
+            resume: setup.resume || null,
             onReady: async (info) => {
                 if (!live) return;
                 setMinimapPath(info?.minimapPath || []);
@@ -248,16 +253,23 @@ export default function App() {
                 setRacePhase('results');
                 setScreen('result');
             },
-            onPictureLost: () => {
+            onPictureTrouble: () => { if (live) { setNotice('One moment: getting the 3D picture back.'); setRacePhase('waiting'); } },
+            onPictureLost: (reason, state, restored) => {
                 if (!live) return;
-                if (lighterRef.current === 'low' || settingsRef.current.quality === 'low') {
+                lossesRef.current += 1;
+                const lightest = lighterRef.current === 'low' || settingsRef.current.quality === 'low';
+                if (lossesRef.current > 4 || (lightest && reason === 'black')) {
+                    setNotice('');
                     setGameError('This browser stopped drawing the 3D picture, even on the lightest graphics. Close other tabs and apps, or open the game in Chrome or Safari itself rather than inside another app.');
                     setRacePhase('error');
                     return;
                 }
-                lighterRef.current = 'low';
-                setNotice('The 3D picture was lost, so the race started again with lighter graphics.');
-                startRace({ ...setup, scenes: false });
+                // Carry on from the same place on a fresh canvas. The first time a picture is taken away
+                // and handed back the graphics stay as they are; after that they get lighter.
+                const lighter = !lightest && (reason === 'black' || !restored || lossesRef.current > 1);
+                if (lighter) lighterRef.current = 'low';
+                setNotice(`The 3D picture was lost for a moment. ${state ? 'Carrying on from where you were' : 'Starting again'}${lighter ? ', with lighter graphics' : ''}.`);
+                startRace({ ...setup, scenes: false, resume: state });
             },
             onError: (error) => {
                 if (!live) return;
@@ -281,7 +293,11 @@ export default function App() {
 
     useEffect(() => {
         if (screen !== 'race' || racePhase !== 'countdown' || askTurn) return undefined;
-        const timer = window.setTimeout(() => {
+        let live = true;
+        // Each count waits for a real frame, so the numbers never run over a picture that is not there.
+        const timer = window.setTimeout(async () => {
+            await gameRef.current?.nextPicture();
+            if (!live) return;
             if (countdown > 1) {
                 gameRef.current?.countBeep();
                 setCountdown(countdown - 1);
@@ -291,7 +307,7 @@ export default function App() {
                 gameRef.current?.setPaused(false);
             }
         }, 850);
-        return () => window.clearTimeout(timer);
+        return () => { live = false; window.clearTimeout(timer); };
     }, [screen, racePhase, countdown, askTurn]);
 
     const pauseRace = useCallback(() => {
@@ -350,7 +366,7 @@ export default function App() {
             const cup = result.summary.cup.cup;
             const round = result.summary.cup.round;
             const cupTrack = trackById(cup.tracks[round]);
-            startRace({ ...setup, track: cupTrack, rules: cupRace(cup, round), title: cupTrack.name, label: `${cup.name} · ROUND ${round + 1} OF ${cup.tracks.length}` });
+            startRace({ ...setup, resume: null, track: cupTrack, rules: cupRace(cup, round), title: cupTrack.name, label: `${cup.name} · ROUND ${round + 1} OF ${cup.tracks.length}` });
             return;
         }
         setScreen(lobby);
@@ -463,17 +479,18 @@ export default function App() {
                     onBack={() => setScreen(mode === 'career' ? 'career' : mode === 'cup' ? 'cups' : 'home')} onContinue={leaveGarage} />
             )}
             {screen === 'courses' && (
-                <CourseScreen profile={profile} vehicle={vehicle} track={track} mixed={mixed} condition={condition} onMixed={setMixed} onCondition={setCondition}
+                <CourseScreen profile={profile} vehicle={vehicle} track={track} mixed={mixed} condition={condition} eventKind={eventKind}
+                    onEventKind={(kind) => { setEventKind(kind); if (kind === STREET && !track.streetRoute) setTrackId(STREET_ROUTES[0].id); }} onMixed={setMixed} onCondition={setCondition}
                     onTrack={(id) => { setTrackId(id); preloadRace({ trackId: id }); }} onBack={() => setScreen('garage')} onStart={launch} />
             )}
             {screen === 'race' && setup && (
                 <RaceScreen hostRef={gameHostRef} phase={racePhase} countdown={countdown} hud={hud} vehicle={setup.vehicle} track={setup.track}
                     label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} steering={settings.steering} autoGas={settings.autoGas} askTurn={askTurn} onStayUpright={() => setStayUpright(true)} notice={notice} press={press}
                     line={sceneLine} sceneTitle={sceneTitle} subtitles={settings.subtitles} onAdvance={advanceScene} onSkip={skipScene}
-                    onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace(setup && { ...setup, scenes: false })} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
+                    onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace(setup && { ...setup, scenes: false, resume: null })} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
             )}
             {screen === 'result' && result && (
-                <ResultScreen result={result} profile={profile} onContinue={continueFromResult} onRetry={() => startRace({ ...setup, scenes: false })}
+                <ResultScreen result={result} profile={profile} onContinue={continueFromResult} onRetry={() => startRace({ ...setup, scenes: false, resume: null })}
                     onGarage={() => openGarage('garage')} onHome={() => setScreen('home')} />
             )}
             {screen === 'story' && <StoryScreen profile={profile} league={league} onBack={() => setScreen('career')} />}

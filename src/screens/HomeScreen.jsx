@@ -38,7 +38,7 @@ export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, on
                         {isTouchDevice()
                             ? 'Your thumbs do it all: steer on the left, nitro, brake and drift on the right. The car accelerates by itself. In Settings you can slide or tilt to steer, or get a gas pedal.'
                             : `${key('accelerate')} accelerate · ${key('brake')} brake, then reverse · ${key('left')}/${key('right')} steer · hold ${key('boost')} for nitro · ${key('drift')} while steering drifts · ${key('reset')} puts you back on the road. On a gamepad: left stick, triggers, A for nitro, X to drift.`}
-                        <br /><b>Go faster:</b> tap nitro the instant the lights go out for a perfect start. Sit behind a rival for a slipstream, then pull out and pass. Skim past traffic for near-miss nitro. Ram rivals for takedowns.
+                        <br /><b>Go faster:</b> tap nitro the instant the lights go out for a perfect start. Sit behind a rival for a slipstream, then pull out and pass. On open street races, skim past traffic for near-miss nitro. Ram rivals for takedowns.
                     </div>}
                     <div className="home-stats"><div><b>{pad2(ROAD_TRACKS.length)}</b><span>ROUTES</span></div><i /><div><b>{pad2(ROAD_VEHICLES.length)}</b><span>VEHICLES</span></div><i /><div><b>{pad2(totalStars(profile.stars))}</b><span>CAREER STARS</span></div></div>
                 </div>

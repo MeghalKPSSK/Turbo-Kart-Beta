@@ -91,9 +91,9 @@
    {
     "id": "car1-open-1",
     "who": "announcer",
-    "text": "Downtown is closed to traffic. Well. Mostly closed. Night Shift territory, ladies and gentlemen.",
+    "text": "Downtown is closed to traffic tonight. Night Shift territory, ladies and gentlemen.",
     "shot": "sky",
-    "seconds": 6.36
+    "seconds": 4.99
    },
    {
     "id": "car1-open-2",
@@ -958,8 +958,8 @@
   "car3-1": {
    "id": "brief-car3-1",
    "who": "dell",
-   "text": "Two kilometres flat out. Sit in their slipstream, then swing out late.",
-   "seconds": 4.39
+   "text": "Open road, flat out. Sit in their slipstream, swing out late, and watch for traffic.",
+   "seconds": 5.33
   },
   "car3-2": {
    "id": "brief-car3-2",
@@ -982,8 +982,8 @@
   "car3-5": {
    "id": "brief-car3-5",
    "who": "dell",
-   "text": "Right across the city in one lap, in the rain. No corner comes twice, so read the road.",
-   "seconds": 5.52
+   "text": "Right across the city, in the rain, with people driving home. No corner comes twice, so read the road.",
+   "seconds": 6.26
   },
   "car3-6": {
    "id": "brief-car3-6",
@@ -1120,8 +1120,8 @@
   "bike3-4": {
    "id": "brief-bike3-4",
    "who": "wren",
-   "text": "Serpent Pass, with a full grid this time. Rhythm. Left, right, left. Don't fight it.",
-   "seconds": 6.17
+   "text": "Serpent Pass, full grid, and the road's open, so expect cars. Rhythm. Left, right, left. Don't fight it.",
+   "seconds": 7.46
   },
   "bike3-5": {
    "id": "brief-bike3-5",
@@ -1138,8 +1138,8 @@
   "bike4-1": {
    "id": "brief-bike4-1",
    "who": "wren",
-   "text": "Two long laps by the river against the Summit crew. They're quick, but they've never been chased.",
-   "seconds": 5.06
+   "text": "One long run down the river road against the Summit crew, traffic and all. They're quick, but they've never been chased.",
+   "seconds": 6.05
   },
   "bike4-2": {
    "id": "brief-bike4-2",

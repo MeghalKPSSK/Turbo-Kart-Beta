@@ -65,7 +65,7 @@ function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minim
 
             <header className="race-topline">
                 <div className="race-event-label"><span>{eventLabel}</span><b>{eventTitle}</b></div>
-                {hud.timed ? <div className="race-lap-pill">TIME <b>{Math.floor(hud.time / 60)}:{String(Math.floor(hud.time % 60)).padStart(2, '0')}</b></div> : <div className="race-lap-pill">LAP <b>{hud.lap}</b><i>/</i>{hud.totalLaps}</div>}
+                {hud.timed ? <div className="race-lap-pill">TIME <b>{Math.floor(hud.time / 60)}:{String(Math.floor(hud.time % 60)).padStart(2, '0')}</b></div> : hud.street ? <div className="race-lap-pill">TO GO <b>{((hud.toGo || 0) / 1000).toFixed(1)}</b> KM</div> : <div className="race-lap-pill">LAP <b>{hud.lap}</b><i>/</i>{hud.totalLaps}</div>}
                 <div className="race-score-pill"><small>SCORE</small><b>{(hud.score || 0).toLocaleString()}</b></div>
                 <div className={`race-coin-pill ${hud.toast?.kind === 'coin' ? 'pop' : ''}`}><i>◈</i><b>{hud.coins || 0}</b><small>COINS</small></div>
                 <div className="race-place"><b>{String(hud.position).padStart(2, '0')}</b><span> / {hud.totalRacers}<small>POSITION</small></span></div>

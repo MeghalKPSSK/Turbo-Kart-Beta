@@ -18,6 +18,9 @@ export class CameraRig {
         this.shakeTime = 0;
         this.initialised = false;
         this.groundY = 0;
+        // Metres free behind the machine (see RoadRaceGame.roomBehind), and the eased value in use.
+        this.room = Infinity;
+        this.back = 9;
         // Smoothed flat velocity, used to cancel the steady-state lag of the follow filters
         // (otherwise the car drifts ~6 m further from the camera at 200 km/h).
         this.vx = 0;
@@ -35,7 +38,7 @@ export class CameraRig {
         this.heading.set(forward.x, 0, forward.z);
         if (this.heading.lengthSq() < 1e-6) this.heading.set(0, 0, 1);
         this.heading.normalize();
-        this._desired.copy(position).addScaledVector(this.heading, -9).add(new THREE.Vector3(0, 3.6, 0));
+        this._desired.copy(position).addScaledVector(this.heading, -(this.back = Math.max(5, Math.min(9, this.room)))).add(new THREE.Vector3(0, 3.6 - (9 - this.back) * 0.2, 0));
         this.position.copy(this._desired);
         this.camera.position.copy(this._desired);
         this.look.copy(position).addScaledVector(this.heading, 7).add(new THREE.Vector3(0, 1.2, 0));
@@ -74,8 +77,12 @@ export class CameraRig {
         this.vx += (vx - this.vx) * leadBlend;
         this.vz += (vz - this.vz) * leadBlend;
 
-        const distance = 8.3 + speedRatio * 2.4 + nitro * 1.5;
-        const height = 3.0 + speedRatio * 0.5;
+        // Never inside the machine behind: come in at once, go back out gently.
+        const wanted = 8.3 + speedRatio * 2.4 + nitro * 1.5;
+        const allowed = Math.max(5, Math.min(wanted, this.room));
+        this.back = allowed < this.back ? allowed : Math.min(allowed, this.back + dt * 2.6);
+        const distance = this.back;
+        const height = 3.0 + speedRatio * 0.5 - Math.max(0, 8.3 - distance) * 0.12;
         this._desired.copy(position).addScaledVector(this.heading, -distance);
         this._desired.x += this.vx * POSITION_LEAD;
         this._desired.z += this.vz * POSITION_LEAD;

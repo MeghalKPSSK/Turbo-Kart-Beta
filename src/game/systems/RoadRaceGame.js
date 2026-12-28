@@ -16,6 +16,7 @@ import { createVehicleVisual, updateVehicleVisual } from './vehicleModel.js';
 import { graphicsSupport, limitTextures, pictureIsBlack } from '../graphics/support.js';
 import { strideOf } from './bikeRider.js';
 import { NearMisses, PERFECT_START, updateDraft } from './racecraft.js';
+import { hasTraffic } from '../data/career.js';
 import { CoinField, NitroPickups } from './pickups.js';
 import { CameraRig } from './cameraRig.js';
 import { ParticlePool } from '../effects/particles.js';
@@ -142,14 +143,13 @@ export function preloadRace({ trackId = null, vehicles = false } = {}) {
     const loads = [loadRapier()];
     if (vehicles) {
         for (const vehicle of ROAD_VEHICLES) loads.push(loadAsset(vehicle.model));
-        for (const item of TRAFFIC_MODELS) loads.push(loadAsset(item.file));
     }
     if (trackId) loads.push(loadAsset(`${trackId}.glb`));
     return Promise.allSettled(loads);
 }
 
 export class RoadRaceGame {
-    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, haptics = false, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError, onPictureLost }) {
+    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, haptics = false, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError, onPictureLost, onPictureTrouble, resume = null }) {
         this.container = container;
         this.trackInfo = track;
         this.vehicleInfo = vehicle;
@@ -157,6 +157,12 @@ export class RoadRaceGame {
         this.upgrades = upgrades || {};
         // Career event rules (see data/career.js eventRace). null is a plain race against the default field.
         this.event = event;
+        // An open road with other people on it, or a closed circuit with only the racers. The race
+        // definition decides (data/career.js); a closed event builds no traffic of any kind.
+        this.openRoad = hasTraffic(event);
+        this.traffic = null;
+        // The state of a race whose picture was lost, to carry on from (see snapshot()).
+        this.resume = resume;
         this.condition = conditionFor(track.id, condition || event?.condition);
         // The people who appear in this race's scenes: { cast: [{ who, paint }] } or null.
         this.story = story;
@@ -176,6 +182,7 @@ export class RoadRaceGame {
         this.onFinish = onFinish;
         this.onError = onError;
         this.onPictureLost = onPictureLost;
+        this.onPictureTrouble = onPictureTrouble;
 
         this.racers = [];
         this.player = null;
@@ -209,7 +216,7 @@ export class RoadRaceGame {
         this.damageFlash = 0;
         this.autopilot = null;
         this.eventLog = [];
-        this.nearMisses = new NearMisses();
+        this.nearMisses = this.openRoad ? new NearMisses() : null;
         this.missChain = 0;
         this.missTime = 0;
         this.audio = new GameAudio(volume, { bike: vehicle.type === 'BIKE', city: Boolean(track.city), haptics });
@@ -228,8 +235,7 @@ export class RoadRaceGame {
         const wait = (promise) => loadProgress.track(promise);
         // Only the vehicles that are in this race: a time trial needs one model, not eight.
         const needed = ROAD_VEHICLES.filter((v) => this.vehiclesInRace().has(v.id));
-        // Traffic models, unless this event promises an empty road.
-        const trafficFiles = this.event?.type === 'timeTrial' ? [] : TRAFFIC_MODELS;
+        const trafficFiles = this.openRoad ? TRAFFIC_MODELS : [];
         const [meta, trackScene, RAPIER, vehicleAssets, trafficAssets, riderFigure] = await Promise.all([
             wait(fetch(`${modelBase}${info.id}.track.json`).then((response) => {
                 if (!response.ok) throw new Error(`Track data unavailable for ${info.name}.`);
@@ -247,10 +253,8 @@ export class RoadRaceGame {
         this.riderFigure = riderFigure;
         this.vehicleAssets = new Map(vehicleAssets);
         this.trafficAssets = new Map(trafficAssets);
-        // The obstacles are vehicles: the track's fixed hazards become stalled cars (none in a
-        // time trial, which promises an empty road) and moving traffic is added below.
-        const emptyRoad = this.event?.type === 'timeTrial';
-        meta.hazards = emptyRoad ? [] : stalledVehicles(meta.hazards);
+        // On an open road the track's fixed hazards are stalled cars. A closed circuit is swept clean.
+        meta.hazards = this.openRoad ? stalledVehicles(meta.hazards) : [];
         this.model = new TrackModel(meta);
         this.track = this.model;
         this.trackScene = trackScene.clone(true);
@@ -279,7 +283,7 @@ export class RoadRaceGame {
             }
         });
         this.scene.add(this.trackScene);
-        clearForCrowd(meta, this.model);
+        if (!this.openRoad) clearForCrowd(meta, this.model);
         // City routes get their textures, sky and trees at load time (see cityLook.js).
         if (meta.theme === 'city') {
             this.look = await createCityLook({
@@ -298,7 +302,7 @@ export class RoadRaceGame {
         }
 
         this.trackside = await wait(createTrackside({
-            scene: this.scene, trackScene: this.trackScene, meta, model: this.model, condition: this.condition, shadows, detail: this.quality.particles
+            scene: this.scene, trackScene: this.trackScene, meta, model: this.model, condition: this.condition, shadows, detail: this.quality.particles, street: this.openRoad
         }));
         if (this.disposed) { this.trackside.dispose(); this.look?.dispose(); return; }
         this.trackside.startLights(true);
@@ -312,10 +316,10 @@ export class RoadRaceGame {
         this.nitroPickups = new NitroPickups(this.scene, this.model, this.glow);
         this.cameraRig = new CameraRig(this.camera);
 
-        this.traffic = new TrafficSystem(this.scene, this.physics, this.model, {
+        if (this.openRoad) this.traffic = new TrafficSystem(this.scene, this.physics, this.model, {
             simple: this.quality.simpleMaterials,
-            count: emptyRoad ? 0 : Math.max(4, Math.min(16, Math.round(this.model.length / 150 * this.quality.particles))),
-            models: this.trafficAssets, seed: this.model.count, shadows, moving: !emptyRoad
+            count: Math.max(4, Math.min(16, Math.round(this.model.length / 150 * this.quality.particles))),
+            models: this.trafficAssets, seed: this.model.count, shadows
         });
         this.rain = createRain(this.scene, { amount: this.condition.rain, quality: this.quality.particles });
         this.createRacers();
@@ -326,6 +330,7 @@ export class RoadRaceGame {
             const slot = gridSlot(this.model, this.racers.indexOf(racer));
             racer.restHeight = racer.vehicle.position.y - slot.y;
         }
+        this.cameraRig.room = this.roomBehind();
         this.cameraRig.snap(this.player.vehicle.position, this.player.vehicle.forward);
         if (this.story) {
             const figure = await wait(loadFigure());
@@ -345,6 +350,13 @@ export class RoadRaceGame {
                 hide: [...this.racers.map((racer) => racer.visual.root), ...(this.rain ? [this.rain.mesh] : [])] });
         }
 
+        if (this.resume) this.restore(this.resume);
+        await this.firstPicture();
+        if (this.disposed || this.pictureGone) return;
+        // What is really on this road, for the browser tests to read off the page: counted from the
+        // solid things in the physics world, not from what was asked for.
+        const solid = [...this.physics.owners.values()].filter((owner) => owner.type === 'hazard').length;
+        Object.assign(this.container.dataset, { eventKind: this.openRoad ? 'street' : 'closed-circuit', racers: this.racers.length, civilians: solid });
         this.resizeObserver = new ResizeObserver(this.resize);
         this.resizeObserver.observe(this.container);
         this.lastFrame = performance.now();
@@ -380,12 +392,14 @@ export class RoadRaceGame {
         this.renderScale = this.quality.pixelRatio = Math.min(device, this.quality.pixelRatio);
         this.renderer.setPixelRatio(this.quality.film === false ? this.renderScale : Math.min(device, this.quality.canvas || 2));
         this.renderer.setSize(width, height);
+        this.size = { width, height };
         limitTextures(this.renderer, this.quality.textures);
         // A phone short of memory takes the graphics away without a word. Say so, and start again lighter.
         this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
             event.preventDefault();
             if (!this.disposed) this.pictureLost('lost');
         });
+        this.renderer.domElement.addEventListener('webglcontextrestored', () => this.pictureBack?.(true));
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         // Neutral tone mapping keeps saturated paint its own colour; the filmic curve turned
         // bright reds and blues pale in daylight.
@@ -666,7 +680,7 @@ export class RoadRaceGame {
             racer.vehicle.place(slot.x, slot.y + racer.restHeight, slot.z, slot.forward, 0);
             racer.vehicle.nitroActive = false;
         }
-        this.traffic.hide();
+        this.traffic?.hide();
     }
 
     // One beep per count of the start countdown.
@@ -693,8 +707,21 @@ export class RoadRaceGame {
 
     startRace() {
         this.started = true;
-        for (const racer of this.racers) racer.vehicle.hold = false;
+        for (const racer of this.racers) racer.vehicle.hold = racer.eliminated;
         this.clock = 0;
+        if (this.resume) {
+            // Carrying on after a lost picture: everybody gets their speed back.
+            for (const saved of this.resume.racers) {
+                const racer = this.racers.find((item) => item.id === saved.id);
+                if (!racer || racer.eliminated) continue;
+                const { position: p, forward } = racer.vehicle;
+                racer.vehicle.place(p.x, p.y, p.z, forward, saved.speed);
+                racer.vehicle.grantGhost(1.5);
+            }
+            this.showToast('CARRY ON!', 'good', 1.1);
+            this.audio.countdown(true);
+            return;
+        }
         this.lapStart = 0;
         this.trackside?.startLights(false);
         this.showToast('GO!', 'good', 1.1);
@@ -733,6 +760,7 @@ export class RoadRaceGame {
     // ------------------------------------------------------------------------------ main loop
     frame(now) {
         if (this.disposed || this.pictureGone) return;
+        this.resize();                     // costs nothing unless the space for the picture has changed
         const elapsed = Math.max(0, (now - this.lastFrame) / 1000);
         const delta = Math.min(MAX_FRAME_TIME, elapsed);
         this.lastFrame = now;
@@ -749,7 +777,34 @@ export class RoadRaceGame {
         this.renderer.shadowMap.needsUpdate = this.frameCount % 2 === 0;
         if (this.look) this.look.render();
         else this.renderer.render(this.scene, this.camera);
+        this.drawn = (this.drawn || 0) + 1;
         this.checkPicture();
+        if (this.drawWaiters?.length) this.drawWaiters.splice(0).forEach((go) => go());
+    }
+
+    // Resolves once another frame has really been drawn: the start countdown waits for this, so a
+    // slow machine never counts down over a picture that is not there yet.
+    nextPicture() {
+        if (this.disposed || this.pictureGone) return Promise.resolve();
+        return new Promise((go) => { (this.drawWaiters ||= []).push(go); });
+    }
+
+    // Everything the first frame needs, done behind the loading screen: shaders built, the canvas
+    // the size of the page, and a frame drawn that has something in it.
+    async firstPicture() {
+        const patience = (promise, ms) => Promise.race([promise, new Promise((go) => { setTimeout(go, ms); })]);
+        await patience(this.renderer.compileAsync(this.scene, this.camera).catch(() => {}), 12000);
+        for (let attempt = 0; attempt < 24 && !this.disposed && !this.pictureGone; attempt += 1) {
+            this.resize();
+            this.updateVisuals(1, 0);
+            this.renderer.shadowMap.needsUpdate = true;
+            this.frameCount = 1;
+            this.draw();
+            const settled = this.container.clientWidth === this.size.width && this.container.clientHeight === this.size.height;
+            const wide = this.size.width > 40 && this.size.height > 40;
+            if (settled && wide && attempt > 0 && !pictureIsBlack(this.renderer)) break;
+            await patience(new Promise((go) => { requestAnimationFrame(go); }), 120);
+        }
     }
 
     // Is there anything to see? Looked at on the first frames and every few seconds after. If the
@@ -786,8 +841,48 @@ export class RoadRaceGame {
         if (this.pictureGone) return;
         this.pictureGone = true;
         console.warn(`The 3D picture was ${reason === 'lost' ? 'taken away by the browser' : 'black'}.`);
-        this.setPaused(true);
-        this.onPictureLost?.(reason);
+        const state = this.started && !this.finished ? this.snapshot() : null;
+        this.paused = true;
+        this.audio.setMuted(true);
+        this.drawWaiters?.splice(0).forEach((go) => go());
+        // A lost context usually comes back within a second. Wait for that: a new canvas made before
+        // the graphics chip is ready again would only be lost too.
+        const back = new Promise((go) => { this.pictureBack = go; setTimeout(() => go(false), reason === 'lost' ? 3000 : 0); });
+        this.onPictureTrouble?.();
+        back.then((restored) => { if (!this.disposed) this.onPictureLost?.(reason, state, restored); });
+    }
+
+    // Where everybody is and what they have earned, so that a race can be set up again exactly
+    // here on a new canvas (a graphics context that was taken away does not come back whole).
+    snapshot() {
+        return {
+            elapsed: this.elapsed, lapStart: this.lapStart, bestLap: this.bestLap, score: this.score, coins: this.coins, takedowns: this.takedowns,
+            driftPoints: this.driftPoints, wrecks: this.wrecks, nextCut: this.nextCut, launchTried: true, finishOrder: this.finishOrder.map((racer) => racer.id),
+            racers: this.racers.map((racer) => ({
+                id: racer.id, s: racer.tracker.s, lane: racer.tracker.lane, lapOffset: racer.tracker.lapOffset, speed: Math.max(0, racer.vehicle.speed),
+                nitro: racer.vehicle.nitro, health: Math.max(0.3, racer.vehicle.health), lap: racer.lap, laps: racer.laps, finished: racer.finished, finishTime: racer.finishTime,
+                eliminated: racer.eliminated, eliminatedAt: racer.eliminatedAt
+            }))
+        };
+    }
+
+    restore({ racers, finishOrder, ...race }) {
+        Object.assign(this, race);
+        for (const saved of racers) {
+            const racer = this.racers.find((item) => item.id === saved.id);
+            if (!racer) continue;
+            const { vehicle, tracker } = racer;
+            placeOnRoad(this.model, vehicle, saved.s, saved.lane, 0, { ghost: 2 });
+            tracker.reset();
+            tracker.lapOffset = saved.lapOffset;
+            tracker.total = saved.lapOffset * this.model.length + tracker.s;
+            Object.assign(vehicle, { nitro: saved.nitro, health: saved.health, hold: true });
+            Object.assign(racer, { lap: saved.lap, laps: saved.laps, finished: saved.finished, finishTime: saved.finishTime, eliminated: saved.eliminated, eliminatedAt: saved.eliminatedAt });
+            if (saved.eliminated) vehicle.grantGhost(1e9);
+        }
+        for (let i = 0; i < 60; i += 1) this.physics.step();
+        this.finishOrder = finishOrder.map((id) => this.racers.find((racer) => racer.id === id)).filter(Boolean);
+        this.cameraRig.snap(this.player.vehicle.position, this.player.vehicle.forward);
     }
 
     // Keeps the race smooth on any machine: if frames are taking too long the picture is drawn
@@ -819,7 +914,7 @@ export class RoadRaceGame {
         if (Math.abs(next - current) < 0.01) return;
         this.renderScale = next;
         if (this.look?.film) this.look.film.setPixelRatio(next);
-        else { this.renderer.setPixelRatio(next); this.resize(); }
+        else { this.renderer.setPixelRatio(next); this.size.stale = true; this.resize(); }
     }
 
     tick(delta) {
@@ -851,7 +946,7 @@ export class RoadRaceGame {
         this.stepCount += 1;
         if (this.stepCount % 2 === 0) this.updateControllers(FIXED_DT * 2);
         // Traffic waits for the green light with everyone else.
-        if (this.started) this.traffic.step(FIXED_DT, this.player.tracker.s, this.racers);
+        if (this.started) this.traffic?.step(FIXED_DT, this.player.tracker.s, this.racers);
         this.physics.step();
     }
 
@@ -901,7 +996,7 @@ export class RoadRaceGame {
         if (this.started && !this.finished) {
             const p = this.player;
             this.radio?.update(dt, {
-                elapsed: this.elapsed, rank: p.rank, total: this.racers.filter((racer) => !racer.eliminated).length, lap: p.lap, laps: this.raceLength,
+                elapsed: this.elapsed, rank: p.rank, total: this.racers.filter((racer) => !racer.eliminated).length, lap: p.lap, laps: this.openRoad ? 1 : this.raceLength,
                 airTime: p.vehicle.airborne ? p.vehicle.airTime : 0, nitro: p.vehicle.nitro, drifting: p.vehicle.drifting,
                 solo: this.racers.length < 2 || this.event?.type === 'drift' || this.event?.type === 'takedown', pursuit: this.event?.type === 'pursuit'
             });
@@ -1011,7 +1106,7 @@ export class RoadRaceGame {
                     if (this.eventLog.length > 300) this.eventLog.shift();
                 }
             }
-            if (ev.vehicle === this.player.vehicle || ev.a === this.player.vehicle || ev.b === this.player.vehicle) { this.nearMisses.contact(); this.missChain = 0; }
+            if (ev.vehicle === this.player.vehicle || ev.a === this.player.vehicle || ev.b === this.player.vehicle) { this.nearMisses?.contact(); this.missChain = 0; }
             if (ev.type === 'wall' || ev.type === 'hazard') {
                 const racer = this.racers.find((r) => r.vehicle === ev.vehicle);
                 if (!racer) continue;
@@ -1028,7 +1123,7 @@ export class RoadRaceGame {
                     if (ev.type === 'hazard') this.showToast(`${ev.hazard?.style ? ev.hazard.style.toUpperCase() : 'OBSTACLE'} HIT`, 'bad', 1.2);
                 }
                 // A hard hit sends a moving traffic vehicle spinning out of its lane.
-                if (ev.hazard?.style === 'traffic' && ev.impulseSpeed > 5) {
+                if (this.traffic && ev.hazard?.style === 'traffic' && ev.impulseSpeed > 5) {
                     this.traffic.knock(ev.hazard, v.velocity);
                     this.sparks(ev.hazard.group.position.x, ev.hazard.group.position.y + 0.8, ev.hazard.group.position.z, { x: 0, y: 0.5, z: 0 }, 18, 1.2);
                 }
@@ -1096,7 +1191,7 @@ export class RoadRaceGame {
                     this.lapStart = this.elapsed;
                     racer.laps.push(lapTime);
                     this.bestLap = this.bestLap === null ? lapTime : Math.min(this.bestLap, lapTime);
-                    this.showToast(`LAP ${lap}`, 'info', 1.2);
+                    if (!this.openRoad) this.showToast(`LAP ${lap}`, 'info', 1.2);
                 }
                 racer.lap = lap;
             }
@@ -1196,10 +1291,10 @@ export class RoadRaceGame {
         const landed = v.landed;
         v.landed = false;
         if (!this.started || this.finished) return;
-        // Threading past traffic at speed: nitro and points, more for each one in a row.
+        // Threading past traffic at speed: nitro and points, more for each one in a row. Open roads only.
         this.missTime = Math.max(0, this.missTime - dt);
         if (!this.missTime) this.missChain = 0;
-        for (const miss of this.nearMisses.update(dt, racer, [...this.model.hazards, ...(this.model.traffic || [])], this.model.length)) {
+        for (const miss of this.nearMisses?.update(dt, racer, [...this.model.hazards, ...this.model.traffic], this.model.length) || []) {
             this.missChain = Math.min(5, this.missChain + 1);
             this.missTime = 6;
             v.nitro = Math.min(1, v.nitro + 0.05 + 0.015 * this.missChain);
@@ -1281,6 +1376,7 @@ export class RoadRaceGame {
             timedOut: this.timedOut,
             gap,
             bestLap: this.bestLap,
+            street: this.openRoad,
             credits: credits + cleanBonus + this.coins * 25 + this.takedowns * 60,
             coins: this.coins,
             takedowns: this.takedowns,
@@ -1341,12 +1437,15 @@ export class RoadRaceGame {
         const speedRatio = Math.min(1, p.vehicle.speedAbs / (p.spec.engine.topSpeed * 1.2));
         const nitro = p.nitroFx.intensity;
         if (this.cinematic) this.director.update(this.frameTime || 0.016);
-        else this.cameraRig.update(dt || 0.016, p.vehicle, p.pos, { nitro, speedRatio });
+        else {
+            this.cameraRig.room = this.roomBehind();
+            this.cameraRig.update(dt || 0.016, p.vehicle, p.pos, { nitro, speedRatio });
+        }
         this.look?.update();
         this.rain?.update(this.cinematic ? this.frameTime || 0.016 : dt, this.camera);
         this.trackside?.update(this.camera);
         if (this.probes) for (const racer of this.racers) this.probes.apply(racer, 1);
-        this.traffic.update(dt);
+        this.traffic?.update(dt);
         this.wreckFx.update(dt);
         if (dt > 0) {
             this.particles.update(dt, this.camera, this.renderer.domElement.clientHeight);
@@ -1662,6 +1761,8 @@ export class RoadRaceGame {
             totalRacers: this.racers.length,
             lap: player.lap,
             totalLaps: this.raceLength,
+            street: this.openRoad,
+            toGo: Math.max(0, this.raceLength * this.model.length - Math.max(0, t.total)),
             timed: this.raceLength >= 99,
             objective: this.objective(),
             time: this.elapsed,
@@ -1691,14 +1792,45 @@ export class RoadRaceGame {
     }
 
     // ------------------------------------------------------------------------------ misc
+    // Setting the size of a canvas wipes it, so the picture is drawn again in the same breath:
+    // otherwise every turn of a phone, or a switch to full screen, would show a black frame.
     resize() {
-        if (!this.renderer || !this.camera || !this.container) return;
-        const width = Math.max(1, this.container.clientWidth);
-        const height = Math.max(1, this.container.clientHeight);
+        if (!this.renderer || !this.camera || !this.container || this.pictureGone) return;
+        const width = this.container.clientWidth;
+        const height = this.container.clientHeight;
+        // Mid-rotation a page can be laid out to nothing for a moment: keep the last good size.
+        if (width < 2 || height < 2) return;
+        if (this.size && this.size.width === width && this.size.height === height && !this.size.stale) return;
+        this.size = { width, height };
         this.renderer.setSize(width, height);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
         this.look?.resize(width, height);
+        if (this.drawn) this.draw();
+    }
+
+    // How far back the camera can go before it is inside the nose of whoever is right behind (on
+    // the grid, or in a queue). At speed there is always room.
+    roomBehind() {
+        const { vehicle } = this.player;
+        if (vehicle.speedAbs > 16) return Infinity;
+        const f = vehicle.forward, l = vehicle.left, at = vehicle.position;
+        let room = Infinity;
+        for (const racer of this.racers) {
+            if (racer === this.player || racer.eliminated) continue;
+            const p = racer.vehicle.position;
+            const dx = p.x - at.x, dz = p.z - at.z;
+            const back = -(dx * f.x + dz * f.z);
+            const side = Math.abs(dx * l.x + dz * l.z);
+            const nose = back - (racer.info.dims.length || 4.6) / 2;
+            if (nose > 2.5 && nose < 14 && side < (racer.info.dims.width || 1.9) / 2 + 1.1) room = Math.min(room, nose - 0.55);
+        }
+        return room;
+    }
+
+    // Vehicles on the road that are not in the race: driving, and stalled.
+    civilians() {
+        return this.traffic ? { driving: this.traffic.vehicles.length, stalled: this.traffic.stalled.length } : { driving: 0, stalled: 0 };
     }
 
     // Snapshot used by the automated play-tests.
@@ -1710,7 +1842,8 @@ export class RoadRaceGame {
             lap: p.lap, rank: p.rank, grounded: v.groundedCount, airborne: v.airborne, nitro: v.nitro, nitroActive: v.nitroActive,
             health: v.health, coins: this.coins, takedowns: this.takedowns, wrongWay: p.tracker.wrongWayTime, mode: v.mode,
             position: { x: v.position.x, y: v.position.y, z: v.position.z }, up: v.up.y, steerAngle: v.steerAngle,
-            drifting: v.drifting, started: this.started, paused: this.paused, finished: this.finished
+            drifting: v.drifting, started: this.started, paused: this.paused, finished: this.finished,
+            eventKind: this.openRoad ? 'street' : 'closed-circuit', racers: this.racers.length, civilians: this.civilians()
         };
     }
 

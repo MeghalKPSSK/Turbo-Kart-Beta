@@ -59,7 +59,7 @@ function canvasTexture(size, draw, { repeat = true, colour = true } = {}) {
     return texture;
 }
 
-export async function createTrackside({ scene, trackScene, meta, model, condition, shadows, detail = 1 }) {
+export async function createTrackside({ scene, trackScene, meta, model, condition, shadows, detail = 1, street = false }) {
     const [kit, boardImage] = await Promise.all([loadKit(), loadImage('boards')]);
     const random = seeded(model.count * 7919 + Math.round(model.length));
     const half = meta.width / 2;
@@ -78,6 +78,8 @@ export async function createTrackside({ scene, trackScene, meta, model, conditio
         const name = object.material?.name || '';
         if (object.isMesh && /(_Ground_|_Terrain_)/.test(name)) groundMeshes.push(object);
         if (object.isMesh && /(_Start_Gate|_Start_Sign)/.test(name)) object.visible = false;
+        // An open road is not a race track: no concrete walls, painted grid, neon signs or spectators.
+        if (object.isMesh && street && /(_Barrier_|_Start_Checker|_Neon_Race|_Spectator_)/.test(name)) object.visible = false;
     });
     const ground = heightField(groundMeshes, 20);
     const corners = findCorners(model);
@@ -148,40 +150,42 @@ export async function createTrackside({ scene, trackScene, meta, model, conditio
         return false;
     };
 
-    // The start: gantry, stands on both sides, tents behind, floodlights at the ends.
-    put('Kit_Gantry', 1.5, 0, { face: 'driver', y: straightAhead(1.5).y });
-    for (const side of [1, -1]) {
-        for (let s = STAND_FROM + 14; s <= STAND_TO - 12; s += 25.5) {
-            if (!stand(s, side)) {
-                put('Kit_Crowd', s - 6, side * (wall + 1.6));
-                put('Kit_Crowd', s + 6, side * (wall + 1.6));
+    if (!street) {
+        // The start: gantry, stands on both sides, tents behind, floodlights at the ends.
+        put('Kit_Gantry', 1.5, 0, { face: 'driver', y: straightAhead(1.5).y });
+        for (const side of [1, -1]) {
+            for (let s = STAND_FROM + 14; s <= STAND_TO - 12; s += 25.5) {
+                if (!stand(s, side)) {
+                    put('Kit_Crowd', s - 6, side * (wall + 1.6));
+                    put('Kit_Crowd', s + 6, side * (wall + 1.6));
+                }
             }
+            for (const s of [STAND_FROM - 4, STAND_TO + 4]) for (let k = 0; k < 3; k += 1) put('Kit_Flag', s + k * 3, side * (wall + 1.4), { scale: 1 });
+            for (const s of [STAND_FROM - 2, 16, STAND_TO + 2]) if (condition.headlights || open) put('Kit_LightTower', s, side * (wall + 1.2));
         }
-        for (const s of [STAND_FROM - 4, STAND_TO + 4]) for (let k = 0; k < 3; k += 1) put('Kit_Flag', s + k * 3, side * (wall + 1.4), { scale: 1 });
-        for (const s of [STAND_FROM - 2, 16, STAND_TO + 2]) if (condition.headlights || open) put('Kit_LightTower', s, side * (wall + 1.2));
-    }
-    // Every corner: tyres and arrows on the outside, distance boards on the way in, marshals.
-    let lastPost = -1000;
-    for (const corner of corners) {
-        const outside = -corner.turn;
-        const middle = (corner.from + corner.to) / 2;
-        const tight = corner.peak > 1 / 85;
-        for (let s = corner.from - 4; s < corner.to + 14; s += 4.05) put('Kit_TyreWall', s, outside * (wall - 0.15), { y: straightAhead(s).y });
-        if (tight) {
-            for (let s = corner.from + 2; s < corner.to + 6; s += 13) put(corner.turn > 0 ? 'Kit_ArrowLeft' : 'Kit_ArrowRight', s, outside * (wall + 0.9), { y: straightAhead(s).y + 0.75 });
-            for (const distance of [150, 100, 50]) {
-                const s = corner.from - distance;
-                const crowded = corners.some((other) => other !== corner && s > other.from - 5 && s < other.to + 5);
-                if (!crowded) put(`Kit_Brake${distance}`, s, outside * (wall + 0.8), { face: 'driver', y: straightAhead(s).y + 0.1 });
+        // Every corner: tyres and arrows on the outside, distance boards on the way in, marshals.
+        let lastPost = -1000;
+        for (const corner of corners) {
+            const outside = -corner.turn;
+            const middle = (corner.from + corner.to) / 2;
+            const tight = corner.peak > 1 / 85;
+            for (let s = corner.from - 4; s < corner.to + 14; s += 4.05) put('Kit_TyreWall', s, outside * (wall - 0.15), { y: straightAhead(s).y });
+            if (tight) {
+                for (let s = corner.from + 2; s < corner.to + 6; s += 13) put(corner.turn > 0 ? 'Kit_ArrowLeft' : 'Kit_ArrowRight', s, outside * (wall + 0.9), { y: straightAhead(s).y + 0.75 });
+                for (const distance of [150, 100, 50]) {
+                    const s = corner.from - distance;
+                    const crowded = corners.some((other) => other !== corner && s > other.from - 5 && s < other.to + 5);
+                    if (!crowded) put(`Kit_Brake${distance}`, s, outside * (wall + 0.8), { face: 'driver', y: straightAhead(s).y + 0.1 });
+                }
             }
+            if (middle - lastPost > 130) { put('Kit_MarshalPost', corner.from - 9, outside * (wall + 1.1)); lastPost = middle; }
+            if (tight && open && middle > STAND_TO + 40 && middle < model.length + STAND_FROM - 40 && random() < 0.75) {
+                if (!stand(corner.from - 6, outside)) put('Kit_Crowd', corner.from - 2, outside * (wall + 1.6));
+            } else put('Kit_Crowd', corner.to + 16, outside * (wall + 1.6));
+            if (condition.lamps > 0.5 && open) put('Kit_LightTower', middle, outside * (wall + 1.5));
         }
-        if (middle - lastPost > 130) { put('Kit_MarshalPost', corner.from - 9, outside * (wall + 1.1)); lastPost = middle; }
-        if (tight && open && middle > STAND_TO + 40 && middle < model.length + STAND_FROM - 40 && random() < 0.75) {
-            if (!stand(corner.from - 6, outside)) put('Kit_Crowd', corner.from - 2, outside * (wall + 1.6));
-        } else put('Kit_Crowd', corner.to + 16, outside * (wall + 1.6));
-        if (condition.lamps > 0.5 && open) put('Kit_LightTower', middle, outside * (wall + 1.5));
+        for (let s = STAND_TO + 60; s < model.length - 80; s += 120 + random() * 60) if (random() < 0.8) put('Kit_Crowd', s, (random() < 0.5 ? -1 : 1) * (wall + 1.6));
     }
-    for (let s = STAND_TO + 60; s < model.length - 80; s += 120 + random() * 60) if (random() < 0.8) put('Kit_Crowd', s, (random() < 0.5 ? -1 : 1) * (wall + 1.6));
 
     const clusters = [];
     const dummy = new THREE.Object3D();
@@ -260,40 +264,42 @@ export async function createTrackside({ scene, trackScene, meta, model, conditio
         return mesh;
     };
 
-    // Rubber laid down on the racing line, darkest where the cars brake and turn.
-    const line = buildRacingLine(model);
-    const lineAt = (s) => { const { index, t } = model.locate(s); return line[index] + (line[(index + 1) % model.count] - line[index]) * t; };
-    const rubber = strips();
-    rubber.colour = [];
-    rubber.shade = (s) => {
-        const { index } = model.locate(s);
-        let bend = 0;
-        for (let k = 0; k < 26; k += 1) bend = Math.max(bend, Math.abs(model.kappa[(index + k) % model.count]));
-        const grid = Math.min(Math.abs(s), Math.abs(model.length - s)) < 40 ? 0.25 : 0;
-        return [1, 1, 1, Math.min(1, 0.42 + bend * 42 + grid)];
-    };
-    ribbon({ from: 0, to: model.length, lanes: (s) => { const l = lineAt(s); return [l - 2.5, l + 2.5]; }, lift: [0.09, 0.09], step: 2.5, uvLength: 13 }, rubber);
-    const rubberMap = own(canvasTexture([256, 256], (c, w, h) => {
-        const image = c.createImageData(w, h);
-        const streak = Array.from({ length: h }, () => Math.random());
-        for (let y = 0; y < h; y += 1) {
-            const v = y / h * 2 - 1;
-            const band = Math.exp(-((Math.abs(v) - 0.36) ** 2) / 0.035) + 0.45 * Math.exp(-(v ** 2) / 0.25);
-            for (let x = 0; x < w; x += 1) {
-                const i = (y * w + x) * 4;
-                const wave = 0.8 + 0.2 * Math.sin(x / w * Math.PI * 2 + y * 0.09);
-                image.data[i + 3] = 255 * Math.min(1, band * (0.55 + 0.45 * streak[y]) * wave * (0.85 + Math.random() * 0.15)) * Math.max(0, 1 - v ** 6);
+    if (!street) {
+        // Rubber laid down on the racing line, darkest where the cars brake and turn.
+        const line = buildRacingLine(model);
+        const lineAt = (s) => { const { index, t } = model.locate(s); return line[index] + (line[(index + 1) % model.count] - line[index]) * t; };
+        const rubber = strips();
+        rubber.colour = [];
+        rubber.shade = (s) => {
+            const { index } = model.locate(s);
+            let bend = 0;
+            for (let k = 0; k < 26; k += 1) bend = Math.max(bend, Math.abs(model.kappa[(index + k) % model.count]));
+            const grid = Math.min(Math.abs(s), Math.abs(model.length - s)) < 40 ? 0.25 : 0;
+            return [1, 1, 1, Math.min(1, 0.42 + bend * 42 + grid)];
+        };
+        ribbon({ from: 0, to: model.length, lanes: (s) => { const l = lineAt(s); return [l - 2.5, l + 2.5]; }, lift: [0.09, 0.09], step: 2.5, uvLength: 13 }, rubber);
+        const rubberMap = own(canvasTexture([256, 256], (c, w, h) => {
+            const image = c.createImageData(w, h);
+            const streak = Array.from({ length: h }, () => Math.random());
+            for (let y = 0; y < h; y += 1) {
+                const v = y / h * 2 - 1;
+                const band = Math.exp(-((Math.abs(v) - 0.36) ** 2) / 0.035) + 0.45 * Math.exp(-(v ** 2) / 0.25);
+                for (let x = 0; x < w; x += 1) {
+                    const i = (y * w + x) * 4;
+                    const wave = 0.8 + 0.2 * Math.sin(x / w * Math.PI * 2 + y * 0.09);
+                    image.data[i + 3] = 255 * Math.min(1, band * (0.55 + 0.45 * streak[y]) * wave * (0.85 + Math.random() * 0.15)) * Math.max(0, 1 - v ** 6);
+                }
             }
-        }
-        c.putImageData(image, 0, 0);
-    }));
-    finish(rubber, new THREE.MeshStandardMaterial({
-        color: 0x060607, map: rubberMap, transparent: true, opacity: 0.8, vertexColors: true, roughness: 0.6, depthWrite: false,
-        side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
-    }), { order: 1 });
+            c.putImageData(image, 0, 0);
+        }));
+        finish(rubber, new THREE.MeshStandardMaterial({
+            color: 0x060607, map: rubberMap, transparent: true, opacity: 0.8, vertexColors: true, roughness: 0.6, depthWrite: false,
+            side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+        }), { order: 1 });
+    }
 
     // Red and white kerbs on the city and new circuits (the scenic ones carry their own).
-    if (city) {
+    if (city && !street) {
         const kerbs = strips();
         for (const corner of corners) {
             ribbon({ from: corner.from - 6, to: corner.to + 6, lanes: [corner.turn * (half - 1.35), corner.turn * (half + 0.02)], lift: [0.075, 0.16], uvLength: 3 }, kerbs);
@@ -307,62 +313,99 @@ export async function createTrackside({ scene, trackScene, meta, model, conditio
         finish(kerbs, new THREE.MeshStandardMaterial({ map, roughness: 0.62, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     }
 
-    // Advertising on the barriers: along the start straight, and through the approach to every corner.
-    const zones = [[STAND_FROM - 40, STAND_TO + 60, 0]];
-    for (const corner of corners) zones.push([corner.from - 85, corner.from - 8, -corner.turn], [corner.from - 4, corner.to + 4, corner.turn]);
-    const ads = strips();
-    const taken = new Set();       // six-metre slots already carrying a board, per side
-    for (const [from, to, only] of zones) {
-        for (const side of only ? [only] : [1, -1]) {
-            let index = Math.floor(random() * 12);
-            for (let s = from; s + 6 <= to; s += 6.06) {
-                const slot = `${side}:${Math.round(model.wrapS(s) / 6.06)}`;
-                const next = `${side}:${Math.round(model.wrapS(s) / 6.06) + 1}`;
-                if (taken.has(slot) || taken.has(next)) continue;
-                taken.add(slot);
-                const cell = index % 12;
-                index += (Math.floor((s - from) / 6) % 3 === 2) ? 5 : 0;       // the same sponsor three boards running
-                const u0 = (cell % 4) / 4 + 0.002, u1 = u0 + 0.246;
-                const v1 = 1 - Math.floor(cell / 4) / 4 - 0.004, v0 = v1 - 0.242;
-                ribbon({ from: s, to: s + 6, lanes: [side * (wall - 0.1), side * (wall - 0.06)], lift: [0.16, 1.06], step: 3,
-                    uvAt: (t) => (side > 0 ? u0 + (u1 - u0) * t : u1 - (u1 - u0) * t), v: [v0, v1] }, ads);
+    if (!street) {
+        // Advertising on the barriers: along the start straight, and through the approach to every corner.
+        const zones = [[STAND_FROM - 40, STAND_TO + 60, 0]];
+        for (const corner of corners) zones.push([corner.from - 85, corner.from - 8, -corner.turn], [corner.from - 4, corner.to + 4, corner.turn]);
+        const ads = strips();
+        const taken = new Set();       // six-metre slots already carrying a board, per side
+        for (const [from, to, only] of zones) {
+            for (const side of only ? [only] : [1, -1]) {
+                let index = Math.floor(random() * 12);
+                for (let s = from; s + 6 <= to; s += 6.06) {
+                    const slot = `${side}:${Math.round(model.wrapS(s) / 6.06)}`;
+                    const next = `${side}:${Math.round(model.wrapS(s) / 6.06) + 1}`;
+                    if (taken.has(slot) || taken.has(next)) continue;
+                    taken.add(slot);
+                    const cell = index % 12;
+                    index += (Math.floor((s - from) / 6) % 3 === 2) ? 5 : 0;       // the same sponsor three boards running
+                    const u0 = (cell % 4) / 4 + 0.002, u1 = u0 + 0.246;
+                    const v1 = 1 - Math.floor(cell / 4) / 4 - 0.004, v0 = v1 - 0.242;
+                    ribbon({ from: s, to: s + 6, lanes: [side * (wall - 0.1), side * (wall - 0.06)], lift: [0.16, 1.06], step: 3,
+                        uvAt: (t) => (side > 0 ? u0 + (u1 - u0) * t : u1 - (u1 - u0) * t), v: [v0, v1] }, ads);
+                }
             }
         }
-    }
-    // Seen from the road, "along" runs right to left on the left side: flip so the names read.
-    finish(ads, new THREE.MeshStandardMaterial({ map: strip, emissiveMap: strip, emissive: 0xffffff, emissiveIntensity: glow, roughness: 0.5, side: THREE.DoubleSide }));
+        // Seen from the road, "along" runs right to left on the left side: flip so the names read.
+        finish(ads, new THREE.MeshStandardMaterial({ map: strip, emissiveMap: strip, emissive: 0xffffff, emissiveIntensity: glow, roughness: 0.5, side: THREE.DoubleSide }));
 
-    // Catch fencing in front of the crowd and outside the corners.
-    const fence = strips();
-    const posts = [];
-    const fenced = [[STAND_FROM - 10, STAND_TO + 10, 1], [STAND_FROM - 10, STAND_TO + 10, -1], ...corners.map((corner) => [corner.from - 20, corner.to + 25, -corner.turn])];
-    for (const [from, to, side] of fenced) {
-        ribbon({ from, to, lanes: [side * (wall + 0.5), side * (wall + 0.5)], lift: [0.9, 3.5], step: 4, uvLength: 2.6, v: [0, 1] }, fence);
-        ribbon({ from, to, lanes: [side * (wall + 0.5), side * (wall - 0.15)], lift: [3.5, 4.2], step: 4, uvLength: 2.6, v: [0, 0.3] }, fence);
-        for (let s = from; s <= to; s += 4) posts.push([s, side]);
-    }
-    const mesh = own(canvasTexture([256, 256], (c, w) => {
-        c.clearRect(0, 0, w, w);
-        c.strokeStyle = 'rgba(190,196,204,0.85)';
-        c.lineWidth = 2.2;
-        for (let i = -16; i < 32; i += 1) {
-            c.beginPath(); c.moveTo(i * 16, 0); c.lineTo(i * 16 + w, w); c.stroke();
-            c.beginPath(); c.moveTo(i * 16, w); c.lineTo(i * 16 + w, 0); c.stroke();
+        // Catch fencing in front of the crowd and outside the corners.
+        const fence = strips();
+        const posts = [];
+        const fenced = [[STAND_FROM - 10, STAND_TO + 10, 1], [STAND_FROM - 10, STAND_TO + 10, -1], ...corners.map((corner) => [corner.from - 20, corner.to + 25, -corner.turn])];
+        for (const [from, to, side] of fenced) {
+            ribbon({ from, to, lanes: [side * (wall + 0.5), side * (wall + 0.5)], lift: [0.9, 3.5], step: 4, uvLength: 2.6, v: [0, 1] }, fence);
+            ribbon({ from, to, lanes: [side * (wall + 0.5), side * (wall - 0.15)], lift: [3.5, 4.2], step: 4, uvLength: 2.6, v: [0, 0.3] }, fence);
+            for (let s = from; s <= to; s += 4) posts.push([s, side]);
         }
-        c.lineWidth = 7; c.strokeStyle = 'rgba(120,126,134,1)';
-        c.beginPath(); c.moveTo(0, 4); c.lineTo(w, 4); c.stroke();
-    }));
-    finish(fence, new THREE.MeshStandardMaterial({ map: mesh, transparent: true, depthWrite: false, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }), { order: 3 });
-    const postGeometry = own(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 6).translate(0, 1.8, 0));
-    const postMesh = own(new THREE.InstancedMesh(postGeometry, own(new THREE.MeshStandardMaterial({ color: 0x6d737b, metalness: 0.8, roughness: 0.4 })), posts.length));
-    posts.forEach(([s, side], index) => {
-        const p = straightAhead(s);
-        dummy.position.set(p.x + p.lx * side * (wall + 0.52), p.y, p.z + p.lz * side * (wall + 0.52));
-        dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
-        postMesh.setMatrixAt(index, dummy.matrix);
-    });
-    postMesh.computeBoundingSphere();
-    root.add(postMesh);
+        const mesh = own(canvasTexture([256, 256], (c, w) => {
+            c.clearRect(0, 0, w, w);
+            c.strokeStyle = 'rgba(190,196,204,0.85)';
+            c.lineWidth = 2.2;
+            for (let i = -16; i < 32; i += 1) {
+                c.beginPath(); c.moveTo(i * 16, 0); c.lineTo(i * 16 + w, w); c.stroke();
+                c.beginPath(); c.moveTo(i * 16, w); c.lineTo(i * 16 + w, 0); c.stroke();
+            }
+            c.lineWidth = 7; c.strokeStyle = 'rgba(120,126,134,1)';
+            c.beginPath(); c.moveTo(0, 4); c.lineTo(w, 4); c.stroke();
+        }));
+        finish(fence, new THREE.MeshStandardMaterial({ map: mesh, transparent: true, depthWrite: false, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }), { order: 3 });
+        const postGeometry = own(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 6).translate(0, 1.8, 0));
+        const postMesh = own(new THREE.InstancedMesh(postGeometry, own(new THREE.MeshStandardMaterial({ color: 0x6d737b, metalness: 0.8, roughness: 0.4 })), posts.length));
+        posts.forEach(([s, side], index) => {
+            const p = straightAhead(s);
+            dummy.position.set(p.x + p.lx * side * (wall + 0.52), p.y, p.z + p.lz * side * (wall + 0.52));
+            dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+            postMesh.setMatrixAt(index, dummy.matrix);
+        });
+        postMesh.computeBoundingSphere();
+        root.add(postMesh);
+    }
+
+    // What edges an ordinary road instead: a stone kerb with bollards in town, a low steel rail
+    // out in the country.
+    if (street) {
+        const edge = strips();
+        const posts = [];
+        for (const side of [1, -1]) {
+            if (open) {
+                ribbon({ from: 0, to: model.length, lanes: [side * (wall - 0.02), side * (wall - 0.1)], lift: [0.42, 0.58], step: 4, uvLength: 4, v: [0, 0.5] }, edge);
+                ribbon({ from: 0, to: model.length, lanes: [side * (wall - 0.1), side * (wall - 0.02)], lift: [0.58, 0.74], step: 4, uvLength: 4, v: [0.5, 1] }, edge);
+            } else {
+                ribbon({ from: 0, to: model.length, lanes: [side * (wall - 0.3), side * (wall - 0.28)], lift: [0, 0.24], step: 4, uvLength: 2, v: [0, 0.5] }, edge);
+                ribbon({ from: 0, to: model.length, lanes: [side * (wall - 0.28), side * (wall + 0.12)], lift: [0.24, 0.24], step: 4, uvLength: 2, v: [0.5, 1] }, edge);
+            }
+            for (let s = 2; s < model.length - 1; s += open ? 4 : 3) posts.push([s, side]);
+        }
+        const stone = own(canvasTexture([256, 64], (c, w, h) => {
+            c.fillStyle = open ? '#a9afb4' : '#8f8e89'; c.fillRect(0, 0, w, h);
+            for (let i = 0; i < 1600; i += 1) { c.fillStyle = `rgba(${Math.random() < 0.5 ? '20,20,20' : '220,218,210'},${Math.random() * 0.16})`; c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1.4); }
+            if (!open) { c.fillStyle = 'rgba(30,29,27,0.7)'; c.fillRect(0, 0, 2, h); c.fillRect(w / 2, 0, 2, h); }
+        }));
+        finish(edge, new THREE.MeshStandardMaterial({ map: stone, roughness: open ? 0.45 : 0.85, metalness: open ? 0.75 : 0, side: THREE.DoubleSide }));
+        const shape = own(open ? new THREE.BoxGeometry(0.1, 0.78, 0.14).translate(0, 0.36, 0) : new THREE.CylinderGeometry(0.075, 0.09, 0.95, 10).translate(0, 0.48, 0));
+        const row = own(new THREE.InstancedMesh(shape, own(new THREE.MeshStandardMaterial({ color: open ? 0x7d8388 : 0x1d2023, metalness: 0.5, roughness: 0.5 })), posts.length));
+        posts.forEach(([s, side], index) => {
+            const p = straightAhead(s);
+            const lane = side * (wall + (open ? 0.06 : 0.02));
+            dummy.position.set(p.x + p.lx * lane, p.y, p.z + p.lz * lane);
+            dummy.rotation.set(0, Math.atan2(p.tx, p.tz), 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+            row.setMatrixAt(index, dummy.matrix);
+        });
+        row.computeBoundingSphere();
+        row.castShadow = shadows;
+        root.add(row);
+    }
 
     // Pools of light under the floodlights on circuits without street lamps.
     if (condition.lamps > 0.5) {

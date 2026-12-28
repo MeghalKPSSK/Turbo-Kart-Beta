@@ -192,6 +192,7 @@ export const ROAD_TRACKS = [
     },
     {
         id: 'serpent_pass',
+        streetRoute: true,       // can also be run as an open street race
         city: true,
         name: 'Serpent Pass',
         region: 'Kestrel Highlands',
@@ -270,6 +271,7 @@ export const ROAD_TRACKS = [
     },
     {
         id: 'highway_ring',
+        streetRoute: true,       // can also be run as an open street race
         city: true,
         name: 'Orbital Ring',
         region: 'Meridian City',
@@ -283,6 +285,7 @@ export const ROAD_TRACKS = [
     },
     {
         id: 'crosstown_sprint',
+        streetRoute: true,       // can also be run as an open street race
         city: true,
         name: 'Crosstown Sprint',
         region: 'Meridian City',
@@ -296,6 +299,7 @@ export const ROAD_TRACKS = [
     },
     {
         id: 'riverside_sprint',
+        streetRoute: true,       // can also be run as an open street race
         city: true,
         name: 'Riverside Sprint',
         region: 'Meridian City',

@@ -36,7 +36,7 @@ takedown adds 30%. Three more ways to go faster (`src/game/systems/racecraft.js`
 
 - **Slipstream:** close behind a rival there is less air to push. It builds over a second, adds
   pace and a trickle of nitro, and lasts a moment after you pull out to pass. Rivals get it too.
-- **Near miss:** skim past traffic at speed for nitro and points, more for each one in a row.
+- **Near miss (street races):** skim past traffic at speed for nitro and points, more for each one in a row.
 - **Perfect start:** tap nitro within 0.4 seconds of the lights going out.
 
 ## On a phone
@@ -56,15 +56,26 @@ is a single class. The one exception is Quick Race, where the player can choose 
   Calloway's career. Beat four crews, find out who, and reopen the road.
 - Each campaign has four chapters of six events, with up to three stars each. Stars open the
   next chapter **of that campaign**. The last event of a chapter is a duel with the crew boss.
-- **Event types:** circuit race, time trial, elimination, drift score, takedown hunt, boss
-  duel and police pursuit.
+- **Event types:** circuit race, time trial, elimination, drift score, takedown hunt and boss
+  duel on closed circuits; street race and police pursuit on open roads.
 - **Tournaments:** three car cups and three bike cups.
 - **Quick Race:** any of the twenty circuits, any owned vehicle, any weather, own class or mixed.
+  Four routes can also be run as a street race.
 - **Story journal:** every scene watched so far, to read or hear again.
 
-The obstacles on every route are other vehicles: traffic driving in lane, slower
-than the race, and stalled vehicles with their hazard lights on. A hard hit knocks
-a traffic vehicle out of its lane. Time trials run on an empty road. Resetting to
+**Closed circuits and open roads.** Every race definition carries `eventKind`, either
+`closed-circuit` or `street` (`src/game/data/career.js`). It is never worked out from the track
+or the mode, and anything without it counts as closed.
+
+- *Closed circuit:* all tournament rounds, all circuit, elimination, boss, drift, takedown and
+  time trial events, and Quick Race unless street is chosen. Barriers, stands and laps, and only
+  the racers on the road: the traffic system is never created.
+- *Street:* an ordinary road with a kerb or a rail, distance to go instead of laps, and civilian
+  cars, vans, buses and patrol cars driving on it, some of them stalled. A hard hit knocks one
+  out of its lane.
+
+Rivals ease off as they pull clear of the player and never lead by more than about 300 metres
+(`src/game/ai/driver.js`, checked by `tools/sim/pace-test.mjs`). Resetting to
 the track (R) puts you back where you were with your laps intact; you only lose
 the places of rivals who pass while you recover.
 

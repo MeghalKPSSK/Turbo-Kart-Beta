@@ -8,9 +8,10 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node tools/sim/career-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs && node tools/sim/delivery-test.mjs",
-    "test:sim": "node tools/sim/career-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs",
-    "test:picture": "node tools/test/picture-test.mjs"
+    "test": "node tools/sim/career-test.mjs && node tools/sim/event-kind-test.mjs && node tools/sim/pace-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs && node tools/sim/delivery-test.mjs",
+    "test:sim": "node tools/sim/career-test.mjs && node tools/sim/event-kind-test.mjs && node tools/sim/pace-test.mjs && node tools/sim/assist-test.mjs && node tools/sim/verify-assets.mjs && node tools/sim/drive-test.mjs && node tools/sim/flip-test.mjs && node tools/sim/ramp-test.mjs && node tools/sim/fuzz-nan.mjs",
+    "test:picture": "node tools/test/picture-test.mjs",
+    "test:traffic": "node tools/test/traffic-test.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

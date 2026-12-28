@@ -4,7 +4,8 @@ import { quaternionFromForward } from '../physics/vehicle.js';
 import { contactShadow } from '../effects/contactShadow.js';
 import { carBodyMaterial } from '../effects/carPaint.js';
 
-// Road traffic: the obstacles of a race are other vehicles.
+// Road traffic on open street races. A closed circuit never builds any of this (see
+// `eventKind` in data/career.js and `openRoad` in RoadRaceGame.js).
 //
 // * Moving traffic drives the route in lane, slower than the race. Each vehicle is a kinematic
 //   body, so it is solid to racers. A hard enough hit knocks it out of lane: it becomes an
@@ -21,20 +22,26 @@ const KINDS = {
     sedan: { width: 1.83, length: 4.69, height: 1.46 },
     van: { width: 1.92, length: 5.1, height: 1.97 },
     truck: { width: 2.4, length: 7.05, height: 3.1 },
-    bus: { width: 2.5, length: 10.5, height: 3.02 }
+    bus: { width: 2.5, length: 10.5, height: 3.02 },
+    // A patrol car: the saloon in police white, with a roof bar that flashes.
+    police: { width: 1.83, length: 4.69, height: 1.46, model: 'sedan', paint: 0xf2f4f6 }
 };
-const KIND_MIX = ['sedan', 'hatch', 'van', 'sedan', 'truck', 'hatch', 'sedan', 'bus', 'hatch', 'van'];
+const KIND_MIX = ['sedan', 'hatch', 'van', 'police', 'truck', 'hatch', 'sedan', 'bus', 'hatch', 'van'];
 const PAINTS = [0xe9e9e4, 0x9aa3ab, 0x1c1f24, 0x20365c, 0x8c1f1f, 0xd9a520, 0x3f5d4a, 0xc9c2b2, 0x55606b];
+const BEACON = new THREE.BoxGeometry(0.62, 0.13, 0.26);
+const STRIPE = new THREE.BoxGeometry(0.05, 0.16, 1.9);
 const LANES = [-9.2, -3.2, 3.2, 9.2];
 
 // The model files a race with traffic needs, for the loader.
-export const TRAFFIC_MODELS = Object.keys(KINDS).map((kind) => ({ kind, file: `traffic_${kind}.glb` }));
+export const TRAFFIC_MODELS = Object.keys(KINDS).filter((kind) => !KINDS[kind].model).map((kind) => ({ kind, file: `traffic_${kind}.glb` }));
 
 // A civilian vehicle cloned from its model. Returns the group, its wheels (to spin) and its
 // own lamps, as a function of brightness (stalled vehicles flash them as hazard lights).
 function buildVehicle(models, kind, paint, castShadow, simple) {
-    const model = models.get(kind);
+    const size = KINDS[kind];
+    const model = models.get(size.model || kind);
     const group = model.clone(true);
+    if (size.paint !== undefined) paint = size.paint;
     const colour = new THREE.Color(paint);
     const owned = [];
     let lamps = null;
@@ -60,9 +67,25 @@ function buildVehicle(models, kind, paint, castShadow, simple) {
             owned.push(material);
         }
     });
-    const size = KINDS[kind];
     group.add(contactShadow(size.width, size.length));
-    return { group, wheels, lamps, owned };
+    let beacon = null;
+    if (kind === 'police') {
+        const bar = (color, x) => {
+            const light = new THREE.Mesh(BEACON, new THREE.MeshStandardMaterial({ color: 0x15171a, emissive: color, emissiveIntensity: 0 }));
+            light.position.set(x, size.height + 0.05, 0.05);
+            group.add(light);
+            owned.push(light.material);
+            return light.material;
+        };
+        beacon = [bar(0xff2a2a, 0.36), bar(0x2a6bff, -0.36)];
+        for (const side of [1, -1]) {
+            const stripe = new THREE.Mesh(STRIPE, new THREE.MeshStandardMaterial({ color: 0x173a8c, roughness: 0.4 }));
+            stripe.position.set(side * (size.width / 2 + 0.005), 0.62, -0.05);
+            group.add(stripe);
+            owned.push(stripe.material);
+        }
+    }
+    return { group, wheels, lamps, owned, beacon };
 }
 
 function seeded(seed) {
@@ -87,9 +110,9 @@ export function stalledVehicles(hazards = []) {
 }
 
 export class TrafficSystem {
-    // options: models (kind -> loaded scene), count (moving vehicles), seed, shadows,
-    // moving (false = stalled vehicles only)
-    constructor(scene, physics, track, { models, count = 8, seed = 1, shadows = true, moving = true, simple = false } = {}) {
+    // Only ever built for an open street race. options: models (kind -> loaded scene), count
+    // (moving vehicles), seed, shadows
+    constructor(scene, physics, track, { models, count = 8, seed = 1, shadows = true, simple = false } = {}) {
         this.scene = scene;
         this.physics = physics;
         this.track = track;
@@ -110,12 +133,11 @@ export class TrafficSystem {
             this.owned.push(...owned);
         });
 
-        if (!moving) return;
         const RAPIER = physics.RAPIER;
         for (let index = 0; index < count; index += 1) {
             const kind = KIND_MIX[index % KIND_MIX.length];
             const size = KINDS[kind];
-            const { group, wheels, owned } = buildVehicle(models, kind, PAINTS[Math.floor(this.random() * PAINTS.length)], shadows, simple);
+            const { group, wheels, owned, beacon } = buildVehicle(models, kind, PAINTS[Math.floor(this.random() * PAINTS.length)], shadows, simple);
             scene.add(group);
             this.owned.push(...owned);
             const body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setCanSleep(false));
@@ -128,7 +150,7 @@ export class TrafficSystem {
                 body
             );
             const entry = {
-                id: `traffic_${index}`, style: 'traffic', kind, size, group, wheels, body, collider,
+                id: `traffic_${index}`, style: 'traffic', kind, size, group, wheels, beacon, body, collider,
                 s: 0, lane: LANES[(index * 3 + 1) % LANES.length], speed: 0,
                 cruise: (kind === 'bus' || kind === 'truck' ? 19 : 23) + this.random() * 7,
                 mode: 'driving', timer: 0, half: [size.width / 2, size.height / 2, size.length / 2],
@@ -263,6 +285,7 @@ export class TrafficSystem {
             entry.group.quaternion.set(r.x, r.y, r.z, r.w);
             if (entry.mode === 'driving') for (const wheel of entry.wheels) wheel.rotation.x += (entry.speed / 0.34) * dt;
         }
+        for (const { beacon } of this.vehicles) beacon?.forEach((material, index) => { material.emissiveIntensity = Math.floor(this.time * 5) % 2 === index ? 9 : 0.2; });
         // Stalled vehicles flash their tail lamps as hazard lights.
         const flash = Math.floor(this.time * 2.4) % 2 ? 2.2 : 0.1;
         for (const { lamps } of this.stalled) lamps?.(flash);

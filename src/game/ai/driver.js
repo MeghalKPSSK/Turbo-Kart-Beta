@@ -6,6 +6,10 @@ import { buildRacingLine, buildSpeedProfile, sampleAt } from './racingLine.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
+// How far ahead of the player (metres) a rival starts to ease off, and the most they will ever lead by.
+const LEASH_FROM = 55;
+const LEASH_TO = 260;
+
 export class AIDriver {
     constructor({ track, vehicle, tracker, personality, pace = 1, seed = 1 }) {
         this.track = track;
@@ -185,10 +189,17 @@ export class AIDriver {
         let rubber = 1;
         if (player && player !== me && ctx.elapsed > 6) {
             const gap = t.total - player.tracker.total; // + means we are ahead
-            rubber = gap < 0 ? 1 + clamp(-gap / 1100, 0, 0.11) : 1 - clamp((gap - 70) / 1700, 0, 0.07);
+            // Close racing: rivals behind find a little more, and rivals ahead ease off as the gap
+            // opens, so nobody disappears up the road.
+            const away = clamp((gap - LEASH_FROM) / (LEASH_TO - LEASH_FROM), 0, 1);
+            rubber = gap < 0 ? 1 + clamp(-gap / 900, 0, 0.12) : 1 - 0.4 * away * away * (3 - 2 * away);
         }
+        this.playerPace = (this.playerPace ?? 0) + ((player?.vehicle.speed || 0) - (this.playerPace ?? 0)) * Math.min(1, dt * 0.35);
         const profileSpeed = sampleAt(track, this.profile.speed, s + clamp(speed * 0.12, 2, 12));
         let target_v = profileSpeed * this.pace * rubber;
+        // The end of the leash: from here on they go no faster than the player does.
+        const leadOver = player && player !== me && ctx.elapsed > 6 ? t.total - player.tracker.total : 0;
+        if (leadOver > LEASH_TO) target_v = Math.min(target_v, Math.max(3, this.playerPace * (leadOver > LEASH_TO + 60 ? 0.8 : 0.96)));
         if (ramTarget) target_v = Math.max(target_v, ramTarget.vehicle.speed + 9);
         // Do not drive into the back of whoever is directly ahead: arrive no faster than the
         // brakes can match their speed in the gap that is left. (An attack on the player is
@@ -219,12 +230,12 @@ export class AIDriver {
         const spec = v.spec;
         const straight = track.maxCurvature(s, 60) < 0.006;
         const behind = player && player !== me && t.total < player.tracker.total - 25;
-        const wantNitro = v.nitro > 0.12 && straight && Math.abs(input.steer) < 0.35 && !ramp
+        const wantNitro = leadOver < LEASH_FROM && v.nitro > 0.12 && straight && Math.abs(input.steer) < 0.35 && !ramp
             && speed > 12 && speed < spec.engine.topSpeed * 1.08
             && (behind || ramTarget || this.nitroTimer > 0 || this.rng() < dt * 0.35 * this.nitroBias);
         if (wantNitro && this.nitroTimer <= 0) this.nitroTimer = 1.6 + this.rng() * 2.2;
         if (this.nitroTimer > 0) this.nitroTimer -= dt;
-        input.nitro = wantNitro || (this.nitroTimer > 0 && straight && v.nitro > 0.05);
+        input.nitro = wantNitro || (this.nitroTimer > 0 && straight && v.nitro > 0.05 && leadOver < LEASH_FROM * 2);
         // Rivals "collect" nitro too: a steady trickle, faster when chasing.
         v.nitro = Math.min(1, v.nitro + dt * (behind ? 0.075 : 0.042) * Math.min(1.6, this.nitroBias));
 

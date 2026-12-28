@@ -7,7 +7,7 @@ export default function ResultScreen({ result, profile, onContinue, onRetry, onG
     const { summary } = result;
     const career = summary.mode === 'career';
     const cup = summary.cup;
-    const positional = !career || ['race', 'duel', 'elimination'].includes(summary.event.type);
+    const positional = !career || ['race', 'street', 'duel', 'elimination'].includes(summary.event.type);
     const headline = result.busted ? 'BUSTED' : result.position === 1 ? 'THE ROAD BELONGS TO YOU' : result.position <= 3 ? 'PODIUM FINISH' : 'THE NEXT RUN IS YOURS';
     const title = career ? summary.event.name.toUpperCase() : cup ? `${cup.cup.name} · ROUND ${cup.round}` : 'RACE REPORT';
     const continueLabel = career ? 'BACK TO CAREER' : cup ? (cup.finished ? 'BACK TO THE CUPS' : `NEXT ROUND: ${cup.round + 1} OF ${cup.cup.tracks.length}`) : 'NEXT EVENT';
@@ -36,7 +36,7 @@ export default function ResultScreen({ result, profile, onContinue, onRetry, onG
                     )}
                     <span className="section-kicker">RACE STATS</span>
                     <div className="result-stat"><span>TIME</span><b>{formatTime(result.time)}</b></div>
-                    <div className="result-stat"><span>BEST LAP</span><b>{formatTime(result.bestLap)}</b></div>
+                    {!result.street && <div className="result-stat"><span>BEST LAP</span><b>{formatTime(result.bestLap)}</b></div>}
                     <div className="result-stat"><span>TAKEDOWNS</span><b>{result.takedowns || 0}</b></div>
                     <div className="result-stat"><span>VEHICLE CONDITION</span><b>{100 - result.damage}%</b></div>
                     <div className="result-stat"><span>RACE SCORE</span><b>{(result.score || 0).toLocaleString()}</b></div>
