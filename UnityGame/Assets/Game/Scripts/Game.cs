@@ -10,7 +10,7 @@ namespace PMW
 
         void Awake()
         {
-            I = this; Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
+            I = this; Intro.Play(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
             city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Start(4, 2, out var turn); player = Vehicle.Create(Spec.All["car_apex_gp"], at, turn, Spec.All["car_apex_gp"].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22));
             hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
         }
@@ -37,6 +37,7 @@ namespace PMW
             var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
             if (k != null) { if (k.wKey.isPressed || k.upArrowKey.isPressed) a = 1; if (k.sKey.isPressed || k.downArrowKey.isPressed) b = 1; s = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0); hand = k.spaceKey.isPressed; nos = k.leftShiftKey.isPressed || k.nKey.isPressed; if (k.rKey.wasPressedThisFrame) Recover(); if (k.f9Key.wasPressedThisFrame) { pilot = !pilot; Nearest(p.transform.position, out goalI, out goalJ); } }
             if (g != null) { a = Mathf.Max(a, g.rightTrigger.ReadValue()); b = Mathf.Max(b, g.leftTrigger.ReadValue()); if (Mathf.Abs(g.leftStick.x.ReadValue()) > .08f) s = g.leftStick.x.ReadValue(); hand |= g.buttonSouth.isPressed || g.buttonEast.isPressed; nos |= g.rightShoulder.isPressed; }
+            if (Intro.Playing) { p.throttle = p.brake = p.steerInput = 0; p.hold = true; return; } p.hold = false;
             if (pilot) Drive(ref a, ref b, ref s); p.throttle = a; p.brake = b; p.steerInput = s; p.handbrake = hand; p.boost = nos;
         }
         public void Nearest(Vector3 at, out int i, out int j) { i = j = 0; for (var n = 0; n < city.NX; n++) if (Mathf.Abs(city.rx[n] - at.x) < Mathf.Abs(city.rx[i] - at.x)) i = n; for (var n = 0; n < city.NZ; n++) if (Mathf.Abs(city.rz[n] - at.z) < Mathf.Abs(city.rz[j] - at.z)) j = n; }
