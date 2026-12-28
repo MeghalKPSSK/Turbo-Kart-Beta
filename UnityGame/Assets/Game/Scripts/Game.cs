@@ -10,7 +10,7 @@ namespace PMW
 
         void Awake()
         {
-            I = this; Intro.Play(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
+            I = this; Intro.Play(); Title.Show(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
             city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); Drive("car_apex_gp", at, turn); new GameObject("Traffic").AddComponent<Traffic>();
             hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
         }
@@ -38,10 +38,10 @@ namespace PMW
         void Update()
         {
             var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
-            if (k != null) { if (k.wKey.isPressed || k.upArrowKey.isPressed) a = 1; if (k.sKey.isPressed || k.downArrowKey.isPressed) b = 1; s = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0); hand = k.spaceKey.isPressed; nos = k.leftShiftKey.isPressed || k.nKey.isPressed; if (k.rKey.wasPressedThisFrame) Recover(); if (k.cKey.wasPressedThisFrame && !Intro.Playing) { Next(false); p = player; } if (k.bKey.wasPressedThisFrame && !Intro.Playing) { Next(true); p = player; } if (k.f9Key.wasPressedThisFrame) { pilot = !pilot; Nearest(p.transform.position, out goalI, out goalJ); } }
+            if (k != null) { if (k.wKey.isPressed || k.upArrowKey.isPressed) a = 1; if (k.sKey.isPressed || k.downArrowKey.isPressed) b = 1; s = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0); hand = k.spaceKey.isPressed; nos = k.leftShiftKey.isPressed || k.nKey.isPressed; if (k.rKey.wasPressedThisFrame) Recover(); if (k.cKey.wasPressedThisFrame && !Title.Open) { Next(false); p = player; } if (k.bKey.wasPressedThisFrame && !Title.Open) { Next(true); p = player; } if (k.f9Key.wasPressedThisFrame) { pilot = !pilot; Nearest(p.transform.position, out goalI, out goalJ); } }
             if (g != null) { a = Mathf.Max(a, g.rightTrigger.ReadValue()); b = Mathf.Max(b, g.leftTrigger.ReadValue()); if (Mathf.Abs(g.leftStick.x.ReadValue()) > .08f) s = g.leftStick.x.ReadValue(); hand |= g.buttonSouth.isPressed || g.buttonEast.isPressed; nos |= g.rightShoulder.isPressed; }
             if (p.transform.position.y < City.Height(p.transform.position.x, p.transform.position.z) - 5) Recover();
-            if (Intro.Playing) { p.throttle = p.brake = p.steerInput = 0; p.hold = true; return; } p.hold = false;
+            hud.gameObject.SetActive(!Intro.Playing && !Title.Open); if (Intro.Playing || Title.Open) { p.throttle = p.brake = p.steerInput = 0; p.hold = true; return; } p.hold = false;
             if (pilot) Drive(ref a, ref b, ref s); p.throttle = a; p.brake = b; p.steerInput = s; p.handbrake = hand; p.boost = nos;
         }
         public void Nearest(Vector3 at, out int i, out int j) { i = j = 0; for (var n = 0; n < city.NX; n++) if (Mathf.Abs(city.rx[n] - at.x) < Mathf.Abs(city.rx[i] - at.x)) i = n; for (var n = 0; n < city.NZ; n++) if (Mathf.Abs(city.rz[n] - at.z) < Mathf.Abs(city.rz[j] - at.z)) j = n; }
@@ -54,7 +54,7 @@ namespace PMW
         }
         void LateUpdate()
         {
-            if (!player) return; var dt = Time.deltaTime; var t = player.transform; var v = player.rb.linearVelocity; var fast = Mathf.Clamp01(v.magnitude / 75); var dir = v.magnitude > 5 && player.speed > 0 ? Vector3.Slerp(t.forward, v.normalized, .55f) : t.forward; var want = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; look = Mathf.LerpAngle(look, want, 1 - Mathf.Exp(-(4.5f + fast * 4) * dt)); var q = Quaternion.Euler(0, look, 0);
+            if (!player) return; var dt = Time.deltaTime; var t = player.transform; if (Title.Open) { Title.Camera(cam.transform, t); cam.fieldOfView = 46; eye = cam.transform.position; look = t.eulerAngles.y; probe.transform.position = t.position + Vector3.up * 1.4f; if (Time.time > probeAt) { probeAt = Time.time + .5f; probe.RenderProbe(); } return; } var v = player.rb.linearVelocity; var fast = Mathf.Clamp01(v.magnitude / 75); var dir = v.magnitude > 5 && player.speed > 0 ? Vector3.Slerp(t.forward, v.normalized, .55f) : t.forward; var want = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; look = Mathf.LerpAngle(look, want, 1 - Mathf.Exp(-(4.5f + fast * 4) * dt)); var q = Quaternion.Euler(0, look, 0);
             var pivot = t.position + Vector3.up * 1.15f; var back = (player.spec.bike ? 4.2f : 5.1f) + fast * .7f + (player.nitroOn ? .55f : 0); var at = pivot - q * Vector3.forward * back + Vector3.up * (.95f + fast * .1f); if (Physics.SphereCast(pivot, .3f, (at - pivot).normalized, out var h, (at - pivot).magnitude, ~(1 << 8 | 1 << 2 | 1 << 9))) at = pivot + (at - pivot).normalized * h.distance;
             eye = Vector3.Lerp(eye, at, 1 - Mathf.Exp(-22 * dt)); if ((eye - at).magnitude > 6) eye = at; shake = Mathf.MoveTowards(shake, 0, dt * 2.2f); var j = (shake * .22f + fast * fast * .014f + (player.nitroOn ? .02f : 0)) * new Vector3(Mathf.PerlinNoise(Time.time * 23, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 27) - .5f, 0); cam.transform.position = eye + q * j; cam.transform.rotation = Quaternion.LookRotation(pivot + q * Vector3.forward * 5 + Vector3.up * .12f - eye) * Quaternion.Euler(0, 0, -player.steerAngle * fast * 9);
             fov = Mathf.Lerp(fov, 60 + fast * 17 + (player.nitroOn ? 9 : 0), dt * 4); cam.fieldOfView = fov; blur.intensity.value = .1f + fast * .45f; bend.intensity.value = Mathf.Lerp(bend.intensity.value, player.nitroOn ? .4f : fast * .06f, dt * 5);

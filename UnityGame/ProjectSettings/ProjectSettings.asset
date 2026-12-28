@@ -13,7 +13,7 @@ PlayerSettings:
   useOnDemandResources: 0
   accelerometerFrequency: 60
   companyName: MeghalKPSSK
-  productName: Project Most Wanted
+  productName: "Never Lift: Rebels"
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.03, g: 0.035, b: 0.055, a: 1}
