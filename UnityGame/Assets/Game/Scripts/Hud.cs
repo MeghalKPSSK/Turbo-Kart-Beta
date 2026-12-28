@@ -1,46 +1,106 @@
-using System.Collections.Generic; using UnityEngine; using UnityEngine.UI;
+using System; using System.Collections.Generic; using UnityEngine; using UnityEngine.UI;
 namespace PMW
 {
-    /// Speed on torn paper, spray-paint revs and nitro, and a round window on the streets.
+    /// The ten looks, from tools/unity/hud/skins.py. Angles run clockwise from straight down; every layer has the gauge's full size.
+    public static class Skins
+    {
+        [Serializable] public class Layer { public string art, what; public float start, sweep; public int steps; public bool bar; }
+        [Serializable] public class Dial { public string what, font, color; public float r, start, sweep; public int size; }
+        [Serializable] public class Word { public string what, font, color; public int size, align; public float x, y; }
+        [Serializable] public class Chart { public string frame, hole, tint; public bool round; public float r; }
+        [Serializable] public class Skin { public string id, name, face, labelFont, labelColor, plate; public float w, h; public int labelSize; public Layer[] fills, needles; public Dial[] dials; public Word[] texts; public Chart map; }
+        [Serializable] class Book { public Skin[] skins; } static Skin[] all; static string[] names;
+        public static Skin[] All => all ??= JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("UI/hud/skins").text).skins;
+        public static string[] Names { get { if (names == null) { names = new string[All.Length]; for (var i = 0; i < names.Length; i++) names[i] = All[i].name; } return names; } }
+        public static Skin Now => All[Mathf.Clamp(Options.Skin, 0, All.Length - 1)];
+        public static Color Hex(string h) { var v = Convert.ToInt32(h.Substring(1), 16); return new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f); }
+    }
+
+    /// The speedometer, the mini map and the words on the street, in the look the player picked.
     public class Hud : MonoBehaviour
     {
-        const int Bars = 22; Text speed, gear, unit, area, title, goal, help; readonly Image[] revs = new Image[Bars], nitro = new Image[12]; RectTransform tile, dash, window, arrow, north, pin; Image titlePaper, goalPaper; CanvasGroup helpGroup; RawImage plan; float titleAt = -9, scale = 1, lastGear, kick; Vector2 dashAt; readonly List<(RectTransform icon, World.Place place)> icons = new();
-        void Awake()
+        const int Bars = 22; static readonly Vector2 Centre = new(196, 212), BL = new(0, 0), BR = new(1, 0), TL = new(0, 1), Mid = new(.5f, .5f);
+        Canvas canvas; RectTransform all; int built = -1; Skins.Skin skin; bool rebel;
+        // Mini map
+        RectTransform window, arrow, north, pin; RawImage plan; Text area; float scale = 1; readonly List<(RectTransform icon, World.Place place)> icons = new();
+        // Gauges
+        readonly List<(Image image, Skins.Layer layer)> fills = new(); readonly List<(RectTransform hand, Skins.Layer layer)> hands = new(); readonly List<(Text text, string what)> words = new(); readonly List<(Image image, Color colour)> digits = new();
+        // The torn-paper one
+        Text speed, gear, unit; readonly Image[] revs = new Image[Bars], nitro = new Image[12]; RectTransform tile, dash; float lastGear, kick; Vector2 dashAt;
+        // Words
+        Text title, goal; Image titlePaper, goalPaper; Color titleInk, titleBack, goalBack; CanvasGroup helpGroup; string said = "-"; float titleAt = -9;
+
+        void Awake() { canvas = Ui.Canvas(gameObject, 10); Build(); }
+        void Build()
         {
-            Ui.Canvas(gameObject, 10); var root = transform; Vector2 bl = new(0, 0), br = new(1, 0), mid = new(.5f, .5f);
-            // Mini map
-            var hole = Ui.Pic(root, "hole", bl, new(196, 208), new(404, 404)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", mid, Vector2.zero, new(10, 10));
-            plan = Ui.Box(window, "Plan", mid, Vector2.zero, new(400, 400)).gameObject.AddComponent<RawImage>(); plan.texture = City.I.Map; plan.raycastTarget = false;
-            foreach (var p in World.Places) if (p.here) icons.Add((Ui.Pic(window, "icons/" + p.kind, mid, Vector2.zero, new(38, 38)).rectTransform, p));
-            pin = Ui.Pic(window, "icons/pin", mid, Vector2.zero, new(46, 46)).rectTransform; arrow = Ui.Pic(hole.transform, "you", mid, Vector2.zero, new(44, 44)).rectTransform;
-            Ui.Pic(root, "rim", bl, new(196, 208), new(404, 404)); north = Ui.Strip(root, "yellow", "N", Ui.Anton, 20, Ui.Ink, bl, new(196, 372), 0, 38).transform.parent as RectTransform; area = Ui.Strip(root, "pink", "METRO CENTRAL", Ui.Anton, 26, Ui.Ink, bl, new(200, 38), 2.5f, 200);
-            // Speed
-            dash = Ui.Box(root, "Dash", br, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", mid, new(0, -6), new(492, 236), null, 34); Ui.Pic(dash, "tape", mid, new(-196, 108), new(120, 30), null, 0, 34);
-            speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, mid, new(98, -4), TextAnchor.MiddleRight); unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, mid, new(152, -34), TextAnchor.MiddleCenter, -4);
-            tile = Ui.Pic(dash, "tile", mid, new(-172, -8), new(116, 116), null, 0, -7).rectTransform; gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, mid, new(0, 2));
-            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); revs[i] = Ui.Pic(dash, "bar", mid, new(-204 + i * 19.4f, 88 + t * t * 12), new(23, 34 + t * t * 26)); }
-            for (var i = 0; i < nitro.Length; i++) nitro[i] = Ui.Pic(dash, "bar", mid, new(-84 + i * 25f, -88), new(30, 24)); Ui.Say(dash, "NITRO", Ui.Marker, 22, Ui.Pink, mid, new(-158, -88), TextAnchor.MiddleCenter, 3);
-            // Words
-            goal = Ui.Strip(root, "black", "-", Ui.Anton, 28, Ui.Acid, new(.5f, 1), new(0, -58), -1); goalPaper = goal.transform.parent.GetComponent<Image>(); title = Ui.Strip(root, "pink", "-", Ui.Marker, 58, Ui.Ink, new(.5f, 0), new(0, 170), -2.5f); titlePaper = title.transform.parent.GetComponent<Image>();
-            var bar = Ui.Box(root, "Help", new(.5f, 0), new(0, 44), new(10, 10)); helpGroup = bar.gameObject.AddComponent<CanvasGroup>(); help = Ui.Strip(bar, "tape", "W A S D  drive    SPACE  drift    SHIFT  nitro    R  back on road    M  map    ESC  menu", Ui.Typed, 24, Ui.Ink, mid, Vector2.zero, .6f);
+            built = Options.Skin * 2 + Options.Miles; skin = Skins.Now; rebel = skin.id == "rebel"; if (all) { all.gameObject.SetActive(false); Destroy(all.gameObject); } icons.Clear(); fills.Clear(); hands.Clear(); words.Clear(); digits.Clear(); all = Ui.Fill(transform, "Hud"); Map(); if (rebel) Torn(); else Gauge();
+            goal = Tag(all, "black", Ui.Acid, "-", 28, new(.5f, 1), new(0, -58), -1); goalPaper = goal.transform.parent.GetComponent<Image>(); title = Tag(all, "pink", Ui.Ink, said, rebel ? 58 : 44, new(.5f, 0), new(0, 170), -2.5f, true); titlePaper = title.transform.parent.GetComponent<Image>(); titleInk = title.color; titleBack = titlePaper.color;
+            var bar = Ui.Box(all, "Help", new(.5f, 0), new(0, 44), new(10, 10)); helpGroup = bar.gameObject.AddComponent<CanvasGroup>(); const string keys = "W A S D  drive    SPACE  drift    SHIFT  nitro    R  back on road    M  map    ESC  menu"; if (rebel) Ui.Strip(bar, "tape", keys, Ui.Typed, 24, Ui.Ink, Mid, Vector2.zero, .6f); else Tag(bar, "", Color.white, keys, 20, Mid, Vector2.zero, 0); helpGroup.alpha = Time.timeSinceLevelLoad > 40 ? 0 : 1;
         }
-        public void Say(string t) { Ui.Refit(title, t.ToUpperInvariant()); titleAt = Time.unscaledTime; }
+        /// Words on a label: torn paper for the rebel look, a plain plate for the others.
+        Text Tag(Transform on, string paper, Color ink, string text, int size, Vector2 anchor, Vector2 at, float turn, bool marker = false, float min = 0)
+        {
+            if (rebel) return Ui.Strip(on, paper, text, marker ? Ui.Marker : Ui.Anton, size, ink, anchor, at, turn, min);
+            var t = Ui.Strip(on, "hud/plate", text, Ui.F(skin.labelFont), size, Skins.Hex(skin.labelColor), anchor, at, 0, min); var c = Skins.Hex(skin.plate); c.a = .88f; t.transform.parent.GetComponent<Image>().color = c; return t;
+        }
+        void Map()
+        {
+            var m = skin.map; var hole = Ui.Pic(all, rebel ? "hole" : "hud/" + m.hole, BL, Centre, rebel ? new(404, 404) : new(400, 400)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", Mid, Vector2.zero, new(10, 10));
+            plan = Ui.Box(window, "Plan", Mid, Vector2.zero, new(480, 480)).gameObject.AddComponent<RawImage>(); plan.texture = rebel ? City.I.Map : City.I.Plain; plan.color = Skins.Hex(m.tint); plan.raycastTarget = false;
+            foreach (var p in World.Places) if (p.here) icons.Add((Ui.Pic(hole.transform, "icons/" + p.kind, Mid, Vector2.zero, new(38, 38)).rectTransform, p));
+            pin = Ui.Pic(hole.transform, "icons/pin", Mid, Vector2.zero, new(46, 46)).rectTransform; arrow = Ui.Pic(hole.transform, "you", Mid, Vector2.zero, new(44, 44)).rectTransform; if (rebel) Ui.Pic(all, "rim", BL, Centre, new(404, 404)); else Ui.Pic(all, "hud/" + m.frame, BL, Centre, new(400, 400));
+            north = Tag(all, "yellow", Ui.Ink, "N", rebel ? 20 : 16, BL, Centre, 0, false, rebel ? 38 : 28).transform.parent as RectTransform; area = Tag(all, "pink", Ui.Ink, "METRO CENTRAL", rebel ? 26 : skin.labelSize, BL, new(Centre.x, rebel ? 42 : 26), 2.5f, false, rebel ? 200 : 0);
+        }
+        void Gauge()
+        {
+            var size = new Vector2(skin.w, skin.h); var box = Ui.Box(all, skin.name, BR, new(-38 - size.x / 2, 34 + size.y / 2), size); Image Whole(string art) => Ui.Pic(box, "hud/" + art, Mid, Vector2.zero, size); Whole(skin.face);
+            foreach (var f in skin.fills) { var i = Whole(f.art); i.type = Image.Type.Filled; if (f.bar) { i.fillMethod = Image.FillMethod.Horizontal; i.fillOrigin = 0; } else { i.fillMethod = Image.FillMethod.Radial360; i.fillOrigin = 0; i.fillClockwise = true; i.transform.localRotation = Quaternion.Euler(0, 0, -f.start); } i.fillAmount = 0; fills.Add((i, f)); }
+            foreach (var d in skin.dials) { var road = d.what == "speed"; var n = road ? 9 : 8; for (var k = 0; k <= n; k++) { var a = (d.start + d.sweep * k / n) * Mathf.Deg2Rad; Ui.Say(box, (road ? k * (Options.Miles == 1 ? 25 : 40) : k).ToString(), Ui.F(d.font), d.size, Skins.Hex(d.color), Mid, new(-Mathf.Sin(a) * d.r, -Mathf.Cos(a) * d.r)); } }
+            foreach (var h in skin.needles) hands.Add((Whole(h.art).rectTransform, h));
+            foreach (var t in skin.texts)
+            {
+                if (t.font == "seg") { for (var k = 0; k < 3; k++) { var i = Ui.Pic(box, "hud/seg0", TL, new(t.x - (k + 1) * t.size * .625f + t.size * .3f, -t.y), new(t.size * .6f, t.size), Skins.Hex(t.color)); digits.Add((i, i.color)); } continue; }
+                words.Add((Ui.Say(box, t.what, Ui.F(t.font), t.size, Skins.Hex(t.color), TL, new(t.x + (t.align == 3 ? 5 : t.align == 5 ? -5 : 0), -t.y), (TextAnchor)t.align), t.what));
+            }
+        }
+        void Torn()
+        {
+            dash = Ui.Box(all, "Dash", BR, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", Mid, new(0, -6), new(492, 236), null, 34); Ui.Pic(dash, "tape", Mid, new(-196, 108), new(120, 30), null, 0, 34);
+            speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, Mid, new(98, -4), TextAnchor.MiddleRight); unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, Mid, new(152, -34), TextAnchor.MiddleCenter, -4); tile = Ui.Pic(dash, "tile", Mid, new(-172, -8), new(116, 116), null, 0, -7).rectTransform; gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, Mid, new(0, 2)); lastGear = -1;
+            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); revs[i] = Ui.Pic(dash, "bar", Mid, new(-204 + i * 19.4f, 88 + t * t * 12), new(23, 34 + t * t * 26)); } for (var i = 0; i < nitro.Length; i++) nitro[i] = Ui.Pic(dash, "bar", Mid, new(-84 + i * 25f, -88), new(30, 24)); Ui.Say(dash, "NITRO", Ui.Marker, 22, Ui.Pink, Mid, new(-158, -88), TextAnchor.MiddleCenter, 3);
+        }
+        public void Say(string t) { said = t.ToUpperInvariant(); Ui.Refit(title, said); titleAt = Time.unscaledTime; }
+
+        static float Part(Skins.Layer l, float v) { v = Mathf.Clamp01(v); return l.steps > 0 ? Mathf.Round(v * l.steps) / l.steps : v; }
+        static void Set(Text t, string s) { if (t.text != s) t.text = s; }
+        void Turn(Vehicle p, float pace, int now)
+        {
+            float Value(string w) => w == "rev" ? p.rpm : w == "nitro" ? p.nitro : pace / (Options.Miles == 1 ? 225 : 360);
+            foreach (var (i, l) in fills) { var v = Part(l, Value(l.what)); i.fillAmount = l.bar ? l.start + (l.sweep - l.start) * v : v * l.sweep / 360; if (l.what == "nitro") i.color = p.nitroOn ? Color.Lerp(Color.white, new Color(1, 1, 1, .55f), Mathf.PingPong(Time.unscaledTime * 8, 1)) : Color.white; }
+            foreach (var (h, l) in hands) h.localRotation = Quaternion.Euler(0, 0, -(l.start + l.sweep * Mathf.Clamp01(Value(l.what))));
+            var whole = Mathf.RoundToInt(pace); foreach (var (t, w) in words) switch (w) { case "speed": Set(t, whole.ToString()); break; case "unit": Set(t, Options.Unit); break; case "gear": Set(t, now == 0 ? "R" : now.ToString()); break; case "rpm": Set(t, (Mathf.RoundToInt(p.rpm * 160) * 50).ToString()); break; }
+            for (var k = 0; k < digits.Count; k++) { var ten = k == 0 ? 1 : k == 1 ? 10 : 100; var on = k == 0 || whole >= ten; digits[k].image.enabled = on; if (on) digits[k].image.sprite = Ui.Art("hud/seg" + whole / ten % 10); }
+        }
+        void Shake(Vehicle p, float pace, int now, float dt)
+        {
+            Set(speed, Mathf.RoundToInt(pace).ToString()); Set(unit, Options.Unit); if (now != lastGear) { lastGear = now; gear.text = now == 0 ? "R" : now.ToString(); kick = 1; } kick = Mathf.MoveTowards(kick, 0, dt * 5); tile.localScale = Vector3.one * (1 + kick * .28f); tile.localRotation = Quaternion.Euler(0, 0, -7 + kick * 14);
+            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); var on = t < p.rpm - .02f; revs[i].color = on ? t > .82f ? Ui.Pink : t > .6f ? new Color(1, .56f, .16f) : Ui.Acid : new Color(1, 1, 1, .11f); } for (var i = 0; i < nitro.Length; i++) nitro[i].color = (i + .5f) / nitro.Length < p.nitro ? p.nitroOn ? Color.Lerp(Ui.Pink, Color.white, Mathf.PingPong(Time.time * 9 + i * .3f, 1)) : Ui.Pink : new Color(1, 1, 1, .1f);
+            var tick = Mathf.Floor(Time.time * 14); var rattle = p.nitroOn ? 5 : p.rpm > .95f ? 2 : 0; dash.anchoredPosition = dashAt + new Vector2(Mathf.PerlinNoise(tick, 0) - .5f, Mathf.PerlinNoise(0, tick) - .5f) * rattle;
+        }
+        /// Pulls a point back onto the map's edge, round or square.
+        Vector2 Edge(Vector2 d, float r) { var far = skin.map.round ? d.magnitude : Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)); return far > r ? d * (r / far) : d; }
         /// Puts an icon on the mini map; far ones slide along the rim if they matter.
-        void Pin(RectTransform i, Vector3 at, Vector3 me, float metres, bool always, float turn) { var d = new Vector2(at.x - me.x, at.z - me.z) * (165 / metres); var show = always || d.magnitude < 160; if (i.gameObject.activeSelf != show) i.gameObject.SetActive(show); if (!show) return; i.anchoredPosition = d.magnitude > 142 ? d.normalized * 142 : d; i.localRotation = Quaternion.Euler(0, 0, -turn); }
+        void Pin(RectTransform i, Vector3 at, Vector3 me, float metres, bool always, float turn) { var r = skin.map.r; Vector2 d = Quaternion.Euler(0, 0, turn) * new Vector3((at.x - me.x) * r / metres, (at.z - me.z) * r / metres, 0); var show = always || (Edge(d, r) - d).sqrMagnitude < 1; if (i.gameObject.activeSelf != show) i.gameObject.SetActive(show); if (show) i.anchoredPosition = Edge(d, r - 22); }
         void LateUpdate()
         {
-            var g = Game.I; var p = g.player; if (!p) return; var dt = Time.deltaTime; var me = p.transform.position; var fast = Mathf.Clamp01(Mathf.Abs(p.speed) / 70);
-            speed.text = Mathf.RoundToInt(Options.Speed(Mathf.Abs(p.speed))).ToString(); unit.text = Options.Unit; var now = p.speed < -1 ? 0 : p.gear; if (now != lastGear) { lastGear = now; gear.text = now == 0 ? "R" : now.ToString(); kick = 1; } kick = Mathf.MoveTowards(kick, 0, dt * 5); tile.localScale = Vector3.one * (1 + kick * .28f); tile.localRotation = Quaternion.Euler(0, 0, -7 + kick * 14);
-            for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); var on = t < p.rpm - .02f; revs[i].color = on ? t > .82f ? Ui.Pink : t > .6f ? new Color(1, .56f, .16f) : Ui.Acid : new Color(1, 1, 1, .11f); }
-            for (var i = 0; i < nitro.Length; i++) nitro[i].color = (i + .5f) / nitro.Length < p.nitro ? p.nitroOn ? Color.Lerp(Ui.Pink, Color.white, Mathf.PingPong(Time.time * 9 + i * .3f, 1)) : Ui.Pink : new Color(1, 1, 1, .1f);
-            var tick = Mathf.Floor(Time.time * 14); var rattle = p.nitroOn ? 5 : p.rpm > .95f ? 2 : 0; dash.anchoredPosition = dashAt + new Vector2(Mathf.PerlinNoise(tick, 0) - .5f, Mathf.PerlinNoise(0, tick) - .5f) * rattle;
+            if (built != Options.Skin * 2 + Options.Miles) Build(); var g = Game.I; var p = g.player; if (!p) return; var dt = Time.deltaTime; var me = p.transform.position; var fast = Mathf.Clamp01(Mathf.Abs(p.speed) / 70); var pace = Options.Speed(Mathf.Abs(p.speed)); var now = p.speed < -1 ? 0 : p.gear;
+            if (rebel) Shake(p, pace, now, dt); else Turn(p, pace, now); var choosing = Menu.Choosing; canvas.sortingOrder = choosing ? 410 : 10;   // while choosing a look, it shows on top of the menu
             // The map looks further ahead the faster we go.
-            var metres = Mathf.Lerp(150, 290, fast); scale = Mathf.Lerp(scale, metres, 1 - Mathf.Exp(-2 * dt)); if (scale < 100) scale = metres; var c = City.I; var span = scale * 2 * 400 / 330; var size = new Vector2(span / (c.Map.width * .5f), span / (c.Map.height * .5f)); plan.uvRect = new Rect(c.MapUV(me) - size / 2, size);
-            var turn = Options.NorthUp == 1 ? 0 : g.cam.transform.eulerAngles.y; window.localRotation = Quaternion.Euler(0, 0, turn); arrow.localRotation = Quaternion.Euler(0, 0, turn - p.transform.eulerAngles.y); var a = (90 + turn) * Mathf.Deg2Rad; north.anchoredPosition = new Vector2(196, 208) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 164;
+            var metres = Mathf.Lerp(150, 290, fast); scale = Mathf.Lerp(scale, metres, 1 - Mathf.Exp(-2 * dt)); if (scale < 100) scale = metres; var c = City.I; var span = scale * 480 / skin.map.r; var size = new Vector2(span / (c.Map.width * .5f), span / (c.Map.height * .5f)); plan.uvRect = new Rect(c.MapUV(me) - size / 2, size);
+            var turn = Options.NorthUp == 1 ? 0 : g.cam.transform.eulerAngles.y; window.localRotation = Quaternion.Euler(0, 0, turn); arrow.localRotation = Quaternion.Euler(0, 0, turn - p.transform.eulerAngles.y); var a = (90 + turn) * Mathf.Deg2Rad; north.anchoredPosition = Centre + Edge(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 400, skin.map.r + (rebel ? 0 : 3));
             foreach (var (icon, place) in icons) Pin(icon, World.ToGame(new(place.x, place.y)), me, scale, false, turn);
-            var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (new Vector2(at.x - me.x, at.z - me.z).magnitude < 25) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{(World.WaypointName ?? "Waypoint").ToUpperInvariant()}   {Options.Far(World.Remaining)}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null);
-            Ui.Refit(area, World.Area(World.ToMap(me)).ToUpperInvariant(), 200);
-            var show = Mathf.Clamp01(2.4f - (Time.unscaledTime - titleAt)); titlePaper.color = new Color(1, 1, 1, show); title.color = new Color(Ui.Ink.r, Ui.Ink.g, Ui.Ink.b, show); titlePaper.transform.localScale = Vector3.one * (1 + .5f * Mathf.Exp(-(Time.unscaledTime - titleAt) * 14)); if (Time.timeSinceLevelLoad > 40) helpGroup.alpha = Mathf.MoveTowards(helpGroup.alpha, 0, dt);
+            var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (new Vector2(at.x - me.x, at.z - me.z).magnitude < 25) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{(World.WaypointName ?? "Waypoint").ToUpperInvariant()}   {Options.Far(World.Remaining)}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null && !choosing);
+            Ui.Refit(area, World.Area(World.ToMap(me)).ToUpperInvariant(), rebel ? 200 : 0); var show = choosing ? 0 : Mathf.Clamp01(2.4f - (Time.unscaledTime - titleAt)); titlePaper.color = new Color(titleBack.r, titleBack.g, titleBack.b, titleBack.a * show); title.color = new Color(titleInk.r, titleInk.g, titleInk.b, show); titlePaper.transform.localScale = Vector3.one * (1 + (rebel ? .5f : .08f) * Mathf.Exp(-(Time.unscaledTime - titleAt) * 14)); if (Time.timeSinceLevelLoad > 40) helpGroup.alpha = Mathf.MoveTowards(helpGroup.alpha, 0, dt); helpGroup.gameObject.SetActive(!choosing);
         }
     }
 }

@@ -8,7 +8,7 @@ namespace PMW
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { sprites.Clear(); fonts.Clear(); }
         public static readonly Color Pink = new(1, .18f, .5f), Acid = new(.96f, .93f, .19f), Paper = new(.94f, .91f, .84f), Ink = new(.07f, .063f, .086f), Mint = new(.18f, .83f, .75f);
         public static Font Anton => F("anton"); public static Font Marker => F("permanent-marker"); public static Font Typed => F("special-elite");
-        static Font F(string n) { if (fonts.TryGetValue(n, out var f) && f) return f; f = Resources.Load<Font>("Fonts/" + n); return fonts[n] = f ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+        public static Font F(string n) { if (fonts.TryGetValue(n, out var f) && f) return f; f = Resources.Load<Font>("Fonts/" + n); return fonts[n] = f ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
         /// border: how many pixels of torn edge keep their size when the paper is stretched.
         public static Sprite Art(string n, int border = 0) { if (sprites.TryGetValue(n, out var s) && s) return s; var t = Resources.Load<Texture2D>("UI/" + n); if (!t) { Debug.LogWarning("[pmw] no picture " + n); t = Texture2D.whiteTexture; border = 0; } return sprites[n] = Sprite.Create(t, new Rect(0, 0, t.width, t.height), Vector2.one / 2, 100, 0, SpriteMeshType.FullRect, Vector4.one * border); }
 

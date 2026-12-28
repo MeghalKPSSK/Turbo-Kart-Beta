@@ -1,0 +1,692 @@
+{
+ "skins": [
+  {
+   "id": "classic",
+   "name": "Classic",
+   "w": 360,
+   "h": 360,
+   "face": "classic",
+   "fills": [
+    {
+     "art": "classic_nitro",
+     "what": "nitro",
+     "start": -34,
+     "sweep": 68,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [
+    {
+     "art": "classic_needle",
+     "what": "speed",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "dials": [
+    {
+     "what": "speed",
+     "r": 122,
+     "font": "inter-bold",
+     "size": 21,
+     "color": "#ffffff",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "texts": [
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 17,
+     "color": "#aab2bd",
+     "x": 180,
+     "y": 228,
+     "align": 4
+    },
+    {
+     "what": "speed",
+     "font": "inter-bold",
+     "size": 27,
+     "color": "#ffffff",
+     "x": 180,
+     "y": 263,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 25,
+     "color": "#ffb43a",
+     "x": 180,
+     "y": 298,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_classic",
+    "hole": "map_classic_hole",
+    "round": true,
+    "r": 152,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 20,
+   "labelColor": "#ffffff",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "modern",
+   "name": "Modern",
+   "w": 360,
+   "h": 360,
+   "face": "modern",
+   "fills": [
+    {
+     "art": "modern_rev",
+     "what": "rev",
+     "start": 45,
+     "sweep": 270,
+     "steps": 0,
+     "bar": false
+    },
+    {
+     "art": "modern_nitro",
+     "what": "nitro",
+     "start": 45,
+     "sweep": 270,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [],
+   "dials": [],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "inter-bold",
+     "size": 98,
+     "color": "#ffffff",
+     "x": 180,
+     "y": 172,
+     "align": 4
+    },
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 19,
+     "color": "#b9c2cc",
+     "x": 180,
+     "y": 238,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 40,
+     "color": "#ffffff",
+     "x": 180,
+     "y": 296,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_modern",
+    "hole": "map_modern_hole",
+    "round": true,
+    "r": 154,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 20,
+   "labelColor": "#ffffff",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "simple",
+   "name": "Simple",
+   "w": 360,
+   "h": 170,
+   "face": "simple",
+   "fills": [
+    {
+     "art": "simple_rev",
+     "what": "rev",
+     "start": 0.05555555555555555,
+     "sweep": 0.9444444444444444,
+     "steps": 0,
+     "bar": true
+    },
+    {
+     "art": "simple_nitro",
+     "what": "nitro",
+     "start": 0.05555555555555555,
+     "sweep": 0.9444444444444444,
+     "steps": 0,
+     "bar": true
+    }
+   ],
+   "needles": [],
+   "dials": [],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "inter-bold",
+     "size": 112,
+     "color": "#ffffff",
+     "x": 262,
+     "y": 72,
+     "align": 5
+    },
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 22,
+     "color": "#ffffff",
+     "x": 276,
+     "y": 100,
+     "align": 3
+    },
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 44,
+     "color": "#ffd23d",
+     "x": 276,
+     "y": 52,
+     "align": 3
+    }
+   ],
+   "map": {
+    "frame": "map_simple",
+    "hole": "map_simple_hole",
+    "round": false,
+    "r": 148,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 20,
+   "labelColor": "#ffffff",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "sport",
+   "name": "Sport",
+   "w": 360,
+   "h": 360,
+   "face": "sport",
+   "fills": [
+    {
+     "art": "sport_nitro",
+     "what": "nitro",
+     "start": -32,
+     "sweep": 64,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [
+    {
+     "art": "sport_needle",
+     "what": "rev",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "dials": [
+    {
+     "what": "rev",
+     "r": 122,
+     "font": "inter-black-italic",
+     "size": 27,
+     "color": "#ffffff",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "inter-black-italic",
+     "size": 58,
+     "color": "#ffffff",
+     "x": 178,
+     "y": 172,
+     "align": 4
+    },
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 15,
+     "color": "#ff5a63",
+     "x": 180,
+     "y": 212,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-black-italic",
+     "size": 44,
+     "color": "#ffd23d",
+     "x": 180,
+     "y": 284,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_sport",
+    "hole": "map_sport_hole",
+    "round": true,
+    "r": 150,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 20,
+   "labelColor": "#ffffff",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "digital",
+   "name": "Digital",
+   "w": 420,
+   "h": 220,
+   "face": "digital",
+   "fills": [
+    {
+     "art": "digital_rev",
+     "what": "rev",
+     "start": 0.06190476190476191,
+     "sweep": 0.9476190476190476,
+     "steps": 20,
+     "bar": true
+    },
+    {
+     "art": "digital_nitro",
+     "what": "nitro",
+     "start": 0.06190476190476191,
+     "sweep": 0.9476190476190476,
+     "steps": 20,
+     "bar": true
+    }
+   ],
+   "needles": [],
+   "dials": [],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "seg",
+     "size": 120,
+     "color": "#5dff7a",
+     "x": 317,
+     "y": 135,
+     "align": 5
+    },
+    {
+     "what": "unit",
+     "font": "inter-bold",
+     "size": 20,
+     "color": "#5dff7a",
+     "x": 366,
+     "y": 172,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 54,
+     "color": "#5dff7a",
+     "x": 52,
+     "y": 124,
+     "align": 4
+    },
+    {
+     "what": "GEAR",
+     "font": "inter-medium",
+     "size": 13,
+     "color": "#3fae55",
+     "x": 52,
+     "y": 172,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_digital",
+    "hole": "map_digital_hole",
+    "round": false,
+    "r": 146,
+    "tint": "#5dff7a"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 19,
+   "labelColor": "#5dff7a",
+   "plate": "#07130b"
+  },
+  {
+   "id": "neon",
+   "name": "Neon",
+   "w": 360,
+   "h": 360,
+   "face": "neon",
+   "fills": [
+    {
+     "art": "neon_rev",
+     "what": "rev",
+     "start": 45,
+     "sweep": 270,
+     "steps": 36,
+     "bar": false
+    },
+    {
+     "art": "neon_nitro",
+     "what": "nitro",
+     "start": 45,
+     "sweep": 270,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [],
+   "dials": [],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "inter-black-italic",
+     "size": 92,
+     "color": "#ffffff",
+     "x": 176,
+     "y": 174,
+     "align": 4
+    },
+    {
+     "what": "unit",
+     "font": "inter-black-italic",
+     "size": 20,
+     "color": "#22e4ff",
+     "x": 180,
+     "y": 236,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-black-italic",
+     "size": 50,
+     "color": "#ff2bd6",
+     "x": 178,
+     "y": 292,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_neon",
+    "hole": "map_neon_hole",
+    "round": true,
+    "r": 153,
+    "tint": "#8fefff"
+   },
+   "labelFont": "inter-black-italic",
+   "labelSize": 21,
+   "labelColor": "#22e4ff",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "carbon",
+   "name": "Carbon",
+   "w": 360,
+   "h": 360,
+   "face": "carbon",
+   "fills": [
+    {
+     "art": "carbon_nitro",
+     "what": "nitro",
+     "start": -34,
+     "sweep": 68,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [
+    {
+     "art": "carbon_needle",
+     "what": "speed",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "dials": [
+    {
+     "what": "speed",
+     "r": 121,
+     "font": "inter-black-italic",
+     "size": 21,
+     "color": "#ffffff",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "texts": [
+    {
+     "what": "speed",
+     "font": "inter-black-italic",
+     "size": 40,
+     "color": "#ffc400",
+     "x": 178,
+     "y": 256,
+     "align": 4
+    },
+    {
+     "what": "unit",
+     "font": "inter-bold",
+     "size": 14,
+     "color": "#ffffff",
+     "x": 180,
+     "y": 226,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-black-italic",
+     "size": 34,
+     "color": "#ffffff",
+     "x": 178,
+     "y": 296,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_carbon",
+    "hole": "map_carbon_hole",
+    "round": false,
+    "r": 147,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-black-italic",
+   "labelSize": 20,
+   "labelColor": "#ffc400",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "luxury",
+   "name": "Luxury",
+   "w": 360,
+   "h": 360,
+   "face": "luxury",
+   "fills": [
+    {
+     "art": "luxury_nitro",
+     "what": "nitro",
+     "start": -32,
+     "sweep": 64,
+     "steps": 0,
+     "bar": false
+    }
+   ],
+   "needles": [
+    {
+     "art": "luxury_needle",
+     "what": "speed",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "dials": [
+    {
+     "what": "speed",
+     "r": 121,
+     "font": "inter-medium",
+     "size": 20,
+     "color": "#2b2118",
+     "start": 45,
+     "sweep": 270
+    }
+   ],
+   "texts": [
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 15,
+     "color": "#8a6a33",
+     "x": 180,
+     "y": 226,
+     "align": 4
+    },
+    {
+     "what": "speed",
+     "font": "inter-medium",
+     "size": 32,
+     "color": "#2b2118",
+     "x": 180,
+     "y": 252,
+     "align": 4
+    },
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 25,
+     "color": "#b98a3e",
+     "x": 180,
+     "y": 288,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_luxury",
+    "hole": "map_luxury_hole",
+    "round": true,
+    "r": 150,
+    "tint": "#fff3dc"
+   },
+   "labelFont": "inter-medium",
+   "labelSize": 20,
+   "labelColor": "#f7e3b2",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "race",
+   "name": "Race",
+   "w": 440,
+   "h": 230,
+   "face": "race",
+   "fills": [
+    {
+     "art": "race_rev",
+     "what": "rev",
+     "start": 0.056818181818181816,
+     "sweep": 0.9431818181818182,
+     "steps": 15,
+     "bar": true
+    },
+    {
+     "art": "race_nitro",
+     "what": "nitro",
+     "start": 0.06363636363636363,
+     "sweep": 0.9363636363636364,
+     "steps": 0,
+     "bar": true
+    }
+   ],
+   "needles": [],
+   "dials": [],
+   "texts": [
+    {
+     "what": "gear",
+     "font": "inter-bold",
+     "size": 108,
+     "color": "#ffd400",
+     "x": 220,
+     "y": 118,
+     "align": 4
+    },
+    {
+     "what": "speed",
+     "font": "inter-bold",
+     "size": 52,
+     "color": "#ffffff",
+     "x": 86,
+     "y": 112,
+     "align": 4
+    },
+    {
+     "what": "unit",
+     "font": "inter-medium",
+     "size": 16,
+     "color": "#8c96a3",
+     "x": 86,
+     "y": 156,
+     "align": 4
+    },
+    {
+     "what": "rpm",
+     "font": "inter-bold",
+     "size": 38,
+     "color": "#ffffff",
+     "x": 352,
+     "y": 112,
+     "align": 4
+    },
+    {
+     "what": "RPM",
+     "font": "inter-medium",
+     "size": 16,
+     "color": "#8c96a3",
+     "x": 352,
+     "y": 156,
+     "align": 4
+    }
+   ],
+   "map": {
+    "frame": "map_race",
+    "hole": "map_race_hole",
+    "round": false,
+    "r": 146,
+    "tint": "#ffffff"
+   },
+   "labelFont": "inter-bold",
+   "labelSize": 19,
+   "labelColor": "#ffd400",
+   "plate": "#0b0d11"
+  },
+  {
+   "id": "rebel",
+   "name": "Rebel",
+   "w": 490,
+   "h": 250,
+   "face": "",
+   "fills": [],
+   "needles": [],
+   "dials": [],
+   "texts": [],
+   "map": {
+    "frame": "",
+    "hole": "",
+    "round": true,
+    "r": 165,
+    "tint": "#ffffff"
+   },
+   "labelFont": "anton",
+   "labelSize": 26,
+   "labelColor": "#121016",
+   "plate": "#121016"
+  }
+ ]
+}

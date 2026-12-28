@@ -4,7 +4,7 @@ namespace PMW
     /// Esc: the world stops and the paper comes out. Map, garage, settings.
     public class Menu : MonoBehaviour
     {
-        public static bool Open { get; private set; } public static bool Garage => Open && I.tab == 1; static Menu I;
+        public static bool Open { get; private set; } public static bool Garage => Open && I.tab == 1; public static bool Choosing => Open && I.tab == 2; static Menu I;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { Open = false; I = null; dressed.Clear(); }
         class Button { public RectTransform box; public Action press; public Image back; public int page; public Color rest = Color.white; }
         readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[3]; readonly Text[] tabs = new Text[3]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS" };
@@ -88,11 +88,12 @@ namespace PMW
         void Refresh() { var s = Game.I.player.spec; foreach (var (id, m) in machines) { m.back.sprite = Ui.Art(id == s.id ? "yellow" : "black", 14); m.words.color = id == s.id ? Ui.Ink : Ui.Paper; } Ui.Refit(machine, s.name.ToUpperInvariant()); Ui.Refit(kind, s.bike ? "motorcycle" : "car"); var v = new[] { s.speed, s.accel, s.handling, s.armor }; for (var i = 0; i < 4; i++) for (var n = 0; n < 12; n++) stats[i][n].color = n < v[i] * 2 ? i % 2 == 0 ? Ui.Acid : Ui.Pink : new Color(1, 1, 1, .12f); }
 
         // ------------------------------------------------------------------ settings
-        void Choices(RectTransform page)
+        void Choices(RectTransform whole)
         {
-            Ui.Pic(page, "panel", Mid, new(0, -40), new(1120, 640), null, 34, -.4f); Ui.Pic(page, "tape", Mid, new(-480, 276), new(170, 40), null, 0, 24); var y = 190f;
+            // Kept narrow, so the look being picked shows live on both sides.
+            var page = Ui.Box(whole, "Sheet", Mid, new(-55, 0), new(10, 10)); page.localScale = Vector3.one * .88f; Ui.Pic(page, "panel", Mid, new(0, -40), new(1120, 700), null, 34, -.4f); Ui.Pic(page, "tape", Mid, new(-480, 304), new(170, 40), null, 0, 24); var y = 222f;
             void Row(string name, string[] options, Func<int> get, Action<int> set) { var at = y; y -= 82; Ui.Say(page, name, Ui.Anton, 36, Ui.Paper, Mid, new(-480, at), TextAnchor.MiddleLeft); var t = Ui.Strip(page, "tape", options[Mathf.Clamp(get(), 0, options.Length - 1)].ToUpperInvariant(), Ui.Anton, 30, Ui.Ink, Mid, new(300, at), 0, 300); void Step(int d) { var n = (get() + d + options.Length) % options.Length; set(n); t.text = options[n].ToUpperInvariant(); Options.Apply(); } Label(page, "pink", "<", 32, Mid, new(100, at), 2, 60, 2, () => Step(-1)); Label(page, "pink", ">", 32, Mid, new(500, at), -2, 60, 2, () => Step(1)); }
-            Row("MUSIC", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Music, v => Options.Music = v); Row("SPEED IN", new[] { "km/h", "mph" }, () => Options.Miles, v => Options.Miles = v); Row("TRAFFIC", new[] { "None", "Light", "Normal", "Heavy" }, () => Options.Cars, v => Options.Cars = v); Row("CAMERA", new[] { "Close", "Normal", "Far" }, () => Options.Camera, v => Options.Camera = v); Row("MINI MAP", new[] { "Turns with me", "North up" }, () => Options.NorthUp, v => Options.NorthUp = v); Row("GRAPHICS", new[] { "Fast", "Balanced", "Best" }, () => Options.Quality, v => Options.Quality = v);
+            Row("SPEEDO & MAP", Skins.Names, () => Options.Skin, v => Options.Skin = v); Row("MUSIC", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Music, v => Options.Music = v); Row("SPEED IN", new[] { "km/h", "mph" }, () => Options.Miles, v => Options.Miles = v); Row("TRAFFIC", new[] { "None", "Light", "Normal", "Heavy" }, () => Options.Cars, v => Options.Cars = v); Row("CAMERA", new[] { "Close", "Normal", "Far" }, () => Options.Camera, v => Options.Camera = v); Row("MINI MAP", new[] { "Turns with me", "North up" }, () => Options.NorthUp, v => Options.NorthUp = v); Row("GRAPHICS", new[] { "Fast", "Balanced", "Best" }, () => Options.Quality, v => Options.Quality = v);
         }
 
         bool Over(Button b, Mouse mouse) => mouse != null && b.box.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(b.box, mouse.position.ReadValue(), null);

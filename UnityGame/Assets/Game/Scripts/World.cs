@@ -41,7 +41,7 @@ namespace PMW
     {
         static int Get(string k, int d) => PlayerPrefs.GetInt("nlr." + k, d); static void Set(string k, int v) { PlayerPrefs.SetInt("nlr." + k, v); PlayerPrefs.Save(); }
         public static int Music { get => Get("music", 6); set => Set("music", value); } public static int Miles { get => Get("miles", 0); set => Set("miles", value); } public static int Cars { get => Get("traffic", 2); set => Set("traffic", value); }
-        public static int Camera { get => Get("camera", 1); set => Set("camera", value); } public static int NorthUp { get => Get("north", 0); set => Set("north", value); } public static int Quality { get => Get("quality", 2); set => Set("quality", value); }
+        public static int Camera { get => Get("camera", 1); set => Set("camera", value); } public static int NorthUp { get => Get("north", 0); set => Set("north", value); } public static int Skin { get => Get("skin", 0); set => Set("skin", value); } public static int Quality { get => Get("quality", 2); set => Set("quality", value); }
         public static float Speed(float mps) => mps * (Miles == 1 ? 2.23694f : 3.6f); public static string Unit => Miles == 1 ? "MPH" : "KM/H";
         public static string Far(float metres) => Miles == 1 ? (metres < 400 ? $"{Mathf.RoundToInt(metres * 1.09361f / 10) * 10} YD" : $"{metres / 1609.34f:0.0} MI") : metres < 1000 ? $"{Mathf.RoundToInt(metres / 10) * 10} M" : $"{metres / 1000:0.0} KM";
         public static float Back => new[] { .8f, 1, 1.35f }[Camera]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];

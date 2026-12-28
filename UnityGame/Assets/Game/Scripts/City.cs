@@ -10,7 +10,7 @@ namespace PMW
         static readonly float[] RoadX = { 22, 15, 15, 22, 15, 15, 22, 15, 22 }, RoadZ = { 22, 15, 22, 15, 15, 22, 15, 22 };
         public float[] rx, rz; public int NX => rx.Length; public int NZ => rz.Length; public Rect Bounds; System.Random random;
         Material asphalt, pavement, kerb, roof, grass, white, yellow, trim, pole, lamp, metal, red; readonly Material[] stop = new Material[2], go = new Material[2]; Material[] shops; readonly Dictionary<string, Material> fronts = new();
-        public readonly List<Vector3> Lamps = new(); public readonly List<(string kind, string name, Vector3 at)> Sites = new(); public Texture2D Map; public Material PoleMat => pole;
+        public readonly List<Vector3> Lamps = new(); public readonly List<(string kind, string name, Vector3 at)> Sites = new(); public Texture2D Plain, Map; public Material PoleMat => pole;
 
         public static float Height(float x, float z) => 4.2f * Mathf.Sin(x / 165f + 1) * Mathf.Cos(z / 190f) + 2.4f * Mathf.Sin((x + z * .6f) / 118f) + 1.4f * Mathf.Cos((x - z) / 74f);
         public static Vector3 On(float x, float z, float up = 0) => new(x, Height(x, z) + up, z);
@@ -209,11 +209,12 @@ namespace PMW
             s.Build("Skyline", transform, false); var g = new Sheet(); g.Quad(asphalt, new(-1500, -9, -1500), new(-1500, -9, 1500), new(1500, -9, 1500), new(1500, -9, -1500), new(-1500, -1500), new(-1500, 1500), new(1500, 1500), new(1500, -1500)); g.Build("Beyond", transform, false);
         }
         // A plan of the streets for the mini map: one pixel is half a metre.
-        void DrawMap()
+        void DrawMap() { Map = Draw(new(238, 231, 214, 255), new(38, 34, 46, 255), new(12, 11, 16, 255), new(255, 212, 64, 255)); Plain = Draw(new(205, 210, 216, 255), new(38, 43, 51, 255), new(24, 28, 34, 255), new(250, 205, 90, 255)); }
+        Texture2D Draw(Color32 road, Color32 block, Color32 rim, Color32 wide)
         {
-            int w = Mathf.CeilToInt(Bounds.width + 40) * 2, h = Mathf.CeilToInt(Bounds.height + 40) * 2; Map = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 }; var px = new Color32[w * h]; Color32 road = new(238, 231, 214, 255), block = new(38, 34, 46, 255), rim = new(12, 11, 16, 255), wide = new(255, 212, 64, 255);
+            int w = Mathf.CeilToInt(Bounds.width + 40) * 2, h = Mathf.CeilToInt(Bounds.height + 40) * 2; var map = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 }; var px = new Color32[w * h];
             var ix = new byte[w]; var iz = new byte[h]; for (var a = 0; a < w; a++) for (var i = 0; i < NX; i++) { var d = Mathf.Abs(Bounds.xMin - 20 + a * .5f - rx[i]) - RoadX[i] / 2; if (d < 0) ix[a] = (byte)(RoadX[i] > 20 ? 3 : 2); else if (d < 1.5f && ix[a] == 0) ix[a] = 1; } for (var b = 0; b < h; b++) for (var j = 0; j < NZ; j++) { var d = Mathf.Abs(Bounds.yMin - 20 + b * .5f - rz[j]) - RoadZ[j] / 2; if (d < 0) iz[b] = (byte)(RoadZ[j] > 20 ? 3 : 2); else if (d < 1.5f && iz[b] == 0) iz[b] = 1; }
-            for (var b = 0; b < h; b++) for (var a = 0; a < w; a++) { float x = Bounds.xMin - 20 + a * .5f, z = Bounds.yMin - 20 + b * .5f; var inside = x > Bounds.xMin - 11 && x < Bounds.xMax + 11 && z > Bounds.yMin - 11 && z < Bounds.yMax + 11; var v = Mathf.Max(ix[a], iz[b]); px[b * w + a] = !inside || v == 0 ? block : v == 3 ? wide : v == 2 ? road : rim; } Map.SetPixels32(px); Map.Apply();
+            for (var b = 0; b < h; b++) for (var a = 0; a < w; a++) { float x = Bounds.xMin - 20 + a * .5f, z = Bounds.yMin - 20 + b * .5f; var inside = x > Bounds.xMin - 11 && x < Bounds.xMax + 11 && z > Bounds.yMin - 11 && z < Bounds.yMax + 11; var v = Mathf.Max(ix[a], iz[b]); px[b * w + a] = !inside || v == 0 ? block : v == 3 ? wide : v == 2 ? road : rim; } map.SetPixels32(px); map.Apply(); return map;
         }
         public Vector2 MapUV(Vector3 p) => new((p.x - Bounds.xMin + 20) / (Map.width * .5f), (p.z - Bounds.yMin + 20) / (Map.height * .5f));
     }
