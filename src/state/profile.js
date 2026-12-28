@@ -3,7 +3,7 @@
 // separate campaign for cars and for bikes; older saves are converted on load.
 
 import {
-    CAREER_TIERS, CUPS, CUP_POINTS, LEGACY_BOSSES, LEGACY_EVENTS, leagueStars, STARTER_VEHICLES, UPGRADE_PRICES, VEHICLE_PRICES,
+    CAREER_TIERS, CUPS, CUP_POINTS, LEGACY_BOSSES, LEGACY_EVENTS, STARTER_VEHICLES, UPGRADE_PRICES, VEHICLE_PRICES, tierUnlocked,
     driverLevel, scoreEvent, starBonus
 } from '../game/data/career.js';
 import { UPGRADE_MAX_LEVEL } from '../game/data/roadRacing.js';
@@ -169,9 +169,7 @@ export function applyRaceResult(profile, result, context) {
             }
         }
         // A tier that these stars have just opened.
-        const total = leagueStars(tier.league, next.stars);
-        const had = leagueStars(tier.league, profile.stars);
-        summary.unlockedTier = CAREER_TIERS.find((candidate) => candidate.league === tier.league && candidate.requires > had && candidate.requires <= total) || null;
+        summary.unlockedTier = CAREER_TIERS.find((candidate, index) => candidate.league === tier.league && !tierUnlocked(index, profile.stars) && tierUnlocked(index, next.stars)) || null;
     }
 
     if (context.mode === 'cup' && profile.activeCup) {

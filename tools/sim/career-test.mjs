@@ -1,7 +1,7 @@
 // Checks the career rules without a browser: every event builds a valid race, the scoring
 // awards the right stars, and results update the save (stars, credits, boss vehicles, cups).
 import { existsSync, readFileSync } from 'node:fs';
-import { ALL_EVENTS, CAREER_TIERS, CUPS, LEAGUES, TRACK_LENGTHS, TRACK_PAR, cupRace, eventRace, gridIsPure, leagueTiers, quickRace, scoreEvent, tierUnlocked, totalStars, vehicleById } from '../../src/game/data/career.js';
+import { ALL_EVENTS, CAREER_TIERS, CUPS, LEAGUES, TRACK_LENGTHS, TRACK_PAR, cupLock, cupRace, eventRace, eventUnlocked, gridIsPure, leagueTiers, quickRace, scoreEvent, tierUnlocked, totalStars, vehicleById } from '../../src/game/data/career.js';
 import { ROAD_TRACKS, ROAD_VEHICLES } from '../../src/game/data/roadRacing.js';
 import { CONDITIONS, TRACK_CONDITIONS } from '../../src/game/data/conditions.js';
 import { scenesBefore, sceneAfter, storyIndex, scene } from '../../src/game/data/story.js';
@@ -83,6 +83,10 @@ check('beating the boss hands over their vehicle', outcome.profile.owned.include
 let stars = {};
 for (const item of CAREER_TIERS[0].events) stars[item.id] = 2;
 check('twelve car stars open the next car chapter, not the one after, and no bike chapter', tierUnlocked(1, stars) && !tierUnlocked(2, stars) && !tierUnlocked(5, stars) && totalStars(stars) === 12);
+check('events open one at a time', CAREER_TIERS[0].events.map((item) => eventUnlocked(item, {})).join() === 'true,false,false,false,false,false' && eventUnlocked(CAREER_TIERS[0].events[1], { 'car1-1': 1 }) && !eventUnlocked(CAREER_TIERS[0].events[2], { 'car1-1': 3 }));
+check('a chapter waits for the boss event before it', !tierUnlocked(1, { 'car1-1': 3, 'car1-2': 3, 'car1-3': 3, 'car1-4': 3, 'car1-5': 3 }) && !eventUnlocked(CAREER_TIERS[1].events[0], { 'car1-1': 3 }));
+check('progress already in a save stays open', tierUnlocked(2, { 'car3-2': 1 }) && eventUnlocked(CAREER_TIERS[2].events[1], { 'car3-2': 1 }));
+check('cups open one at a time', CUPS.map((cup) => !cupLock(cup, stars, {})).join() === 'true,false,false,true,false,false' && !cupLock(CUPS[1], stars, { 'city-lights': 3 }) && cupLock(CUPS[1], stars, { 'city-lights': 4 }) !== null);
 const old = fromV3({ version: 3, credits: 100, xp: 50, owned: ['bike_nightjar', 'car_apex_gp', 'bike_vector'], garage: { bike_vector: { speed: 2 } }, stars: { 'street-1': 3, 'club-6': 2, 'club-2': 3 }, bosses: ['street', 'legend'], cups: { harbour: 1 }, activeCup: { id: 'crown', round: 1, points: {} } });
 check('a version 3 save keeps its garage, stars, bosses and cups', old.stars['bike1-1'] === 3 && old.stars['car1-6'] === 2 && old.credits === 1600 && old.bosses.join() === 'bike1,car4' && old.owned.length === 3 && old.garage.bike_vector.speed === 2 && old.cups.harbour === 1 && old.activeCup === null);
 profile = buyVehicle({ ...freshProfile(), credits: 5000 }, 'bike_solstice');

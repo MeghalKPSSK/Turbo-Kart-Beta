@@ -1,4 +1,4 @@
-import { CUPS, CUP_POINTS, LEAGUES, cupUnlocked, tierById, trackById } from '../game/data/career';
+import { CUPS, CUP_POINTS, LEAGUES, cupLock, tierById, trackById } from '../game/data/career';
 import { cupTable } from '../state/profile';
 import { SetupHeader, Wallet } from '../components/Chrome';
 import { ordinal } from '../utils/format';
@@ -30,7 +30,8 @@ export default function CupsScreen({ profile, onBack, onStart, onContinue, onAba
             <div className="league-heading" style={{ '--league': league.colour }}><b>{league.id === 'CAR' ? 'CAR CUPS' : 'BIKE CUPS'}</b><span>{league.plural} only</span></div>
             <div className="course-grid cup-grid">
                 {CUPS.filter((cup) => cup.league === league.id).map((cup) => {
-                    const open = cupUnlocked(cup, profile.stars);
+                    const lock = cupLock(cup, profile.stars, profile.cups);
+                    const open = !lock;
                     const best = profile.cups[cup.id];
                     const tone = trackById(cup.tracks[0]);
                     return (
@@ -38,7 +39,7 @@ export default function CupsScreen({ profile, onBack, onStart, onContinue, onAba
                             <div className="course-card-art photo" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}cards/${cup.card || cup.tracks[cup.tracks.length - 1]}.jpg)` }}><span className="course-number">{cup.tracks.length} ROUNDS</span><span className="course-grade">{best ? `BEST ${ordinal(best)}` : open ? 'OPEN' : 'LOCKED'}</span></div>
                             <div className="course-info"><small>{tierById(cup.tier).name} · ¢{cup.prize.toLocaleString()} TO THE WINNER</small><b>{cup.name}</b><p>{cup.blurb}</p>
                                 <ul className="cup-rounds">{cup.tracks.map((id, index) => <li key={`${id}-${index}`}>{trackById(id).name}</li>)}</ul>
-                                <button className="button-secondary" disabled={!open || Boolean(active)} onClick={() => onStart(cup.id)}>{open ? (active ? 'FINISH YOUR CUP FIRST' : 'ENTER CUP') : `OPENS WITH ${tierById(cup.tier).name}`}</button>
+                                <button className="button-secondary" disabled={!open || Boolean(active)} onClick={() => onStart(cup.id)}>{open ? (active ? 'FINISH YOUR CUP FIRST' : 'ENTER CUP') : `LOCKED · ${lock}`}</button>
                             </div>
                         </div>
                     );

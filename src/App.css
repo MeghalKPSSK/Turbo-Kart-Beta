@@ -425,7 +425,8 @@ button:focus-visible { outline: 2px solid #ffe28e; outline-offset: 3px; }
 .cup-table i { color: #8f9ea0; font-style: normal; font-weight: 700; }
 .cup-table b { font: 800 14px 'Barlow Condensed', sans-serif; }
 .cup-card { cursor: default; }
-.cup-card.locked { opacity: .5; filter: grayscale(1); }
+.cup-card.locked, .story-card.locked { opacity: .45; filter: grayscale(1); }
+.story-card.locked { cursor: not-allowed; }
 .cup-rounds { margin: 8px 0 10px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
 .cup-rounds li { padding: 3px 7px; background: rgba(255, 255, 255, .06); color: #b9c4c0; font: 600 8px 'DM Sans', sans-serif; letter-spacing: .06em; }
 .cup-card .button-secondary { width: 100%; }

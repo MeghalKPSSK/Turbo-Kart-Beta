@@ -225,9 +225,33 @@ export const totalStars = (stars = {}) => Object.values(stars).reduce((sum, valu
 export const tierById = (id) => CAREER_TIERS.find((tier) => tier.id === id) || null;
 // Each league counts its own stars: racing cars never opens a bike chapter.
 export const leagueStars = (league, stars = {}) => ALL_EVENTS.reduce((sum, item) => sum + (item.vehicleType === league ? stars[item.id] || 0 : 0), 0);
-export const tierUnlocked = (tierIndex, stars) => leagueStars(CAREER_TIERS[tierIndex].league, stars) >= CAREER_TIERS[tierIndex].requires;
 export const tierStars = (tierIndex, stars = {}) => CAREER_TIERS[tierIndex].events.reduce((sum, item) => sum + (stars[item.id] || 0), 0);
-export const cupUnlocked = (cup, stars) => tierUnlocked(CAREER_TIERS.findIndex((tier) => tier.id === cup.tier), stars);
+// Everything opens one at a time. An event needs a star on the one before it; a chapter needs the
+// last event of the chapter before it and its number of stars; a cup needs a podium in the cup
+// before it. Whatever a save has already earned stays open.
+const earlierTier = (tierIndex) => CAREER_TIERS.slice(0, tierIndex).filter((tier) => tier.league === CAREER_TIERS[tierIndex].league).pop();
+export function tierLock(tierIndex, stars = {}) {
+    const tier = CAREER_TIERS[tierIndex];
+    const before = earlierTier(tierIndex);
+    if (!before || tierStars(tierIndex, stars) > 0) return null;
+    if (!stars[before.events[before.events.length - 1].id]) return `FINISH ${before.name}`;
+    const missing = tier.requires - leagueStars(tier.league, stars);
+    return missing > 0 ? `${missing} MORE ★` : null;
+}
+export const tierUnlocked = (tierIndex, stars) => !tierLock(tierIndex, stars);
+export function eventUnlocked(item, stars = {}) {
+    const tierIndex = CAREER_TIERS.findIndex((tier) => tier.events.some((entry) => entry.id === item.id));
+    const { events } = CAREER_TIERS[tierIndex];
+    const index = events.findIndex((entry) => entry.id === item.id);
+    return tierUnlocked(tierIndex, stars) && (index === 0 || Boolean(stars[item.id]) || Boolean(stars[events[index - 1].id]));
+}
+export function cupLock(cup, stars = {}, finished = {}) {
+    if (finished[cup.id]) return null;
+    const before = CUPS.slice(0, CUPS.indexOf(cup)).filter((entry) => entry.league === cup.league).pop();
+    if (before && !(finished[before.id] <= 3)) return `TOP 3 IN ${before.name}`;
+    const tierIndex = CAREER_TIERS.findIndex((tier) => tier.id === cup.tier);
+    return tierUnlocked(tierIndex, stars) ? null : `REACH ${CAREER_TIERS[tierIndex].name}`;
+}
 
 // Driver level from experience points: each level needs a little more than the last.
 export function driverLevel(xp = 0) {
