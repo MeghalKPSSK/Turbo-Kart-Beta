@@ -97,7 +97,7 @@ load: vehicles, upgrades, credits, cups and matching stars carry over.
 - `tools/voice/acting.py` gives every line a mood (excited, angry, hurt, teasing, ...).
 - `tools/voice/record.py` performs it into `public/voice/`, all run locally: Kokoro (Apache 2.0)
   gives each character a voice, [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai
-  (CC BY 4.0) acts the line, and Whisper checks that it can be understood. It also writes `src/game/data/script.json`, which is all the game reads. Only
+  (CC BY 4.0) acts most lines, and Whisper checks that every word can be understood. It also writes `src/game/data/script.json`, which is all the game reads. Only
   changed lines are recorded again.
 - `tools/voice/score.py` composes the three punk rock tracks. Races have no music.
 - `public/intro/` holds the Lunara Studios and Phoenix Dragon Games intro, made by

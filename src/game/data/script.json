@@ -56,35 +56,35 @@
     "who": "dell",
     "text": "Forty years I built cars in this shop. By spring it belongs to the Crown Syndicate.",
     "shot": "crane",
-    "seconds": 5.47
+    "seconds": 5.09
    },
    {
     "id": "car-prologue-2",
     "who": "dell",
     "text": "They hold my debt, they hold the League licence, and Niko Voss holds the trophy. Five seasons running.",
     "shot": "orbit",
-    "seconds": 6.55
+    "seconds": 4.2
    },
    {
     "id": "car-prologue-3",
     "who": "dell",
     "text": "This is the last car I ever finished. The Apex. Nobody has raced it. Nobody I trusted.",
     "shot": "low",
-    "seconds": 6.58
+    "seconds": 6.62
    },
    {
     "id": "car-prologue-4",
     "who": "dell",
     "text": "Three crews stand between you and Voss. Beat them, and he has to race you. League rules.",
     "shot": "player",
-    "seconds": 5.81
+    "seconds": 4.61
    },
    {
     "id": "car-prologue-5",
     "who": "dell",
     "text": "So. Bring me a win, or bring me my car back in one piece. Ideally both.",
     "shot": "faceplayer",
-    "seconds": 5.04
+    "seconds": 4.01
    }
   ],
   "car1-open": [
@@ -93,28 +93,28 @@
     "who": "announcer",
     "text": "Downtown is closed to traffic tonight. Night Shift territory, ladies and gentlemen.",
     "shot": "sky",
-    "seconds": 4.99
+    "seconds": 4.78
    },
    {
     "id": "car1-open-2",
     "who": "juniper",
     "text": "Dell Okafor sent a car? That's adorable. Does it run on steam?",
     "shot": "rival",
-    "seconds": 3.84
+    "seconds": 4.1
    },
    {
     "id": "car1-open-3",
     "who": "juniper",
     "text": "House rules, new blood. We race after dark, we burn everything in the tank, and we never, ever lift.",
     "shot": "face",
-    "seconds": 5.21
+    "seconds": 5.57
    },
    {
     "id": "car1-open-4",
     "who": "dell",
     "text": "Let her talk. Boost is a loan. She always spends it before the last corner.",
     "shot": "faceplayer",
-    "seconds": 4.9
+    "seconds": 3.89
    }
   ],
   "car1-boss": [
@@ -123,21 +123,21 @@
     "who": "juniper",
     "text": "You again. I moved my bedtime for this.",
     "shot": "face",
-    "seconds": 2.5
+    "seconds": 2.14
    },
    {
     "id": "car1-boss-2",
     "who": "juniper",
     "text": "Harbour Grand Prix. Ten corners, wet paint, glass towers. If you brake, you lose.",
     "shot": "track",
-    "seconds": 4.73
+    "seconds": 4.49
    },
    {
     "id": "car1-boss-3",
     "who": "dell",
     "text": "She is wrong about that. Brake once, brake properly, and pass her while she is sliding.",
     "shot": "two",
-    "seconds": 5.16
+    "seconds": 3.84
    }
   ],
   "car1-win": [
@@ -146,28 +146,28 @@
     "who": "juniper",
     "text": "Out-boosted. On my own streets. Fine. The Vector's yours, treat her badly.",
     "shot": "face",
-    "seconds": 4.75
+    "seconds": 3.79
    },
    {
     "id": "car1-win-2",
     "who": "juniper",
     "text": "Hey. A tip, for free. My engine went flat on the last lap. It always goes flat when a race matters.",
     "shot": "two",
-    "seconds": 5.62
+    "seconds": 6.91
    },
    {
     "id": "car1-win-3",
     "who": "dell",
     "text": "Flat how?",
     "shot": "faceplayer",
-    "seconds": 0.98
+    "seconds": 1.01
    },
    {
     "id": "car1-win-4",
     "who": "juniper",
     "text": "Like somebody turned a key. Watch yourself up there, new blood.",
     "shot": "rival",
-    "seconds": 3.34
+    "seconds": 4.22
    }
   ],
   "car1-loss": [
@@ -176,7 +176,7 @@
     "who": "juniper",
     "text": "Told you. Never lift. Same time tomorrow?",
     "shot": "face",
-    "seconds": 2.83
+    "seconds": 3.58
    }
   ],
   "car2-open": [
@@ -185,28 +185,28 @@
     "who": "announcer",
     "text": "Welcome to the foundry district. Medical teams are on standby, which tells you who is racing.",
     "shot": "sky",
-    "seconds": 5.5
+    "seconds": 4.99
    },
    {
     "id": "car2-open-2",
     "who": "rex",
     "text": "Rex Dannet. The Breakers. We don't overtake. We subtract.",
     "shot": "face",
-    "seconds": 4.13
+    "seconds": 3.79
    },
    {
     "id": "car2-open-3",
     "who": "rex",
     "text": "Voss pays us by the wreck. You are worth double, you know that? I am honestly flattered for you.",
     "shot": "rival",
-    "seconds": 4.97
+    "seconds": 4.85
    },
    {
     "id": "car2-open-4",
     "who": "dell",
     "text": "He's a hammer. Hammers miss when the nail moves. Keep moving.",
     "shot": "faceplayer",
-    "seconds": 4.08
+    "seconds": 3.91
    }
   ],
   "car2-boss": [
@@ -215,21 +215,21 @@
     "who": "rex",
     "text": "I have a spot on my wall for your front bumper. I measured it and everything.",
     "shot": "face",
-    "seconds": 3.98
+    "seconds": 3.82
    },
    {
     "id": "car2-boss-2",
     "who": "dell",
     "text": "He will come at your rear wheel into the first corner. Be somewhere else.",
     "shot": "two",
-    "seconds": 4.08
+    "seconds": 3.36
    },
    {
     "id": "car2-boss-3",
     "who": "rex",
     "text": "Bring spare parts!",
     "shot": "rival",
-    "seconds": 1.25
+    "seconds": 1.18
    }
   ],
   "car2-win": [
@@ -238,28 +238,28 @@
     "who": "rex",
     "text": "Nobody's put me in a wall in years. I kind of missed it.",
     "shot": "face",
-    "seconds": 3.05
+    "seconds": 2.81
    },
    {
     "id": "car2-win-2",
     "who": "rex",
     "text": "Listen. Voss sends us a list before every race. Who to hit. And who is going to slow down on their own.",
     "shot": "two",
-    "seconds": 6.07
+    "seconds": 6.65
    },
    {
     "id": "car2-win-3",
     "who": "dell",
     "text": "Slow down on their own? Rex, how would he know that?",
     "shot": "faceplayer",
-    "seconds": 3.22
+    "seconds": 2.62
    },
    {
     "id": "car2-win-4",
     "who": "rex",
     "text": "Ask the League's little black box, old man. The one bolted under every dashboard. Take the money. I'm done working for him.",
     "shot": "face",
-    "seconds": 6.98
+    "seconds": 5.06
    }
   ],
   "car2-loss": [
@@ -268,7 +268,7 @@
     "who": "rex",
     "text": "Subtracted! Go on, sweep yourself up. We'll go again.",
     "shot": "face",
-    "seconds": 3.62
+    "seconds": 3.24
    }
   ],
   "car3-open": [
@@ -277,28 +277,28 @@
     "who": "ivy",
     "text": "I am Ivy Strake. You may choose any line you like, provided it is behind me.",
     "shot": "face",
-    "seconds": 4.58
+    "seconds": 4.78
    },
    {
     "id": "car3-open-2",
     "who": "ivy",
     "text": "The ring road is mine. No one has passed me here twice. Most have not managed once.",
     "shot": "track",
-    "seconds": 5.38
+    "seconds": 4.63
    },
    {
     "id": "car3-open-3",
     "who": "police",
     "text": "All units, all units. Illegal event on the Orbital. Box them in at the interchange.",
     "shot": "sky",
-    "seconds": 5.16
+    "seconds": 4.37
    },
    {
     "id": "car3-open-4",
     "who": "dell",
     "text": "I opened up the black box last night. There is a receiver inside. Somebody can choke your engine from a phone.",
     "shot": "faceplayer",
-    "seconds": 6.86
+    "seconds": 4.85
    }
   ],
   "car3-boss": [
@@ -307,21 +307,21 @@
     "who": "ivy",
     "text": "Voss has told me to end this today. By any means.",
     "shot": "face",
-    "seconds": 3.24
+    "seconds": 2.93
    },
    {
     "id": "car3-boss-2",
     "who": "ivy",
     "text": "I have blocked for that man for five years. Do you know how many of those wins were real? Neither do I.",
     "shot": "rival",
-    "seconds": 5.76
+    "seconds": 6.48
    },
    {
     "id": "car3-boss-3",
     "who": "dell",
     "text": "I cut the wire on your box this morning. Whatever happens out there now is only you.",
     "shot": "two",
-    "seconds": 4.87
+    "seconds": 4.66
    }
   ],
   "car3-win": [
@@ -330,28 +330,28 @@
     "who": "ivy",
     "text": "You found the gap. Nobody finds the gap.",
     "shot": "face",
-    "seconds": 2.9
+    "seconds": 2.33
    },
    {
     "id": "car3-win-2",
     "who": "ivy",
     "text": "Take the Emberline. And take this. Five seasons of his signal logs. Every engine he ever switched off.",
     "shot": "two",
-    "seconds": 6.86
+    "seconds": 5.38
    },
    {
     "id": "car3-win-3",
     "who": "dell",
     "text": "With this we could go to the stewards. Finish him with paperwork.",
     "shot": "faceplayer",
-    "seconds": 3.67
+    "seconds": 2.9
    },
    {
     "id": "car3-win-4",
     "who": "ivy",
     "text": "You could. Or you could take it away from him on the track, in front of everyone, where he can't lie about it.",
     "shot": "face",
-    "seconds": 5.52
+    "seconds": 5.62
    }
   ],
   "car3-loss": [
@@ -360,7 +360,7 @@
     "who": "ivy",
     "text": "The door was never open. You only thought it was.",
     "shot": "face",
-    "seconds": 2.83
+    "seconds": 2.4
    }
   ],
   "car4-open": [
@@ -369,28 +369,28 @@
     "who": "announcer",
     "text": "Championship month at last. The Crown Syndicate against a car nobody has heard of, from a garage nobody remembers.",
     "shot": "sky",
-    "seconds": 7.18
+    "seconds": 7.22
    },
    {
     "id": "car4-open-2",
     "who": "niko",
     "text": "Ah. Okafor's orphan. I own that car, you know. As of the first of the month.",
     "shot": "face",
-    "seconds": 5.95
+    "seconds": 5.76
    },
    {
     "id": "car4-open-3",
     "who": "niko",
     "text": "Everyone gets this far once. It is a lovely view. Do take a photograph.",
     "shot": "rival",
-    "seconds": 5.3
+    "seconds": 5.16
    },
    {
     "id": "car4-open-4",
     "who": "dell",
     "text": "Every black box in the paddock had a small accident last night. Whole grid is running free. First honest race in five years.",
     "shot": "faceplayer",
-    "seconds": 8.09
+    "seconds": 5.74
    }
   ],
   "car4-boss": [
@@ -399,35 +399,35 @@
     "who": "announcer",
     "text": "Meridian International. Sixty thousand in the stands. One lap record. One crown.",
     "shot": "crane",
-    "seconds": 5.54
+    "seconds": 5.14
    },
    {
     "id": "car4-boss-2",
     "who": "niko",
     "text": "Something is wrong with the telemetry. I have no signal. What have you done?",
     "shot": "face",
-    "seconds": 4.97
+    "seconds": 3.94
    },
    {
     "id": "car4-boss-3",
     "who": "dell",
     "text": "Fixed it. That's what I do, Niko. I fix cars.",
     "shot": "faceplayer",
-    "seconds": 3.65
+    "seconds": 3.48
    },
    {
     "id": "car4-boss-4",
     "who": "niko",
     "text": "Then I shall simply have to beat you.",
     "shot": "rival",
-    "seconds": 2.45
+    "seconds": 1.78
    },
    {
     "id": "car4-boss-5",
     "who": "dell",
     "text": "First time for everything. Go get my shop back, kid.",
     "shot": "low",
-    "seconds": 3.36
+    "seconds": 2.11
    }
   ],
   "car4-win": [
@@ -436,35 +436,35 @@
     "who": "announcer",
     "text": "The crown changes hands! After five seasons, the crown changes hands!",
     "shot": "crane",
-    "seconds": 4.61
+    "seconds": 4.97
    },
    {
     "id": "car4-win-2",
     "who": "niko",
     "text": "I had forgotten what it feels like. Not knowing. It was rather wonderful, actually. Until the end.",
     "shot": "face",
-    "seconds": 6.91
+    "seconds": 5.38
    },
    {
     "id": "car4-win-3",
     "who": "ivy",
     "text": "The stewards have the logs, Niko. All of them.",
     "shot": "rival",
-    "seconds": 3.29
+    "seconds": 2.66
    },
    {
     "id": "car4-win-4",
     "who": "dell",
     "text": "They tore up the debt this morning. The sign over the door still says Okafor. I had them add a name underneath.",
     "shot": "faceplayer",
-    "seconds": 6.34
+    "seconds": 6.48
    },
    {
     "id": "car4-win-5",
     "who": "dell",
     "text": "Yours. Now go park it. Gently. She's a champion.",
     "shot": "orbit",
-    "seconds": 4.06
+    "seconds": 3.53
    }
   ],
   "car4-loss": [
@@ -473,7 +473,7 @@
     "who": "niko",
     "text": "Nobody gets further. But you did make me look over my shoulder. Come again.",
     "shot": "face",
-    "seconds": 4.99
+    "seconds": 3.72
    }
   ],
   "bike-prologue": [
@@ -482,35 +482,35 @@
     "who": "wren",
     "text": "There's a road above the city called the Kestrel. Fifteen corners, no forgiveness. They used to race it every summer.",
     "shot": "crane",
-    "seconds": 6.43
+    "seconds": 7.22
    },
    {
     "id": "bike-prologue-2",
     "who": "wren",
     "text": "Five years ago I went off at the ninth. A marshal's flag was in the wrong place. They said I missed it. They said it was my fault.",
     "shot": "track",
-    "seconds": 7.63
+    "seconds": 7.27
    },
    {
     "id": "bike-prologue-3",
     "who": "wren",
     "text": "They closed the Kestrel. I haven't sat on a bike since.",
     "shot": "orbit",
-    "seconds": 3.19
+    "seconds": 2.93
    },
    {
     "id": "bike-prologue-4",
     "who": "wren",
     "text": "Win the League on two wheels, and the winner gets to name the final course. That is the rule. One name. Any road.",
     "shot": "player",
-    "seconds": 7.15
+    "seconds": 6.0
    },
    {
     "id": "bike-prologue-5",
     "who": "wren",
     "text": "So here is a Nightjar, here are my notes, and you know which name I want.",
     "shot": "faceplayer",
-    "seconds": 3.5
+    "seconds": 3.89
    }
   ],
   "bike1-open": [
@@ -519,28 +519,28 @@
     "who": "announcer",
     "text": "Saltgate Docks at sundown. Mind the cranes, mind the cobbles, and mind Mara Vale.",
     "shot": "sky",
-    "seconds": 5.26
+    "seconds": 5.18
    },
    {
     "id": "bike1-open-2",
     "who": "mara",
     "text": "You're the one Wren sent. She used to be the best of us. I hope she told you that.",
     "shot": "face",
-    "seconds": 4.63
+    "seconds": 4.8
    },
    {
     "id": "bike1-open-3",
     "who": "mara",
     "text": "The Dockside Drifters ride clean. No shoving, no shortcuts. Show me tidy and I'll give you a start.",
     "shot": "rival",
-    "seconds": 6.19
+    "seconds": 7.03
    },
    {
     "id": "bike1-open-4",
     "who": "wren",
     "text": "Mara was there that day. She sent flowers. She never asked me what happened.",
     "shot": "faceplayer",
-    "seconds": 4.9
+    "seconds": 4.06
    }
   ],
   "bike1-boss": [
@@ -549,14 +549,14 @@
     "who": "mara",
     "text": "You've earned the start. Now earn the finish. Elmwood, two laps, just us.",
     "shot": "face",
-    "seconds": 4.63
+    "seconds": 4.82
    },
    {
     "id": "bike1-boss-2",
     "who": "wren",
     "text": "She's smooth, so she's predictable. Late on the brakes at the park gates. That is your pass.",
     "shot": "two",
-    "seconds": 5.5
+    "seconds": 5.64
    }
   ],
   "bike1-win": [
@@ -565,7 +565,7 @@
     "who": "mara",
     "text": "Clean lap. The docks will remember that. The Scrambler's yours, you earned it.",
     "shot": "face",
-    "seconds": 4.7
+    "seconds": 3.67
    },
    {
     "id": "bike1-win-2",
@@ -579,14 +579,14 @@
     "who": "wren",
     "text": "Fresh scratches. Somebody moved it.",
     "shot": "faceplayer",
-    "seconds": 2.54
+    "seconds": 1.92
    },
    {
     "id": "bike1-win-4",
     "who": "mara",
     "text": "I should have said so five years ago. I am saying it now.",
     "shot": "face",
-    "seconds": 3.41
+    "seconds": 3.14
    }
   ],
   "bike1-loss": [
@@ -595,7 +595,7 @@
     "who": "mara",
     "text": "Close. Close isn't tidy. Come back when it is.",
     "shot": "face",
-    "seconds": 3.5
+    "seconds": 2.78
    }
   ],
   "bike2-open": [
@@ -604,28 +604,28 @@
     "who": "announcer",
     "text": "Out of the city now, and into Wildline country. If it has two wheels and no manners, it lives up here.",
     "shot": "sky",
-    "seconds": 6.14
+    "seconds": 5.52
    },
    {
     "id": "bike2-open-2",
     "who": "brass",
     "text": "Calloway's rider. Huh. Smaller than I pictured.",
     "shot": "face",
-    "seconds": 3.82
+    "seconds": 3.31
    },
    {
     "id": "bike2-open-3",
     "who": "brass",
     "text": "Up here we lean on each other. Hard. You fall off, you walk home. It's about nine miles.",
     "shot": "rival",
-    "seconds": 5.93
+    "seconds": 4.61
    },
    {
     "id": "bike2-open-4",
     "who": "wren",
     "text": "Brass rode behind me on that lap. He was the closest thing to a witness, and he's never said one word about it.",
     "shot": "faceplayer",
-    "seconds": 5.98
+    "seconds": 5.78
    }
   ],
   "bike2-boss": [
@@ -634,21 +634,21 @@
     "who": "brass",
     "text": "Serpent Pass. My road. I know every stone on it by its first name.",
     "shot": "face",
-    "seconds": 4.78
+    "seconds": 4.15
    },
    {
     "id": "bike2-boss-2",
     "who": "wren",
     "text": "He'll try to run you wide on the switchbacks. Let him go wide. Stay tight and wait.",
     "shot": "two",
-    "seconds": 5.11
+    "seconds": 4.22
    },
    {
     "id": "bike2-boss-3",
     "who": "brass",
     "text": "Ride well, little one. I won't slow down for you.",
     "shot": "rival",
-    "seconds": 3.19
+    "seconds": 2.11
    }
   ],
   "bike2-win": [
@@ -657,28 +657,28 @@
     "who": "brass",
     "text": "Ha! Straight up the inside. That is a Calloway move, that is.",
     "shot": "face",
-    "seconds": 4.27
+    "seconds": 3.29
    },
    {
     "id": "bike2-win-2",
     "who": "brass",
     "text": "All right. All right. I saw him. Kade Rook, at the ninth, with his hands on that flag.",
     "shot": "two",
-    "seconds": 5.9
+    "seconds": 4.54
    },
    {
     "id": "bike2-win-3",
     "who": "wren",
     "text": "You knew. Five years, Brass, and you knew.",
     "shot": "faceplayer",
-    "seconds": 3.19
+    "seconds": 2.52
    },
    {
     "id": "bike2-win-4",
     "who": "brass",
     "text": "I had a sponsor and a family and no spine. Take the Trackbike. It's the only sorry I've got that's worth anything.",
     "shot": "face",
-    "seconds": 7.13
+    "seconds": 6.79
    }
   ],
   "bike2-loss": [
@@ -687,7 +687,7 @@
     "who": "brass",
     "text": "Off you go. Nine miles. Lovely evening for it.",
     "shot": "face",
-    "seconds": 3.82
+    "seconds": 2.66
    }
   ],
   "bike3-open": [
@@ -696,7 +696,7 @@
     "who": "sable",
     "text": "Cold tyres. Black ice. Long bends. Frostline does not race the others. We race the road.",
     "shot": "face",
-    "seconds": 6.55
+    "seconds": 6.98
    },
    {
     "id": "bike3-open-2",
@@ -710,7 +710,7 @@
     "who": "wren",
     "text": "Sable's careful. Careful people don't like being used. Beat her honestly and see what she does.",
     "shot": "faceplayer",
-    "seconds": 5.78
+    "seconds": 6.65
    }
   ],
   "bike3-boss": [
@@ -719,21 +719,21 @@
     "who": "sable",
     "text": "He offered me the season if I put you in the harbour.",
     "shot": "face",
-    "seconds": 2.57
+    "seconds": 2.69
    },
    {
     "id": "bike3-boss-2",
     "who": "sable",
     "text": "I declined. I would rather put you in second place.",
     "shot": "rival",
-    "seconds": 3.14
+    "seconds": 2.57
    },
    {
     "id": "bike3-boss-3",
     "who": "wren",
     "text": "Same corner speed as her, then drive out harder. She is saving the tyre, and you're not.",
     "shot": "two",
-    "seconds": 5.04
+    "seconds": 4.61
    }
   ],
   "bike3-win": [
@@ -742,28 +742,28 @@
     "who": "sable",
     "text": "That was perfect. I do not say that word.",
     "shot": "face",
-    "seconds": 2.69
+    "seconds": 2.38
    },
    {
     "id": "bike3-win-2",
     "who": "sable",
     "text": "I run a camera on every ride. I have since I was sixteen. I was at the Kestrel that day.",
     "shot": "two",
-    "seconds": 5.33
+    "seconds": 5.04
    },
    {
     "id": "bike3-win-3",
     "who": "wren",
     "text": "Sable. Do you still have the film?",
     "shot": "faceplayer",
-    "seconds": 2.42
+    "seconds": 2.23
    },
    {
     "id": "bike3-win-4",
     "who": "sable",
     "text": "The Solstice is yours. So is the film. He is on it, clear as ice.",
     "shot": "face",
-    "seconds": 4.42
+    "seconds": 3.77
    }
   ],
   "bike3-loss": [
@@ -772,7 +772,7 @@
     "who": "sable",
     "text": "You braked twice for the last bend. The road noticed. So did I.",
     "shot": "face",
-    "seconds": 4.37
+    "seconds": 4.61
    }
   ],
   "bike4-open": [
@@ -781,28 +781,28 @@
     "who": "announcer",
     "text": "Four crews, one summit, and the oldest question in the League. Can anybody catch Kade Rook?",
     "shot": "sky",
-    "seconds": 5.21
+    "seconds": 4.92
    },
    {
     "id": "bike4-open-2",
     "who": "kade",
     "text": "Look at that. Wren found somebody to do her falling for her.",
     "shot": "face",
-    "seconds": 3.46
+    "seconds": 2.86
    },
    {
     "id": "bike4-open-3",
     "who": "kade",
     "text": "The record on the Kestrel is mine. It's going to stay mine, because nobody's ever riding that road again.",
     "shot": "rival",
-    "seconds": 5.59
+    "seconds": 5.5
    },
    {
     "id": "bike4-open-4",
     "who": "wren",
     "text": "He doesn't know about the film. Don't tell him. Just win, and then say the name.",
     "shot": "faceplayer",
-    "seconds": 4.68
+    "seconds": 3.65
    }
   ],
   "bike4-boss": [
@@ -811,28 +811,28 @@
     "who": "announcer",
     "text": "By right of the League champion elect, the final course is the Kestrel. Open again, after five long years.",
     "shot": "crane",
-    "seconds": 6.31
+    "seconds": 5.95
    },
    {
     "id": "bike4-boss-2",
     "who": "kade",
     "text": "You have got to be joking. This road's a graveyard.",
     "shot": "face",
-    "seconds": 2.95
+    "seconds": 2.18
    },
    {
     "id": "bike4-boss-3",
     "who": "wren",
     "text": "Only for liars, Kade. Everybody here has seen the film. They all came to watch you ride it.",
     "shot": "faceplayer",
-    "seconds": 5.45
+    "seconds": 5.11
    },
    {
     "id": "bike4-boss-4",
     "who": "wren",
     "text": "I'm standing at the ninth corner. The flag is where it should be. Go past me flat out.",
     "shot": "low",
-    "seconds": 5.5
+    "seconds": 4.54
    }
   ],
   "bike4-win": [
@@ -841,35 +841,35 @@
     "who": "announcer",
     "text": "Across the line! A new champion, and a new Kestrel record!",
     "shot": "crane",
-    "seconds": 3.79
+    "seconds": 3.34
    },
    {
     "id": "bike4-win-2",
     "who": "kade",
     "text": "It was only a flag. I only moved it a yard. I never thought she'd be going that fast.",
     "shot": "face",
-    "seconds": 4.63
+    "seconds": 5.98
    },
    {
     "id": "bike4-win-3",
     "who": "mara",
     "text": "She was always going that fast, Kade.",
     "shot": "rival",
-    "seconds": 2.26
+    "seconds": 2.14
    },
    {
     "id": "bike4-win-4",
     "who": "wren",
     "text": "You went past the ninth so quick I forgot to be afraid of it.",
     "shot": "faceplayer",
-    "seconds": 3.41
+    "seconds": 3.34
    },
    {
     "id": "bike4-win-5",
     "who": "wren",
     "text": "Is there petrol left in that thing? Good. Shift up. I am riding it down.",
     "shot": "orbit",
-    "seconds": 5.47
+    "seconds": 5.02
    }
   ],
   "bike4-loss": [
@@ -878,7 +878,7 @@
     "who": "kade",
     "text": "Record stands. Tell Wren I said hello.",
     "shot": "face",
-    "seconds": 2.78
+    "seconds": 2.35
    }
   ]
  },
@@ -887,241 +887,241 @@
    "id": "brief-car1-1",
    "who": "dell",
    "text": "Your first start. Stay out of trouble and finish in the top three. I will do the worrying.",
-   "seconds": 5.21
+   "seconds": 5.14
   },
   "car1-2": {
    "id": "brief-car1-2",
    "who": "dell",
    "text": "Empty road, one clock. Learn how she turns before somebody is hitting you.",
-   "seconds": 4.75
+   "seconds": 3.96
   },
   "car1-3": {
    "id": "brief-car1-3",
    "who": "dell",
    "text": "It's wet, and she will slide whether you like it or not. So like it. Hold the handbrake and score.",
-   "seconds": 5.93
+   "seconds": 4.73
   },
   "car1-4": {
    "id": "brief-car1-4",
    "who": "dell",
    "text": "Long straight past the warehouses, then a big sweep. Carry your speed and tuck in behind them.",
-   "seconds": 5.52
+   "seconds": 4.56
   },
   "car1-5": {
    "id": "brief-car1-5",
    "who": "dell",
    "text": "Every twenty seconds the last car is out. You do not need to lead. You need to not be last.",
-   "seconds": 5.88
+   "seconds": 4.54
   },
   "car1-6": {
    "id": "brief-car1-6",
    "who": "dell",
    "text": "One on one with Juniper. She will spend her boost early. Keep yours.",
-   "seconds": 4.46
+   "seconds": 3.62
   },
   "car2-1": {
    "id": "brief-car2-1",
    "who": "dell",
    "text": "The Breakers want a fight. Hit them square in the side and let the wall do the rest.",
-   "seconds": 4.94
+   "seconds": 4.18
   },
   "car2-2": {
    "id": "brief-car2-2",
    "who": "dell",
    "text": "Fast canyon sweepers. If you are braking hard out there, you have already made a mistake.",
-   "seconds": 5.16
+   "seconds": 4.08
   },
   "car2-3": {
    "id": "brief-car2-3",
    "who": "dell",
    "text": "Blind crests on Larkhill. The road is still there, even when you cannot see it.",
-   "seconds": 4.92
+   "seconds": 3.96
   },
   "car2-4": {
    "id": "brief-car2-4",
    "who": "dell",
    "text": "Knockout in the foundry. Rex will be hunting. Let the others keep him busy.",
-   "seconds": 4.99
+   "seconds": 3.91
   },
   "car2-5": {
    "id": "brief-car2-5",
    "who": "dell",
    "text": "The police have your plate. Three wrecks and you are done. Drive like you are late, not like you are scared.",
-   "seconds": 6.14
+   "seconds": 4.85
   },
   "car2-6": {
    "id": "brief-car2-6",
    "who": "dell",
    "text": "Rex Dannet, head to head. He weighs the same as you do. He just doesn't mind the bill.",
-   "seconds": 5.18
+   "seconds": 4.78
   },
   "car3-1": {
    "id": "brief-car3-1",
    "who": "dell",
    "text": "Open road, flat out. Sit in their slipstream, swing out late, and watch for traffic.",
-   "seconds": 5.33
+   "seconds": 3.98
   },
   "car3-2": {
    "id": "brief-car3-2",
    "who": "dell",
    "text": "Volcanic grit and long bends. Start the slide early and keep your foot in.",
-   "seconds": 4.92
+   "seconds": 4.1
   },
   "car3-3": {
    "id": "brief-car3-3",
    "who": "dell",
    "text": "The clock again, over the hills. Brake late. Not never.",
-   "seconds": 3.77
+   "seconds": 2.98
   },
   "car3-4": {
    "id": "brief-car3-4",
    "who": "dell",
    "text": "Every unit in the city is on the ring road tonight. Keep it moving and keep it clean.",
-   "seconds": 4.8
+   "seconds": 4.68
   },
   "car3-5": {
    "id": "brief-car3-5",
    "who": "dell",
    "text": "Right across the city, in the rain, with people driving home. No corner comes twice, so read the road.",
-   "seconds": 6.26
+   "seconds": 5.18
   },
   "car3-6": {
    "id": "brief-car3-6",
    "who": "dell",
    "text": "Ivy Strake covers the inside. Every time. So show her the inside, and take the outside.",
-   "seconds": 6.12
+   "seconds": 4.94
   },
   "car4-1": {
    "id": "brief-car4-1",
    "who": "dell",
    "text": "Under the floodlights with the Syndicate. The walls are close. So is the money.",
-   "seconds": 5.23
+   "seconds": 4.25
   },
   "car4-2": {
    "id": "brief-car4-2",
    "who": "dell",
    "text": "Clear the mountain. The more of them you put out now, the fewer he has later.",
-   "seconds": 4.32
+   "seconds": 3.31
   },
   "car4-3": {
    "id": "brief-car4-3",
    "who": "dell",
    "text": "Eight of the best, and one of them goes every twenty seconds. No second chances today.",
-   "seconds": 5.52
+   "seconds": 4.39
   },
   "car4-4": {
    "id": "brief-car4-4",
    "who": "dell",
    "text": "Ashfall. The hardest circuit in the League with the fastest field on it. I packed a flask.",
-   "seconds": 5.71
+   "seconds": 5.26
   },
   "car4-5": {
    "id": "brief-car4-5",
    "who": "dell",
    "text": "Meridian International, alone, against his lap record. Go and learn the place. You will need it.",
-   "seconds": 6.19
+   "seconds": 5.57
   },
   "car4-6": {
    "id": "brief-car4-6",
    "who": "dell",
    "text": "This is it. Two laps. Nobody can touch your engine but you.",
-   "seconds": 4.06
+   "seconds": 2.78
   },
   "bike1-1": {
    "id": "brief-bike1-1",
    "who": "wren",
    "text": "Your first ride with a number on. Top three will do. Look where you want to go, not where you're afraid of.",
-   "seconds": 5.88
+   "seconds": 6.96
   },
   "bike1-2": {
    "id": "brief-bike1-2",
    "who": "wren",
    "text": "Just you and the clock along the breakwater. Smooth hands. The bike knows how to turn.",
-   "seconds": 5.23
+   "seconds": 5.66
   },
   "bike1-3": {
    "id": "brief-bike1-3",
    "who": "wren",
    "text": "Out along the coast. Hit the ramp straight and level, and don't you dare touch the brakes in the air.",
-   "seconds": 5.26
+   "seconds": 4.42
   },
   "bike1-4": {
    "id": "brief-bike1-4",
    "who": "wren",
    "text": "Mara likes style. Slide it through the square corners and hold it as long as you can.",
-   "seconds": 4.63
+   "seconds": 4.54
   },
   "bike1-5": {
    "id": "brief-bike1-5",
    "who": "wren",
    "text": "Last bike goes home, every twenty seconds. Start quickly and stay awake.",
-   "seconds": 4.58
+   "seconds": 4.46
   },
   "bike1-6": {
    "id": "brief-bike1-6",
    "who": "wren",
    "text": "Mara Vale, just the two of you. She won't make a mistake. You have to be better, not luckier.",
-   "seconds": 5.52
+   "seconds": 4.99
   },
   "bike2-1": {
    "id": "brief-bike2-1",
    "who": "wren",
    "text": "Eight corners over the hills with people who use their elbows. Give a little back.",
-   "seconds": 4.42
+   "seconds": 4.46
   },
   "bike2-2": {
    "id": "brief-bike2-2",
    "who": "wren",
    "text": "They want to put you on the floor. A bike weighs nothing, so hit them when they're leaning.",
-   "seconds": 4.51
+   "seconds": 4.9
   },
   "bike2-3": {
    "id": "brief-bike2-3",
    "who": "wren",
    "text": "Rainforest, in the rain. Shiny means slippery. Pick the dull bits.",
-   "seconds": 4.49
+   "seconds": 4.85
   },
   "bike2-4": {
    "id": "brief-bike2-4",
    "who": "wren",
    "text": "Two ramps above the valley and nobody to chase. Trust the crest and stay on the power.",
-   "seconds": 4.82
+   "seconds": 4.94
   },
   "bike2-5": {
    "id": "brief-bike2-5",
    "who": "wren",
    "text": "Long fast bends by the river, and somebody goes out every twenty seconds. Don't let it be us.",
-   "seconds": 5.64
+   "seconds": 5.09
   },
   "bike2-6": {
    "id": "brief-bike2-6",
    "who": "wren",
    "text": "Brass on his own mountain. Stay patient, stay tight. Everybody runs wide eventually.",
-   "seconds": 5.69
+   "seconds": 5.28
   },
   "bike3-1": {
    "id": "brief-bike3-1",
    "who": "wren",
    "text": "Glacier road. The shade is colder than the sun. Brake in the light, turn in the dark.",
-   "seconds": 5.04
+   "seconds": 4.51
   },
   "bike3-2": {
    "id": "brief-bike3-2",
    "who": "wren",
    "text": "Black rock and big sweepers. Slide it like you mean it.",
-   "seconds": 3.34
+   "seconds": 3.19
   },
   "bike3-3": {
    "id": "brief-bike3-3",
    "who": "wren",
    "text": "Somebody called the police on us, and I can guess who. Get across the city in one piece.",
-   "seconds": 4.78
+   "seconds": 4.15
   },
   "bike3-4": {
    "id": "brief-bike3-4",
    "who": "wren",
    "text": "Serpent Pass, full grid, and the road's open, so expect cars. Rhythm. Left, right, left. Don't fight it.",
-   "seconds": 7.46
+   "seconds": 6.94
   },
   "bike3-5": {
    "id": "brief-bike3-5",
@@ -1133,43 +1133,43 @@
    "id": "brief-bike3-6",
    "who": "wren",
    "text": "Sable Frost never wastes anything. Make her waste one lap thinking about you.",
-   "seconds": 4.8
+   "seconds": 4.2
   },
   "bike4-1": {
    "id": "brief-bike4-1",
    "who": "wren",
    "text": "One long run down the river road against the Summit crew, traffic and all. They're quick, but they've never been chased.",
-   "seconds": 6.05
+   "seconds": 5.74
   },
   "bike4-2": {
    "id": "brief-bike4-2",
    "who": "wren",
    "text": "Rook's friends would like you off this mountain. Return the feeling.",
-   "seconds": 3.48
+   "seconds": 3.46
   },
   "bike4-3": {
    "id": "brief-bike4-3",
    "who": "wren",
    "text": "Ring road, midnight, rain, police. I'd say be careful, but we're a bit past that.",
-   "seconds": 5.11
+   "seconds": 4.13
   },
   "bike4-4": {
    "id": "brief-bike4-4",
    "who": "wren",
    "text": "Ashfall Ring. If you can win here, you can name the final. So win here.",
-   "seconds": 4.68
+   "seconds": 3.84
   },
   "bike4-5": {
    "id": "brief-bike4-5",
    "who": "wren",
    "text": "The Kestrel. They've let us in for one morning. Fifteen corners. I'll talk you round.",
-   "seconds": 5.38
+   "seconds": 6.38
   },
   "bike4-6": {
    "id": "brief-bike4-6",
    "who": "wren",
    "text": "Kade Rook, on the Kestrel. Everything I know is already in your hands.",
-   "seconds": 4.13
+   "seconds": 3.94
   }
  },
  "radio": {
@@ -1179,13 +1179,13 @@
      "id": "radio-dell-start-1",
      "who": "dell",
      "text": "And they're away. Nice and easy.",
-     "seconds": 2.57
+     "seconds": 1.75
     },
     {
      "id": "radio-dell-start-2",
      "who": "dell",
      "text": "Go go go. Mind the first corner.",
-     "seconds": 2.66
+     "seconds": 2.18
     }
    ],
    "lead": [
@@ -1193,19 +1193,19 @@
      "id": "radio-dell-lead-1",
      "who": "dell",
      "text": "That's the lead. Now keep it dull.",
-     "seconds": 2.38
+     "seconds": 1.82
     },
     {
      "id": "radio-dell-lead-2",
      "who": "dell",
      "text": "You're in front. Clear road ahead.",
-     "seconds": 2.38
+     "seconds": 2.21
     },
     {
      "id": "radio-dell-lead-3",
      "who": "dell",
      "text": "First place. Don't look back, it only slows you down.",
-     "seconds": 3.36
+     "seconds": 2.66
     }
    ],
    "lost": [
@@ -1213,13 +1213,13 @@
      "id": "radio-dell-lost-1",
      "who": "dell",
      "text": "They're past. Get back in the slipstream.",
-     "seconds": 2.62
+     "seconds": 1.87
     },
     {
      "id": "radio-dell-lost-2",
      "who": "dell",
      "text": "Lost a place. Plenty of road left.",
-     "seconds": 2.71
+     "seconds": 2.16
     }
    ],
    "final": [
@@ -1227,13 +1227,13 @@
      "id": "radio-dell-final-1",
      "who": "dell",
      "text": "Last lap. Bring her home.",
-     "seconds": 2.09
+     "seconds": 1.7
     },
     {
      "id": "radio-dell-final-2",
      "who": "dell",
      "text": "One lap to go. Spend whatever you've saved.",
-     "seconds": 2.98
+     "seconds": 2.45
     }
    ],
    "takedown": [
@@ -1241,19 +1241,19 @@
      "id": "radio-dell-takedown-1",
      "who": "dell",
      "text": "Ha! I felt that from here.",
-     "seconds": 2.11
+     "seconds": 1.78
     },
     {
      "id": "radio-dell-takedown-2",
      "who": "dell",
      "text": "That is one way to pass.",
-     "seconds": 1.63
+     "seconds": 1.58
     },
     {
      "id": "radio-dell-takedown-3",
      "who": "dell",
      "text": "Somebody's paying for that panel, and it's not us.",
-     "seconds": 2.83
+     "seconds": 2.3
     }
    ],
    "wreck": [
@@ -1261,13 +1261,13 @@
      "id": "radio-dell-wreck-1",
      "who": "dell",
      "text": "Talk to me. You all right? Good. Back in it.",
-     "seconds": 3.53
+     "seconds": 2.83
     },
     {
      "id": "radio-dell-wreck-2",
      "who": "dell",
      "text": "That'll buff out. Go again.",
-     "seconds": 2.14
+     "seconds": 1.97
     }
    ],
    "win": [
@@ -1275,13 +1275,13 @@
      "id": "radio-dell-win-1",
      "who": "dell",
      "text": "Yes! That's how you build a car!",
-     "seconds": 2.4
+     "seconds": 1.8
     },
     {
      "id": "radio-dell-win-2",
      "who": "dell",
      "text": "Beautiful. Just beautiful.",
-     "seconds": 2.02
+     "seconds": 1.32
     }
    ],
    "lose": [
@@ -1289,13 +1289,13 @@
      "id": "radio-dell-lose-1",
      "who": "dell",
      "text": "Not today. The car's fine, and so are you.",
-     "seconds": 2.9
+     "seconds": 2.98
     },
     {
      "id": "radio-dell-lose-2",
      "who": "dell",
      "text": "We'll go again. I've seen worse. I've driven worse.",
-     "seconds": 3.65
+     "seconds": 3.29
     }
    ],
    "air": [
@@ -1303,7 +1303,7 @@
      "id": "radio-dell-air-1",
      "who": "dell",
      "text": "Four wheels, please. All of them, on the ground.",
-     "seconds": 3.31
+     "seconds": 2.52
     }
    ],
    "nitro": [
@@ -1311,7 +1311,7 @@
      "id": "radio-dell-nitro-1",
      "who": "dell",
      "text": "Your boost is full. Straight road, then hit it.",
-     "seconds": 3.17
+     "seconds": 2.26
     }
    ],
    "drift": [
@@ -1319,7 +1319,7 @@
      "id": "radio-dell-drift-1",
      "who": "dell",
      "text": "Now that is a slide.",
-     "seconds": 1.61
+     "seconds": 1.3
     }
    ],
    "last": [
@@ -1327,7 +1327,7 @@
      "id": "radio-dell-last-1",
      "who": "dell",
      "text": "You're running last. Move!",
-     "seconds": 2.02
+     "seconds": 1.75
     }
    ]
   },
@@ -1337,13 +1337,13 @@
      "id": "radio-wren-start-1",
      "who": "wren",
      "text": "Clean start. Find your space.",
-     "seconds": 2.42
+     "seconds": 2.21
     },
     {
      "id": "radio-wren-start-2",
      "who": "wren",
      "text": "Right, off you go. Remember to breathe.",
-     "seconds": 2.74
+     "seconds": 1.8
     }
    ],
    "lead": [
@@ -1351,19 +1351,19 @@
      "id": "radio-wren-lead-1",
      "who": "wren",
      "text": "You're leading. Ride your own race now.",
-     "seconds": 2.57
+     "seconds": 2.3
     },
     {
      "id": "radio-wren-lead-2",
      "who": "wren",
      "text": "First. Eyes up, look through the corner.",
-     "seconds": 3.05
+     "seconds": 2.23
     },
     {
      "id": "radio-wren-lead-3",
      "who": "wren",
      "text": "Clear track. This is the good bit.",
-     "seconds": 2.54
+     "seconds": 2.26
     }
    ],
    "lost": [
@@ -1371,13 +1371,13 @@
      "id": "radio-wren-lost-1",
      "who": "wren",
      "text": "They got you. Get it back on the brakes.",
-     "seconds": 2.57
+     "seconds": 2.23
     },
     {
      "id": "radio-wren-lost-2",
      "who": "wren",
      "text": "Place lost. Stay close, stay calm.",
-     "seconds": 2.81
+     "seconds": 2.47
     }
    ],
    "final": [
@@ -1385,13 +1385,13 @@
      "id": "radio-wren-final-1",
      "who": "wren",
      "text": "Final lap. Everything you've got.",
-     "seconds": 2.64
+     "seconds": 1.73
     },
     {
      "id": "radio-wren-final-2",
      "who": "wren",
      "text": "Last lap. No heroics until the last corner.",
-     "seconds": 3.43
+     "seconds": 3.36
     }
    ],
    "takedown": [
@@ -1399,19 +1399,19 @@
      "id": "radio-wren-takedown-1",
      "who": "wren",
      "text": "Ouch. Are they all right? Good. Keep going.",
-     "seconds": 4.25
+     "seconds": 3.86
     },
     {
      "id": "radio-wren-takedown-2",
      "who": "wren",
      "text": "Elbows out, I see.",
-     "seconds": 1.54
+     "seconds": 1.8
     },
     {
      "id": "radio-wren-takedown-3",
      "who": "wren",
      "text": "They'll remember that one.",
-     "seconds": 1.49
+     "seconds": 1.3
     }
    ],
    "wreck": [
@@ -1419,13 +1419,13 @@
      "id": "radio-wren-wreck-1",
      "who": "wren",
      "text": "You're down. Get up, get up. The bike's fine.",
-     "seconds": 3.58
+     "seconds": 2.47
     },
     {
      "id": "radio-wren-wreck-2",
      "who": "wren",
      "text": "I've had worse before breakfast. Back on.",
-     "seconds": 2.83
+     "seconds": 2.62
     }
    ],
    "win": [
@@ -1433,13 +1433,13 @@
      "id": "radio-wren-win-1",
      "who": "wren",
      "text": "You did it! You actually did it!",
-     "seconds": 2.4
+     "seconds": 2.02
     },
     {
      "id": "radio-wren-win-2",
      "who": "wren",
      "text": "That's how it's done. Oh, that was lovely.",
-     "seconds": 2.62
+     "seconds": 3.14
     }
    ],
    "lose": [
@@ -1447,13 +1447,13 @@
      "id": "radio-wren-lose-1",
      "who": "wren",
      "text": "Fine. We learned the road. Next time we take it.",
-     "seconds": 3.67
+     "seconds": 3.36
     },
     {
      "id": "radio-wren-lose-2",
      "who": "wren",
      "text": "That hurts. Good. Now use it.",
-     "seconds": 3.22
+     "seconds": 3.31
     }
    ],
    "air": [
@@ -1461,7 +1461,7 @@
      "id": "radio-wren-air-1",
      "who": "wren",
      "text": "Lovely. Now land it straight.",
-     "seconds": 2.42
+     "seconds": 1.92
     }
    ],
    "nitro": [
@@ -1469,7 +1469,7 @@
      "id": "radio-wren-nitro-1",
      "who": "wren",
      "text": "Tank's full. Wait until the bike's upright, then go.",
-     "seconds": 3.72
+     "seconds": 3.41
     }
    ],
    "drift": [
@@ -1477,7 +1477,7 @@
      "id": "radio-wren-drift-1",
      "who": "wren",
      "text": "Look at you, sideways.",
-     "seconds": 1.58
+     "seconds": 1.25
     }
    ],
    "last": [
@@ -1485,7 +1485,7 @@
      "id": "radio-wren-last-1",
      "who": "wren",
      "text": "Last on the road. Come on, wake up.",
-     "seconds": 2.64
+     "seconds": 2.35
     }
    ]
   },
@@ -1495,13 +1495,13 @@
      "id": "radio-police-pursuit-1",
      "who": "police",
      "text": "Suspect vehicle in sight. Moving to intercept.",
-     "seconds": 2.98
+     "seconds": 2.88
     },
     {
      "id": "radio-police-pursuit-2",
      "who": "police",
      "text": "This one is quick. All units, close the gap.",
-     "seconds": 2.64
+     "seconds": 2.57
     }
    ],
    "busted": [
@@ -1509,7 +1509,7 @@
      "id": "radio-police-busted-1",
      "who": "police",
      "text": "Suspect stopped. Good work, everyone.",
-     "seconds": 2.57
+     "seconds": 2.69
     }
    ],
    "escaped": [
@@ -1517,7 +1517,7 @@
      "id": "radio-police-escaped-1",
      "who": "police",
      "text": "We've lost them. Stand down.",
-     "seconds": 1.99
+     "seconds": 1.73
     }
    ]
   }
