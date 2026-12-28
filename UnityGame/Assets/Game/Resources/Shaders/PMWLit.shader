@@ -76,7 +76,7 @@ Shader "PMW/Lit"
                     if (_Land > .5)     // the island: colour from its map, grain from the texture, bare rock where it is steep
                     {
                         float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb; float mean = max(SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, i.uv, 9).g, .02), away = saturate(distance(i.ws, _WorldSpaceCameraPos) / 220);
-                        float grain = lerp(m.g, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv * .11).g, .4) / mean; float rock = smoothstep(.86, .7, n.y); s.albedo = lerp(g * .82, float3(.2, .185, .17), rock) * lerp(clamp(grain, .4, 1.7), 1, away * .8); s.smoothness = .08;
+                        float grain = lerp(m.g, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv * .11).g, .4) / mean; float rock = smoothstep(.86, .7, n.y); s.albedo = lerp(lerp(g, dot(g, float3(.3, .59, .11)), .18) * .66, float3(.2, .185, .17), rock) * lerp(clamp(grain, .4, 1.7), 1, away * .8); s.smoothness = .08;
                     }
                     if (_BumpAmount > 0) n = bump(i, n);
                     if (_Macro > 0)
