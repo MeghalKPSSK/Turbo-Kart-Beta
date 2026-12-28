@@ -11,11 +11,11 @@ namespace PMW
         void Awake()
         {
             I = this; Intro.Play(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
-            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Start(4, 2, out var turn); player = Vehicle.Create(Spec.All["car_apex_gp"], at, turn, Spec.All["car_apex_gp"].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22));
+            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); player = Vehicle.Create(Spec.All["car_apex_gp"], at, turn, Spec.All["car_apex_gp"].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22));
             hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
         }
         /// A place on the road out of junction (i, j), heading north, in the right-hand lane.
-        public Vector3 Start(int i, int j, out Quaternion turn) { var x = city.rx[i] + City.Lane * .5f + .2f; var z = city.rz[j] + city.WidthZ(j) / 2 + 14; turn = Quaternion.LookRotation(City.On(x, z + 2) - City.On(x, z)); return City.On(x, z, .12f); }
+        public Vector3 Spawn(int i, int j, out Quaternion turn) { var x = city.rx[i] + City.Lane * .5f + .2f; var z = city.rz[j] + city.WidthZ(j) / 2 + 14; turn = Quaternion.LookRotation(City.On(x, z + 2) - City.On(x, z)); return City.On(x, z, .12f); }
 
         void Look()
         {
