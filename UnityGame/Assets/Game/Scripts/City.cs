@@ -106,7 +106,8 @@ namespace PMW
             var shop = shops[R(2)]; float su = R(8) / 8f, ou = R(8) / 8f, ov = R(8) / 8f;
             void Side(Vector2 a, Vector2 b)
             {
-                Vector3 P(Vector2 p, float yy) => new(p.x, yy, p.y); var len = Vector2.Distance(a, b); s.Quad(shop, P(a, y), P(a, first), P(b, first), P(b, y), new(su, (y - street) / 4.6f * .95f), new(su, 1), new(su + len / 56, 1), new(su + len / 56, (y - street) / 4.6f * .95f));
+                Vector3 P(Vector2 p, float yy) => new(p.x, yy, p.y); var len = Vector2.Distance(a, b); s.Quad(trim, P(a, y), P(a, street), P(b, street), P(b, y), new(0, y), new(0, street), new(len, street), new(len, y)); // the plinth takes up the slope
+                s.Quad(shop, P(a, street), P(a, first), P(b, first), P(b, street), new(su, .004f), new(su, 1), new(su + len / 56, 1), new(su + len / 56, .004f));
                 s.Quad(m, P(a, first), P(a, top), P(b, top), P(b, first), new(ou, ov), new(ou, ov + (top - first) * Bay), new(ou + len * Bay, ov + (top - first) * Bay), new(ou + len * Bay, ov));
             }
             Side(new(r.xMin, r.yMin), new(r.xMax, r.yMin)); Side(new(r.xMax, r.yMin), new(r.xMax, r.yMax)); Side(new(r.xMax, r.yMax), new(r.xMin, r.yMax)); Side(new(r.xMin, r.yMax), new(r.xMin, r.yMin));
