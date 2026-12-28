@@ -69,7 +69,19 @@ h = level(h)
 for it in range(30):
     h[mi] = .5 * h[mi] + .5 * np.array([h[q].mean() for q in allnear])
     for s in seg: v = h[s]; v[1:-1] = v[1:-1] * .4 + .3 * (v[:-2] + v[2:])
-h = np.maximum(level(h), 2.6); pin = np.clip((230 - outside(P[:, 0], P[:, 1])) / 120, 0, 1); pin = pin * pin * (3 - 2 * pin); h = h * (1 - pin) + hills(P[:, 0], P[:, 1]) * pin; tell('levelled')
+h = np.maximum(level(h), 2.6); pin = np.clip((230 - outside(P[:, 0], P[:, 1])) / 120, 0, 1); pin = pin * pin * (3 - 2 * pin); h = h * (1 - pin) + hills(P[:, 0], P[:, 1]) * pin; 
+def crest(v, r, turns=400):                                # humps are rounded off until a car at full speed stays down
+    lim = {'Highways': .0021, 'Race circuits': .0021}.get(kinds[r], .0048) * STEP * STEP; v = v.copy()
+    for _ in range(turns):
+        c = v[:-2] - 2 * v[1:-1] + v[2:]; over = c < -lim
+        if not over.any(): break
+        v[1:-1][over] += (c[over] + lim) * .5
+    return v
+for _ in range(6):
+    for i, s in enumerate(seg): h[s] = crest(h[s], i)
+    h[mi] = .5 * h[mi] + .5 * np.array([h[q].mean() for q in allnear])
+for i, s in enumerate(seg): h[s] = crest(h[s], i)
+tell('levelled')
 grade = max(np.abs(np.diff(h[s])).max() / STEP for s in seg)
 # ---- junctions: where two roads touch, the closest pair of points of each meeting
 join = []
@@ -119,8 +131,9 @@ Wt = field('water', X.ravel(), Z.ravel()).reshape(X.shape); s01 = lambda t: (lam
 for at, y, r in pads:
     D = np.hypot(X - at[0], Z - at[1]); t = s01((D - r - 6) / (18 + 2.2 * np.abs(T - y))); T = (y - .05) * (1 - t) + T * t
 fine = np.vstack([np.vstack([P[s][:-1] + (P[s][1:] - P[s][:-1]) * f for f in (0, .5)] + [P[s][-1:]]) for s in seg]); fh = np.concatenate([np.concatenate([h[s][:-1] + (h[s][1:] - h[s][:-1]) * f for f in (0, .5)] + [h[s][-1:]]) for s in seg]); fw = np.concatenate([np.full(2 * (s.stop - s.start) - 1, wid[s.start]) for s in seg])
-D, I = cKDTree(fine).query(np.stack([X.ravel(), Z.ravel()], 1), 8, distance_upper_bound=260); ok = np.isfinite(D); I = np.where(ok, I, 0); edge = np.maximum(np.where(ok, D, 1e6) - fw[I] / 2, 0); w = 1 / (edge + 1.5) ** 3; y = (w * fh[I]).sum(1) / w.sum(1); gap = edge.min(1).reshape(X.shape); y = y.reshape(X.shape)
-t = s01((gap - 9.5) / (14 + 2.4 * np.abs(T - y))); carve = (gap < 250) & ~((Wt > .3) & (T < 1.2)); T = np.where(carve, (y - .3) * (1 - t) + T * t, T)
+D, I = cKDTree(fine).query(np.stack([X.ravel(), Z.ravel()], 1), 8, distance_upper_bound=420); ok = np.isfinite(D); I = np.where(ok, I, 0); edge = np.maximum(np.where(ok, D, 1e6) - fw[I] / 2, 0); w = 1 / (edge + 1.5) ** 3; y = (w * fh[I]).sum(1) / w.sum(1); gap = edge.min(1).reshape(X.shape); y = y.reshape(X.shape)
+t = s01((gap - 15) / (22 + 7 * np.abs(T - y)));  # long, gentle banks
+carve = (gap < 400) & ~((Wt > .3) & (T < 1.2)); T = np.where(carve, (y - .2) * (1 - t) + T * t, T)
 def ground(x, z): return map_coordinates(T, [(np.asarray(z) - z0) / GS, (np.asarray(x) - x0) / GS], order=1, mode='nearest')
 # ---- what each stretch of road needs: 1 paint, 2 bridge, 4 and 8 a rail on the left and right, 16 kerbs
 flag = np.zeros(N, np.uint8); dirv = np.zeros((N, 2))
@@ -131,7 +144,7 @@ for k in range(N):
 right = np.stack([dirv[:, 1], -dirv[:, 0]], 1); drop = {4: -1, 8: 1}
 bridge = ground(P[:, 0], P[:, 1]) < h - 2.2; flag[bridge] |= 2
 for bit, s in drop.items():
-    e = P + right * (wid / 2 + 13)[:, None] * s; low = ground(e[:, 0], e[:, 1]) < h - 4; low = low | bridge; low = np.convolve(low, np.ones(5), 'same') > 0; flag[low & ((flag & 1) > 0)] |= bit
+    e = P + right * (wid / 2 + 13)[:, None] * s; e2 = P + right * (wid / 2 + 30)[:, None] * s; low = (ground(e[:, 0], e[:, 1]) < h - 2) | (ground(e2[:, 0], e2[:, 1]) < h - 4.5) | (ground(e2[:, 0], e2[:, 1]) < .4) | bridge; low = np.convolve(low, np.ones(5), 'same') > 0; flag[low & ((flag & 1) > 0)] |= bit
 # ---- buildings: a row along every street in town, then the ground behind
 ZONES = [('metro', (22, 36), (17, 24), 52, 0), ('palm', (11, 17), (10, 14), 38, -3), ('harbor', (24, 42), (18, 30), 66, -33), ('fort', (22, 36), (18, 26), 60, 0), ('village', (10, 14), (9, 12), 32, -20), ('raven', (20, 34), (14, 18), 100, 5)]
 tell('land'); B = []; taken2 = {}; CELL = 40.
@@ -196,7 +209,7 @@ blob += [np.stack([P[:, 0], h, P[:, 1]], 1).astype('<f4').tobytes(), np.array(jo
 (OUT / 'island.bytes').write_bytes(json.dumps(head, cls=J).encode() + b'\n' + b''.join(blob))
 for p, a, *_ in sites: p['x'], p['y'] = f3(CX + a[0] / M), f3(CY - a[1] / M)
 (OUT / 'world.json').write_text(json.dumps(world)); print('buildings', len(B), {k: int((B[:, 6] == k).sum()) for k in range(5)}, 'trees', len(tx), 'sites', len(sites), 'bridge m', int(bridge.sum() * STEP), 'grid', nx, nz, 'MB', round((OUT / 'island.bytes').stat().st_size / 1e6, 1), 'top', round(T.max()), 'road top', round(h.max()))
-np.savez_compressed('/tmp/map/bake.npz', T=T, P=P, h=h, rid=rid, flag=flag, B=B, tx=tx, tz=tz, x0=x0, z0=z0)
+np.savez_compressed('/tmp/map/bake.npz', T=T, P=P, h=h, rid=rid, flag=flag, B=B, tx=tx, tz=tz, x0=x0, z0=z0, wid=wid)
 # ---- a look at it from above
 img = np.zeros((nz, nx, 3), np.uint8); gy, gx = np.gradient(T, GS); lit = np.clip(.75 + (gx * -.6 + gy * .6) * 1.2, .3, 1.3); img[:] = (np.stack([70 + T * .3, 110 + T * .25, 80 + T * .35], -1) * lit[..., None]).clip(0, 255); img[T < 0] = (120, 70, 30); px = lambda a: np.round((a - [x0, z0]) / GS).astype(int)
 for x, z in px(np.stack([tx, tz], 1))[::1]: img[min(z, nz - 1), min(x, nx - 1)] = (40, 70, 30)
