@@ -15,7 +15,7 @@ namespace PMW
             hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
         }
         /// Puts the player in this car. Until the garage is built, C steps through the cars and B through the bikes.
-        public void Drive(string id, Vector3 at, Quaternion turn, float speed = 0) { if (player) Destroy(player.gameObject); player = Vehicle.Create(Spec.All[id], at, turn, Spec.All[id].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22)); if (speed > 0) player.Place(at, turn, speed); }
+        public void Drive(string id, Vector3 at, Quaternion turn, float speed = 0) { if (player) Destroy(player.gameObject); player = Vehicle.Create(Spec.All[id], at, turn, Spec.All[id].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22)); if (speed > 0) player.Place(at, turn, speed); Menu.Dress(); }
         void Next(bool bike) { var ids = new System.Collections.Generic.List<string>(); foreach (var q in Spec.All.Values) if (q.bike == bike) ids.Add(q.id); var t = player.transform; Drive(ids[(ids.IndexOf(player.spec.id) + 1) % ids.Count], t.position + Vector3.up * .1f, t.rotation, Mathf.Max(0, player.speed)); hud.Say(player.spec.name); }
         /// A place on the road out of junction (i, j), heading north, in the right-hand lane.
         public Vector3 Spawn(int i, int j, out Quaternion turn) { var x = city.rx[i] + City.Lane * .5f + .2f; var z = city.rz[j] + city.WidthZ(j) / 2 + 14; turn = Quaternion.LookRotation(City.On(x, z + 2) - City.On(x, z)); return City.On(x, z, .12f); }

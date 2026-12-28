@@ -8,7 +8,9 @@ HERE = Path(__file__).parent; sys.argv = sys.argv[:1]; sys.path.insert(0, str(HE
 OUT = HERE.parents[2] / 'UnityGame/Assets/Game/Resources/UI'; (OUT / 'icons').mkdir(parents=True, exist_ok=True); FONTS = OUT.parent / 'Fonts'; FONTS.mkdir(exist_ok=True)
 for f in ('anton', 'permanent-marker', 'special-elite'): shutil.copy(HERE.parent / f'intro/fonts/{f}.ttf', FONTS / f'{f}.ttf')
 INK, PAPER, ACID, PINK = (18, 16, 22), (238, 231, 214), (244, 236, 48), (255, 46, 128)
-save = lambda im, n: im.save(OUT / f'{n}.png')
+def save(im, n):   # paper is trimmed to its torn edge, so it can be stretched
+    if n in ('panel', 'paper', 'pink', 'yellow', 'black', 'tape', 'tile'): im = im.crop(im.getchannel('A').point(lambda v: 255 * (v > 100)).getbbox())
+    im.save(OUT / f'{n}.png')
 save(p.torn(560, 360, INK, 7, 3), 'panel'); save(p.torn(560, 360, PAPER, 8, 9), 'paper'); save(p.torn(420, 84, PINK, 6, 5), 'pink'); save(p.torn(420, 84, ACID, 6, 12), 'yellow'); save(p.torn(420, 84, INK, 6, 21), 'black'); save(p.torn(150, 150, ACID, 7, 31), 'tile')
 t = p.torn(300, 58, (226, 214, 170), 3, 14); a = np.asarray(t).astype(float).copy(); a[..., :3] *= (.93 + .07 * np.sin(np.arange(t.width) * .9))[None, :, None]; a[..., 3] *= .86; save(Image.fromarray(a.clip(0, 255).astype(np.uint8)), 'tape')
 # The round window of the mini map: a torn hole in black card.

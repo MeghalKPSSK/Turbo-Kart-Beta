@@ -9,13 +9,13 @@ namespace PMW
         {
             Ui.Canvas(gameObject, 10); var root = transform; Vector2 bl = new(0, 0), br = new(1, 0), mid = new(.5f, .5f);
             // Mini map
-            var hole = Ui.Pic(root, "hole", bl, new(196, 208), new(330, 330)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", mid, Vector2.zero, new(10, 10));
+            var hole = Ui.Pic(root, "hole", bl, new(196, 208), new(404, 404)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", mid, Vector2.zero, new(10, 10));
             plan = Ui.Box(window, "Plan", mid, Vector2.zero, new(400, 400)).gameObject.AddComponent<RawImage>(); plan.texture = City.I.Map; plan.raycastTarget = false;
             foreach (var p in World.Places) if (p.here) icons.Add((Ui.Pic(window, "icons/" + p.kind, mid, Vector2.zero, new(38, 38)).rectTransform, p));
             pin = Ui.Pic(window, "icons/pin", mid, Vector2.zero, new(46, 46)).rectTransform; arrow = Ui.Pic(hole.transform, "you", mid, Vector2.zero, new(44, 44)).rectTransform;
             Ui.Pic(root, "rim", bl, new(196, 208), new(404, 404)); north = Ui.Strip(root, "yellow", "N", Ui.Anton, 20, Ui.Ink, bl, new(196, 372), 0, 38).transform.parent as RectTransform; area = Ui.Strip(root, "pink", "METRO CENTRAL", Ui.Anton, 26, Ui.Ink, bl, new(200, 38), 2.5f, 200);
             // Speed
-            dash = Ui.Box(root, "Dash", br, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", mid, new(0, -6), new(492, 236), null, 60); Ui.Pic(dash, "tape", mid, new(-196, 108), new(120, 30), null, 0, 34);
+            dash = Ui.Box(root, "Dash", br, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", mid, new(0, -6), new(492, 236), null, 34); Ui.Pic(dash, "tape", mid, new(-196, 108), new(120, 30), null, 0, 34);
             speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, mid, new(98, -4), TextAnchor.MiddleRight); unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, mid, new(152, -34), TextAnchor.MiddleCenter, -4);
             tile = Ui.Pic(dash, "tile", mid, new(-172, -8), new(116, 116), null, 0, -7).rectTransform; gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, mid, new(0, 2));
             for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); revs[i] = Ui.Pic(dash, "bar", mid, new(-204 + i * 19.4f, 88 + t * t * 12), new(23, 34 + t * t * 26)); }
