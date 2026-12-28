@@ -4,7 +4,7 @@ import RoadVehiclePreview from '../components/RoadVehiclePreview';
 import { CreditChip } from '../components/Chrome';
 import { pad2 } from '../utils/format';
 import { keyLabel } from '../state/settings';
-import { totalStars } from '../game/data/career';
+import { ALL_EVENTS, CUPS, LEAGUES, leagueStars, totalStars } from '../game/data/career';
 
 export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, onCups, onQuickRace, onGarage, onRecords, onSettings }) {
     const [showTips, setShowTips] = useState(false);
@@ -19,11 +19,19 @@ export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, on
                 <div className="hero-copy">
                     <div className="eyebrow"><i /> THE ROAD IS YOURS TO TAKE</div>
                     <h1>OWN THE<br /><em>ROAD.</em></h1>
-                    <p>Arrive in Meridian with one machine and no name. Beat five crews and their bosses across city streets and mountain roads, and take the league crown.</p>
+                    <p>Two leagues, two stories. Cars race cars and bikes race bikes, through a city that never closes its roads quite early enough.</p>
+                    <div className="league-cards">
+                        {Object.values(LEAGUES).map((league) => (
+                            <button key={league.id} className="league-card" style={{ '--league': league.colour, backgroundImage: `linear-gradient(180deg, rgba(8,12,15,0) 20%, rgba(8,12,15,.94) 62%), url(${import.meta.env.BASE_URL}cards/story_${league.id.toLowerCase()}.jpg)` }} onClick={() => onCareer(league.id)}>
+                                <small>{league.id === 'CAR' ? 'CAR CAMPAIGN' : 'BIKE CAMPAIGN'} · {leagueStars(league.id, profile.stars)} / 72 ★</small>
+                                <b>{league.title}</b><span>{league.blurb}</span>
+                                <em>{leagueStars(league.id, profile.stars) ? 'CONTINUE' : 'BEGIN'} ↗</em>
+                            </button>
+                        ))}
+                    </div>
                     <div className="home-actions">
-                        <button className="button-primary" onClick={onCareer}>CAREER <span>↗</span></button>
-                        <button className="button-secondary" onClick={onCups}>TOURNAMENTS</button>
                         <button className="button-secondary" onClick={onQuickRace}>QUICK RACE</button>
+                        <button className="button-secondary" onClick={onCups}>TOURNAMENTS</button>
                     </div>
                     <button className="text-button" onClick={() => setShowTips((current) => !current)}>{showTips ? 'CLOSE RIDER GUIDE' : 'RACE CONTROLS + RULES'} <span>＋</span></button>
                     {showTips && <div className="home-tips">{key('accelerate')} accelerate · {key('brake')} brake, then reverse · {key('left')}/{key('right')} steer · hold {key('boost')} for blue-flame nitro · {key('drift')} while steering drifts · {key('reset')} resets you to the track. A gamepad works too: left stick steers, triggers are the pedals, A is nitro, X drifts. Drive through blue nitro canisters, collect coins for credits, ram rivals for TAKEDOWNS, and hit ramps with the whole car for air. Going the wrong way triggers a warning.</div>}
@@ -39,7 +47,7 @@ export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, on
             </div>
             <div className="home-footer">
                 <div><span className="live-dot" /> CAREER OPEN</div>
-                <p>FIVE CREWS · THIRTY EVENTS · FIVE CUPS</p>
+                <p>TWO CAMPAIGNS · {ALL_EVENTS.length} EVENTS · {CUPS.length} CUPS</p>
                 <button onClick={onRecords}>RACE RECORDS ↗</button>
             </div>
         </section>

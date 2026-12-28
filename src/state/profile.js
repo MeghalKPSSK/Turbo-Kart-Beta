@@ -1,21 +1,43 @@
 // The player's save: credits, driver experience, owned vehicles and upgrades, career stars,
-// cups and records. Version 3 has one currency (credits); older saves are converted on load.
+// cups and records. Version 4 has a
+// separate campaign for cars and for bikes; older saves are converted on load.
 
 import {
-    CAREER_TIERS, CUPS, CUP_POINTS, STARTER_VEHICLES, UPGRADE_PRICES, VEHICLE_PRICES,
+    CAREER_TIERS, CUPS, CUP_POINTS, LEGACY_BOSSES, LEGACY_EVENTS, leagueStars, STARTER_VEHICLES, UPGRADE_PRICES, VEHICLE_PRICES,
     driverLevel, scoreEvent, starBonus
 } from '../game/data/career.js';
 import { UPGRADE_MAX_LEVEL } from '../game/data/roadRacing.js';
 
-const PROFILE_KEY = 'turbo-road-league-profile-v3';
+const PROFILE_KEY = 'turbo-road-league-profile-v4';
+const V3_KEY = 'turbo-road-league-profile-v3';
 const V2_KEY = 'turbo-road-league-profile-v2';
 const V1_KEY = 'turbo-road-league-profile-v1';
 
 export const freshProfile = () => ({
-    version: 3, credits: 2000, xp: 0,
+    version: 4, credits: 2000, xp: 0,
     races: 0, wins: 0, bestFinish: 9, bestTime: null, bestScore: 0, totalPoints: 0, takedowns: 0,
-    owned: [...STARTER_VEHICLES], garage: {}, stars: {}, bosses: [], cups: {}, activeCup: null
+    owned: [...STARTER_VEHICLES], garage: {}, stars: {}, bosses: [], cups: {}, activeCup: null,
+    // Story scenes already watched, so a replayed event goes straight to the race.
+    seen: []
 });
+
+// Version 3 had one career for both kinds of vehicle. Everything owned and earned is kept;
+// stars move to the same event in its new league, and stars from events that no longer exist
+// are paid out in credits.
+export function fromV3(old) {
+    const stars = {};
+    let refund = 0;
+    for (const [id, count] of Object.entries(old.stars || {})) {
+        const next = LEGACY_EVENTS[id];
+        if (next) stars[next] = count;
+        else refund += (count || 0) * 500;
+    }
+    return {
+        ...freshProfile(), ...old, version: 4, stars, activeCup: null, seen: [],
+        credits: (old.credits || 0) + refund,
+        bosses: (old.bosses || []).map((id) => LEGACY_BOSSES[id]).filter(Boolean)
+    };
+}
 
 // Version 2 had a second currency (road coins, spent on upgrades) and the old eight-chapter
 // story. Coins become credits and upgraded vehicles stay owned; story progress has no
@@ -41,6 +63,8 @@ export function loadProfile() {
     try {
         const stored = localStorage.getItem(PROFILE_KEY);
         if (stored) return { ...freshProfile(), ...JSON.parse(stored) };
+        const v3 = localStorage.getItem(V3_KEY);
+        if (v3) return fromV3(JSON.parse(v3));
         const v2 = localStorage.getItem(V2_KEY);
         if (v2) return fromV2(JSON.parse(v2));
         const v1 = localStorage.getItem(V1_KEY);
@@ -129,21 +153,25 @@ export function applyRaceResult(profile, result, context) {
         Object.assign(summary, { event: item, tier, stars: scored.stars, previousStars: previous, starBonus: bonus, line: scored.summary });
         if (item.type === 'duel') {
             const won = result.position === 1;
-            summary.bossLine = won ? tier.defeat : tier.taunt;
+            summary.wonDuel = won;
             summary.bossName = tier.crew.boss.name;
             if (won && !profile.bosses.includes(tier.id)) {
                 next.bosses = [...profile.bosses, tier.id];
                 const prize = tier.crew.boss.vehicleId;
-                if (!next.owned.includes(prize)) {
+                if (tier.crew.boss.prize) {
+                    next.credits += tier.crew.boss.prize;
+                    summary.payout += tier.crew.boss.prize;
+                    summary.wonPurse = tier.crew.boss.prize;
+                } else if (!next.owned.includes(prize)) {
                     next.owned = [...next.owned, prize];
                     summary.wonVehicle = prize;
                 }
             }
         }
         // A tier that these stars have just opened.
-        const total = Object.values(next.stars).reduce((sum, value) => sum + value, 0);
-        const had = Object.values(profile.stars).reduce((sum, value) => sum + value, 0);
-        summary.unlockedTier = CAREER_TIERS.find((candidate) => candidate.requires > had && candidate.requires <= total) || null;
+        const total = leagueStars(tier.league, next.stars);
+        const had = leagueStars(tier.league, profile.stars);
+        summary.unlockedTier = CAREER_TIERS.find((candidate) => candidate.league === tier.league && candidate.requires > had && candidate.requires <= total) || null;
     }
 
     if (context.mode === 'cup' && profile.activeCup) {

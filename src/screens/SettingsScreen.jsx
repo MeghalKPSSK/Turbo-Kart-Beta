@@ -10,6 +10,16 @@ function Choice({ options, value, onChange }) {
     );
 }
 
+function Volume({ label, note, value, onChange }) {
+    return (
+        <label className="settings-row">
+            <span>{label}<small>{note}</small></span>
+            <input type="range" min="0" max="100" step="5" value={Math.round(value * 100)} onChange={(event) => onChange(Number(event.target.value) / 100)} />
+            <b>{Math.round(value * 100)}%</b>
+        </label>
+    );
+}
+
 export default function SettingsScreen({ settings, onChange, onBack }) {
     // The action waiting for a key press, or null.
     const [listening, setListening] = useState(null);
@@ -35,11 +45,13 @@ export default function SettingsScreen({ settings, onChange, onBack }) {
             <div className="settings-grid">
                 <div className="settings-panel">
                     <div className="section-kicker">01 / SOUND</div>
-                    <label className="settings-row">
-                        <span>Volume<small>Engine, tyres and impacts. The game has no music.</small></span>
-                        <input type="range" min="0" max="100" step="5" value={Math.round(settings.volume * 100)} onChange={(event) => onChange({ ...settings, volume: Number(event.target.value) / 100 })} />
-                        <b>{Math.round(settings.volume * 100)}%</b>
-                    </label>
+                    <Volume label="Effects" note="Engines, tyres, impacts and crowd. Races have no music." value={settings.volume} onChange={(volume) => onChange({ ...settings, volume })} />
+                    <Volume label="Voices" note="Story scenes, briefings and race radio." value={settings.voice} onChange={(voice) => onChange({ ...settings, voice })} />
+                    <Volume label="Music" note="The score in the menus and story scenes." value={settings.music} onChange={(music) => onChange({ ...settings, music })} />
+                    <div className="settings-row">
+                        <span>Subtitles<small>Show what is said, and who says it.</small></span>
+                        <Choice options={{ on: { label: 'On' }, off: { label: 'Off' } }} value={settings.subtitles ? 'on' : 'off'} onChange={(value) => onChange({ ...settings, subtitles: value === 'on' })} />
+                    </div>
                     <div className="section-kicker">02 / GRAPHICS</div>
                     <div className="settings-row">
                         <span>Quality<small>{QUALITY_LEVELS[settings.quality].detail} Applies from the next race.</small></span>

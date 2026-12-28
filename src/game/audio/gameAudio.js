@@ -19,9 +19,15 @@ export class GameAudio {
         this.applyGain();
     }
 
+    // Makes room for a voice.
+    duck(on) {
+        this.ducked = Boolean(on);
+        this.applyGain();
+    }
+
     applyGain() {
         if (!this.nodes) return;
-        this.nodes.master.gain.setTargetAtTime(this.muted ? 0 : 0.55 * this.volume, this.context.currentTime, 0.05);
+        this.nodes.master.gain.setTargetAtTime(this.muted ? 0 : 0.55 * this.volume * (this.ducked ? 0.45 : 1), this.context.currentTime, 0.08);
     }
 
     ensure() {

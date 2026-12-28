@@ -22,9 +22,10 @@ export default function ResultScreen({ result, profile, onContinue, onRetry, onG
                     <small>{career ? summary.line : headline}</small>
                 </div>
                 <div className="result-details">
-                    {summary.bossLine && <div className={`boss-line ${result.position === 1 ? 'clear' : ''}`}><b>{summary.bossName}</b><span>“{summary.bossLine}”</span></div>}
+                    {summary.bossName && <div className={`boss-line ${summary.wonDuel ? 'clear' : ''}`}><b>{summary.bossName}</b><span>{summary.wonDuel ? `${summary.tier.crew.name} beaten.` : 'Still ahead of you. For now.'}</span></div>}
+                    {summary.wonPurse && <div className="chapter-result clear"><b>PRIZE PURSE</b><span>¢{summary.wonPurse.toLocaleString()} from the crew.</span></div>}
                     {summary.wonVehicle && <div className="chapter-result clear"><b>NEW MACHINE</b><span>{vehicleById(summary.wonVehicle).name} is in your garage.</span></div>}
-                    {summary.unlockedTier && <div className="chapter-result clear"><b>{summary.unlockedTier.name} TIER OPEN</b><span>The {summary.unlockedTier.crew.name} are waiting.</span></div>}
+                    {summary.unlockedTier && <div className="chapter-result clear"><b>NEW CHAPTER: {summary.unlockedTier.name}</b><span>The {summary.unlockedTier.crew.name} are waiting.</span></div>}
                     {summary.levelUp && <div className="chapter-result clear"><b>DRIVER LEVEL {summary.levelUp}</b><span>Your name is getting around.</span></div>}
                     {cup && (
                         <div className="cup-result">

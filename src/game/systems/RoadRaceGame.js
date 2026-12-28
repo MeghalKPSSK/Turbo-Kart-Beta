@@ -22,6 +22,13 @@ import { createCityLook } from '../effects/cityLook.js';
 import { SCENIC_THEMES, createScenicLook } from '../effects/scenicLook.js';
 import { TrafficSystem, TRAFFIC_MODELS, stalledVehicles } from './traffic.js';
 import { WreckFx } from '../effects/wreckFx.js';
+import { conditionFor } from '../data/conditions.js';
+import { clearForCrowd, createTrackside } from '../effects/trackside.js';
+import { createRain } from '../effects/rain.js';
+import { createProbes } from '../effects/probes.js';
+import { Director, loadFigure } from './director.js';
+import { RaceRadio } from '../audio/raceRadio.js';
+import { voice } from '../audio/voice.js';
 import { buildAssist } from '../physics/assist.js';
 import { loadProgress } from '../loadProgress.js';
 
@@ -137,7 +144,7 @@ export function preloadRace({ trackId = null, vehicles = false } = {}) {
 }
 
 export class RoadRaceGame {
-    constructor(container, { track, vehicle, paint, upgrades, event = null, quality, volume = 1, assist = true, onReady, onProgress, onHUD, onFinish, onError }) {
+    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError }) {
         this.container = container;
         this.trackInfo = track;
         this.vehicleInfo = vehicle;
@@ -145,6 +152,10 @@ export class RoadRaceGame {
         this.upgrades = upgrades || {};
         // Career event rules (see data/career.js eventRace). null is a plain race against the default field.
         this.event = event;
+        this.condition = conditionFor(track.id, condition || event?.condition);
+        // The people who appear in this race's scenes: { cast: [{ who, paint }] } or null.
+        this.story = story;
+        this.mentor = mentor;
         this.driftPoints = 0;
         // Brake assist for the player (a setting): see physics/assist.js.
         this.assistOn = assist;
@@ -257,11 +268,12 @@ export class RoadRaceGame {
             }
         });
         this.scene.add(this.trackScene);
+        clearForCrowd(meta, this.model);
         // City routes get their textures, sky and trees at load time (see cityLook.js).
         if (meta.theme === 'city') {
             this.look = await createCityLook({
                 renderer: this.renderer, scene: this.scene, camera: this.camera, trackScene: this.trackScene,
-                meta, quality: this.quality, sun: this.sun, hemisphere: this.hemisphere, fill: this.fill
+                meta, quality: this.quality, condition: this.condition, sun: this.sun, hemisphere: this.hemisphere, fill: this.fill
             });
             if (this.disposed) { this.look.dispose(); return; }
         }
@@ -269,10 +281,16 @@ export class RoadRaceGame {
         if (SCENIC_THEMES[meta.theme] && meta.trees) {
             this.look = await createScenicLook({
                 renderer: this.renderer, scene: this.scene, camera: this.camera, trackScene: this.trackScene,
-                meta, quality: this.quality, sun: this.sun, hemisphere: this.hemisphere, fill: this.fill
+                meta, quality: this.quality, condition: this.condition, sun: this.sun, hemisphere: this.hemisphere, fill: this.fill
             });
             if (this.disposed) { this.look.dispose(); return; }
         }
+
+        this.trackside = await wait(createTrackside({
+            scene: this.scene, trackScene: this.trackScene, meta, model: this.model, condition: this.condition, shadows, detail: this.quality.particles
+        }));
+        if (this.disposed) { this.trackside.dispose(); this.look?.dispose(); return; }
+        this.trackside.startLights(true);
 
         this.glow = glowTexture();
         this.particles = new ParticlePool(this.scene, { max: Math.round(1600 * this.quality.particles), additive: true });
@@ -287,11 +305,33 @@ export class RoadRaceGame {
             count: emptyRoad ? 0 : Math.max(4, Math.min(16, Math.round(this.model.length / 150 * this.quality.particles))),
             models: this.trafficAssets, seed: this.model.count, shadows, moving: !emptyRoad
         });
+        this.rain = createRain(this.scene, { amount: this.condition.rain, quality: this.quality.particles });
         this.createRacers();
         for (let i = 0; i < 90; i += 1) this.physics.step(); // let the grid settle on its suspension
-        for (const racer of this.racers) racer.tracker.reset();
+        for (const racer of this.racers) {
+            racer.tracker.reset();
+            // How high the machine rides at rest, to park it again later without the physics.
+            const slot = gridSlot(this.model, this.racers.indexOf(racer));
+            racer.restHeight = racer.vehicle.position.y - slot.y;
+        }
         this.cameraRig.snap(this.player.vehicle.position, this.player.vehicle.forward);
+        if (this.story) {
+            const figure = await wait(loadFigure());
+            if (this.disposed) return;
+            this.director = new Director({
+                scene: this.scene, camera: this.camera, model: this.model, figure,
+                player: this.paint, cast: this.story.cast, film: this.look?.film, light: this.sceneLight
+            });
+        }
+        this.radio = new RaceRadio(this.mentor);
+        voice.onDuck = (on) => this.audio.duck(on);
         this.updateVisuals(1, 0);
+        // Reflections of the real surroundings for the vehicles (needs the finished scene).
+        if (this.look && this.quality.probes) {
+            this.renderer.shadowMap.needsUpdate = true;
+            this.probes = createProbes({ renderer: this.renderer, scene: this.scene, model: this.model, count: this.quality.probes,
+                hide: [...this.racers.map((racer) => racer.visual.root), ...(this.rain ? [this.rain.mesh] : [])] });
+        }
 
         this.resizeObserver = new ResizeObserver(this.resize);
         this.resizeObserver.observe(this.container);
@@ -357,13 +397,23 @@ export class RoadRaceGame {
         this.fill = new THREE.DirectionalLight(0x9bc8ea, 0.62);
         this.fill.position.set(120, 58, -130);
         this.scene.add(this.fill);
+        // A key light for the actors, made now and left dark: adding a light later would make
+        // the renderer rebuild every material.
+        if (this.story) {
+            this.sceneLight = new THREE.SpotLight(0xfff0dc, 0, 16, 0.75, 0.8, 1.6);
+            this.sceneLight.userData.level = this.condition.headlights ? 90 : 26;
+            this.scene.add(this.sceneLight, this.sceneLight.target);
+        }
     }
 
     // The rivals of this race (the event's field, or the default one) with their vehicles decided.
     field() {
         if (!this.rivalField) {
             const rivals = this.event?.rivals ?? ROAD_RIVALS.map((rival, index) => ({ ...rival, profile: RIVAL_PROFILES[index % RIVAL_PROFILES.length] }));
-            this.rivalField = rivals.map((rival, index) => ({ ...rival, vehicleId: rival.vehicleId || ROAD_VEHICLES[(index * 3 + 1) % ROAD_VEHICLES.length].id }));
+            // A rival with no machine named gets one of the player's own class: grids are only
+            // ever mixed by an event that lists the vehicles itself.
+            const own = ROAD_VEHICLES.filter((item) => item.type === this.vehicleInfo.type);
+            this.rivalField = rivals.map((rival, index) => ({ ...rival, vehicleId: rival.vehicleId || own[(index + 1) % own.length].id }));
         }
         return this.rivalField;
     }
@@ -412,7 +462,7 @@ export class RoadRaceGame {
                 paint: isPlayer ? this.paint : rival.paint, shattered: false, burning: 0, ground, riderAnimation: null
             };
             if (racer.police) racer.beacon = this.addBeacon(visual, vehicleInfo);
-            if (info.city) racer.lights = this.addLights(visual, vehicleInfo, isPlayer);
+            if (this.condition.headlights) racer.lights = this.addLights(visual, vehicleInfo, isPlayer);
             this.racers.push(racer);
             if (isPlayer) this.player = racer;
             else aiIndex += 1;
@@ -516,6 +566,71 @@ export class RoadRaceGame {
         if (this.analog.throttle > 0.1 || this.analog.brake > 0.1) this.ensureAudio();
     }
 
+    // Plays scenes over the scene as it stands (before the start, or after the finish) and
+    // resolves when they are over. onLine is told each line as it begins, null at the end.
+    async playScene(lines, onLine) {
+        if (!this.director || !lines.length || this.disposed) return;
+        const rival = this.racers.find((racer) => !racer.isPlayer && racer.name === this.story.rival) || null;
+        if (this.finished) this.returnToGrid(rival);
+        this.cinematic = true;
+        this.skipScene = false;
+        this.ensureAudio();
+        this.audio.setMuted(true);
+        this.director.begin({ playerRacer: this.player, rivalRacer: rival });
+        voice.preload(lines.map((line) => line.id));
+        for (const line of lines) {
+            if (this.skipScene || this.disposed) break;
+            this.director.cut(line.shot, line.who, line.seconds + 0.5);
+            onLine?.(line);
+            await voice.say(line);
+            if (this.skipScene || this.disposed) break;
+            // A beat between lines, cut short by a click.
+            await new Promise((resolve) => { this.nextLine = resolve; window.setTimeout(resolve, 380); });
+        }
+        this.nextLine = null;
+        this.cinematic = false;
+        if (this.disposed) return;
+        this.director.end();
+        onLine?.(null);
+        if (!this.finished) {
+            this.cameraRig.snap(this.player.vehicle.position, this.player.vehicle.forward);
+            this.audio.setMuted(false);
+        }
+    }
+
+    // The crew chief's last word as the results come up. It outlives the race itself.
+    signOff(kind) {
+        this.radio?.say(kind);
+        this.radio = null;
+    }
+
+    // Click: on to the next line. Skip: straight to the race.
+    advanceScene(all = false) {
+        if (!this.cinematic) return;
+        if (all) this.skipScene = true;
+        voice.stop();
+        this.nextLine?.();
+    }
+
+    // After the flag, the two rivals pull up on the grid for the closing scene.
+    returnToGrid(rival) {
+        for (const racer of this.racers) {
+            const staged = racer === this.player || racer === rival;
+            racer.offStage = !staged;
+            if (!staged) continue;
+            if (racer.visual.riderDetached) this.rejoinRider(racer);
+            racer.bikeDown = null;
+            racer.burning = 0;
+            racer.visual.motion = {};
+            const slot = gridSlot(this.model, racer === this.player ? 1 : 0);
+            racer.vehicle.recover();
+            racer.vehicle.ghostTimer = 0;
+            racer.vehicle.place(slot.x, slot.y + racer.restHeight, slot.z, slot.forward, 0);
+            racer.vehicle.nitroActive = false;
+        }
+        this.traffic.hide();
+    }
+
     // One beep per count of the start countdown.
     countBeep() {
         this.ensureAudio();
@@ -543,6 +658,7 @@ export class RoadRaceGame {
         for (const racer of this.racers) racer.vehicle.hold = false;
         this.clock = 0;
         this.lapStart = 0;
+        this.trackside?.startLights(false);
         this.showToast('GO!', 'good', 1.1);
         this.audio.countdown(true);
         this.audio.crowd(1);
@@ -628,6 +744,7 @@ export class RoadRaceGame {
     }
 
     tick(delta) {
+        this.frameTime = delta;
         this.clock += delta;
         if (!this.paused && !this.finished) {
             this.accumulator += delta;
@@ -701,6 +818,14 @@ export class RoadRaceGame {
         this.updatePickups();
         this.updateRaceState(dt);
         this.updatePlayerRewards(dt);
+        if (this.started && !this.finished) {
+            const p = this.player;
+            this.radio?.update(dt, {
+                elapsed: this.elapsed, rank: p.rank, total: this.racers.filter((racer) => !racer.eliminated).length, lap: p.lap, laps: this.raceLength,
+                airTime: p.vehicle.airborne ? p.vehicle.airTime : 0, nitro: p.vehicle.nitro, drifting: p.vehicle.drifting,
+                solo: this.racers.length < 2 || this.event?.type === 'drift' || this.event?.type === 'takedown', pursuit: this.event?.type === 'pursuit'
+            });
+        }
         this.nitroPickups.update(dt, this.clock);
         this.coinField?.update(dt, this.clock);
         this.hudTimer -= dt;
@@ -854,6 +979,7 @@ export class RoadRaceGame {
             attacker.vehicle.nitro = Math.min(1, attacker.vehicle.nitro + 0.3);
             this.showBanner('TAKEDOWN!', `${victim?.name ?? 'Rival'} wrecked  +30% nitro`, 'takedown', 2);
             this.audio.takedown();
+            this.radio?.say('takedown');
             this.cameraRig.addShake(0.8);
         } else if (victim?.isPlayer) {
             this.showBanner('TAKEN DOWN', `by ${attacker?.name ?? 'a rival'}`, 'wrecked', 2);
@@ -942,6 +1068,7 @@ export class RoadRaceGame {
     // Pursuit events end when the player has been wrecked three times.
     countWreck() {
         this.wrecks += 1;
+        this.radio?.say('wreck');
         if (this.event?.type === 'pursuit' && this.wrecks >= 3 && !this.finished) {
             this.busted = true;
             this.finishRace();
@@ -1079,7 +1206,7 @@ export class RoadRaceGame {
             // Ghost cars (just respawned) blink so they read as intangible.
             this.updateWreck(racer, dt);
             racer.ground.visible = !vehicle.airborne && vehicle.mode === 'ok';
-            visual.root.visible = !racer.eliminated && !racer.shattered && (vehicle.ghostTimer <= 0 || Math.floor(time * 12) % 2 === 0);
+            visual.root.visible = !racer.offStage && !racer.eliminated && !racer.shattered && (vehicle.ghostTimer <= 0 || Math.floor(time * 12) % 2 === 0);
             if (racer.lights) {
                 const glow = vehicle.braking ? 14 : 3;
                 for (const light of racer.lights.tail) light.material.emissiveIntensity = glow;
@@ -1113,8 +1240,13 @@ export class RoadRaceGame {
         sun.target.position.copy(anchor);
         const speedRatio = Math.min(1, p.vehicle.speedAbs / (p.spec.engine.topSpeed * 1.2));
         const nitro = p.nitroFx.intensity;
-        this.cameraRig.update(dt || 0.016, p.vehicle, p.pos, { nitro, speedRatio });
+        if (this.cinematic) this.director.update(this.frameTime || 0.016);
+        else this.cameraRig.update(dt || 0.016, p.vehicle, p.pos, { nitro, speedRatio });
         this.look?.update();
+        this.rain?.update(this.cinematic ? this.frameTime || 0.016 : dt, this.camera);
+        this.trackside?.update(this.camera);
+        if (this.probes) for (const racer of this.racers) this.probes.apply(racer, 1);
+        if (this.look?.film && !this.cinematic) this.look.film.state.speed = speedRatio;
         this.traffic.update(dt);
         this.wreckFx.update(dt);
         if (dt > 0) {
@@ -1502,6 +1634,7 @@ export class RoadRaceGame {
             damageFlash: this.damageFlash,
             leaderboard,
             dots,
+            radio: this.radio?.line || null,
             started: this.started
         });
     }
@@ -1555,6 +1688,11 @@ export class RoadRaceGame {
         safely('glow texture', () => this.glow?.dispose());
         safely('traffic', () => this.traffic?.dispose());
         safely('wreckage', () => this.wreckFx?.dispose());
+        safely('voices', () => { voice.onDuck = null; this.radio?.dispose(); this.nextLine?.(); });
+        safely('actors', () => this.director?.dispose());
+        safely('trackside', () => this.trackside?.dispose());
+        safely('rain', () => this.rain?.dispose());
+        safely('reflections', () => this.probes?.dispose());
         safely('city look', () => this.look?.dispose());
         safely('physics', () => this.physics?.dispose());
         safely('environment', () => this.environment?.dispose());

@@ -1,8 +1,11 @@
 // Checks the career rules without a browser: every event builds a valid race, the scoring
 // awards the right stars, and results update the save (stars, credits, boss vehicles, cups).
-import { ALL_EVENTS, CAREER_TIERS, CUPS, TRACK_LENGTHS, eventRace, scoreEvent, tierUnlocked, totalStars } from '../../src/game/data/career.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { ALL_EVENTS, CAREER_TIERS, CUPS, LEAGUES, TRACK_LENGTHS, TRACK_PAR, cupRace, eventRace, gridIsPure, leagueTiers, quickRace, scoreEvent, tierUnlocked, totalStars, vehicleById } from '../../src/game/data/career.js';
 import { ROAD_TRACKS, ROAD_VEHICLES } from '../../src/game/data/roadRacing.js';
-import { applyRaceResult, buyUpgrade, buyVehicle, freshProfile, startCup } from '../../src/state/profile.js';
+import { CONDITIONS, TRACK_CONDITIONS } from '../../src/game/data/conditions.js';
+import { scenesBefore, sceneAfter, storyIndex, scene } from '../../src/game/data/story.js';
+import { applyRaceResult, buyUpgrade, buyVehicle, freshProfile, fromV3, startCup } from '../../src/state/profile.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -12,7 +15,7 @@ const check = (name, ok, detail = '') => {
 const base = { position: 1, totalRacers: 9, time: 60, credits: 500, score: 3000, takedowns: 0, driftPoints: 0, wrecks: 0, busted: false, timedOut: false, gap: 0, standings: [] };
 
 console.log('events');
-check('30 events in 5 tiers', ALL_EVENTS.length === 30 && CAREER_TIERS.length === 5);
+check('two leagues of four chapters, 48 events', ALL_EVENTS.length === 48 && Object.keys(LEAGUES).every((league) => leagueTiers(league).length === 4));
 check('every event uses a known track', ALL_EVENTS.every((item) => ROAD_TRACKS.some((track) => track.id === item.trackId) && TRACK_LENGTHS[item.trackId]));
 check('every tier ends in a boss duel', CAREER_TIERS.every((tier) => tier.events[5].type === 'duel'));
 check('every boss vehicle exists', CAREER_TIERS.every((tier) => ROAD_VEHICLES.some((vehicle) => vehicle.id === tier.crew.boss.vehicleId)));
@@ -24,8 +27,31 @@ for (const item of ALL_EVENTS) {
     if (!fine) check(`${item.id} builds a race`, false);
 }
 check('every event builds a race', true);
-const reachable = CAREER_TIERS.every((tier, index) => tier.requires <= index * 18);
-check('each tier can be reached with the stars before it', reachable);
+check('each chapter can be reached with the stars before it in its league', Object.keys(LEAGUES).every((league) => leagueTiers(league).every((tier, index) => tier.requires <= index * 18)));
+check('every track has a length, a par and conditions', ROAD_TRACKS.every((track) => TRACK_LENGTHS[track.id] && TRACK_PAR[track.id] && CONDITIONS[TRACK_CONDITIONS[track.id]]));
+check('every event and cup names real conditions', ALL_EVENTS.every((item) => CONDITIONS[item.condition]) && CUPS.every((cup) => cup.conditions.length === cup.tracks.length && cup.conditions.every((id) => CONDITIONS[id])));
+
+console.log('bikes and cars stay apart');
+check('every career grid is one class, police included', ALL_EVENTS.every((item) => gridIsPure(eventRace(item))));
+check('every event is raced on its own league\'s machines', ALL_EVENTS.every((item) => item.vehicleType === CAREER_TIERS[item.tierIndex].league));
+check('every boss rides their own league\'s class', CAREER_TIERS.every((tier) => vehicleById(tier.crew.boss.vehicleId).type === tier.league));
+check('every cup round is one class', CUPS.every((cup) => cup.tracks.every((_, round) => cupRace(cup, round).vehicleType === cup.league && gridIsPure(cupRace(cup, round)))));
+for (const vehicleType of ['CAR', 'BIKE']) {
+    const own = quickRace({ vehicleType });
+    const both = quickRace({ vehicleType, mixed: true });
+    const types = new Set(both.rivals.map((entry) => vehicleById(entry.vehicleId).type));
+    check(`quick race with a ${vehicleType.toLowerCase()}: own class unless mixed is chosen`, gridIsPure(own) && own.rivals.every((entry) => vehicleById(entry.vehicleId).type === vehicleType) && types.size === 2);
+}
+
+console.log('story');
+const recorded = (line) => existsSync(new URL(`../../public/voice/${line.id}.mp3`, import.meta.url));
+const spoken = ALL_EVENTS.flatMap((item) => [...scenesBefore(item).lines, ...sceneAfter(item, true), ...sceneAfter(item, false)]);
+check('every event opens with something said', ALL_EVENTS.every((item) => scenesBefore(item).lines.length > 0));
+check('every line is recorded', spoken.every(recorded), `${new Set(spoken.map((line) => line.id)).size} lines`);
+const radio = JSON.parse(readFileSync(new URL('../../src/game/data/script.json', import.meta.url))).radio;
+check('every radio call is recorded', Object.values(radio).flatMap((groups) => Object.values(groups).flat()).every(recorded));
+check('a watched scene is not played twice', scenesBefore(ALL_EVENTS[0], ['car-prologue', 'car1-open']).lines.length === 1);
+check('the journal lists real scenes', Object.keys(LEAGUES).every((league) => storyIndex(league).every((item) => scene(item.id).length > 0)));
 
 console.log('scoring');
 const find = (type) => ALL_EVENTS.find((item) => item.type === type);
@@ -47,16 +73,18 @@ console.log('save');
 let profile = freshProfile();
 const first = ALL_EVENTS[0];
 let outcome = applyRaceResult(profile, { ...base, position: 2 }, { mode: 'career', event: first });
-check('two stars recorded and paid', outcome.profile.stars[first.id] === 2 && outcome.summary.starBonus === 800 && outcome.profile.credits === 2000 + 500 + 800);
+check('two stars recorded and paid', outcome.profile.stars[first.id] === 2 && outcome.summary.starBonus === 900 && outcome.profile.credits === 2000 + 500 + 900);
 outcome = applyRaceResult(outcome.profile, { ...base, position: 3 }, { mode: 'career', event: first });
 check('a worse replay keeps the stars and pays no bonus', outcome.profile.stars[first.id] === 2 && outcome.summary.starBonus === 0);
 profile = freshProfile();
 const boss = CAREER_TIERS[0].events[5];
 outcome = applyRaceResult(profile, base, { mode: 'career', event: ALL_EVENTS.find((item) => item.id === boss.id) });
-check('beating the boss hands over their vehicle', outcome.profile.owned.includes(CAREER_TIERS[0].crew.boss.vehicleId) && outcome.summary.wonVehicle && outcome.profile.bosses.includes('street'));
+check('beating the boss hands over their vehicle', outcome.profile.owned.includes(CAREER_TIERS[0].crew.boss.vehicleId) && outcome.summary.wonVehicle && outcome.profile.bosses.includes('car1'));
 let stars = {};
 for (const item of CAREER_TIERS[0].events) stars[item.id] = 2;
-check('twelve stars open the club tier but not pro', tierUnlocked(1, stars) && !tierUnlocked(2, stars) && totalStars(stars) === 12);
+check('twelve car stars open the next car chapter, not the one after, and no bike chapter', tierUnlocked(1, stars) && !tierUnlocked(2, stars) && !tierUnlocked(5, stars) && totalStars(stars) === 12);
+const old = fromV3({ version: 3, credits: 100, xp: 50, owned: ['bike_nightjar', 'car_apex_gp', 'bike_vector'], garage: { bike_vector: { speed: 2 } }, stars: { 'street-1': 3, 'club-6': 2, 'club-2': 3 }, bosses: ['street', 'legend'], cups: { harbour: 1 }, activeCup: { id: 'crown', round: 1, points: {} } });
+check('a version 3 save keeps its garage, stars, bosses and cups', old.stars['bike1-1'] === 3 && old.stars['car1-6'] === 2 && old.credits === 1600 && old.bosses.join() === 'bike1,car4' && old.owned.length === 3 && old.garage.bike_vector.speed === 2 && old.cups.harbour === 1 && old.activeCup === null);
 profile = buyVehicle({ ...freshProfile(), credits: 5000 }, 'bike_solstice');
 check('buying a vehicle costs credits', profile.owned.includes('bike_solstice') && profile.credits === 500);
 check('cannot buy without the credits', buyVehicle(freshProfile(), 'car_northstar_gp').owned.length === 2);
@@ -69,7 +97,7 @@ for (let round = 0; round < 3; round += 1) {
     outcome = applyRaceResult(profile, { ...base, standings }, { mode: 'cup' });
     profile = outcome.profile;
 }
-check('winning every round wins the cup and the prize', outcome.summary.cup.finished && outcome.summary.cup.place === 1 && profile.cups.harbour === 1 && profile.activeCup === null && outcome.summary.cup.prize === 4000);
+check('winning every round wins the cup and the prize', outcome.summary.cup.finished && outcome.summary.cup.place === 1 && profile.cups.harbour === 1 && profile.activeCup === null && outcome.summary.cup.prize === 6000);
 
 if (failures) {
     console.log(`\n${failures} career check(s) failed`);

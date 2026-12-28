@@ -1,5 +1,5 @@
-// The career: five tiers of six events, each tier run by a rival crew whose boss is the
-// last event. Plus the tournaments (cups). Everything here is plain data and pure functions,
+// The career: two leagues, cars and bikes, each with four chapters of six events. A chapter is
+// run by a rival crew whose boss is its last event. Plus the tournaments (cups). Everything here is plain data and pure functions,
 // so the scoring rules can be tested without a browser.
 
 import { ROAD_TRACKS, ROAD_VEHICLES } from './roadRacing.js';
@@ -8,7 +8,8 @@ export const TRACK_LENGTHS = {
     canyon_springs: 1033, coral_bay: 730, downtown_circuit: 1117, ember_crater: 1149, frost_harbor: 911,
     harbour_docks: 1156, highway_ring: 2176, hillside_suburbs: 1256, industrial_zone: 1303, jungle_falls: 692,
     park_boulevard: 1262, rivet_factory: 971, rovers_rift: 1106, sunset_shores: 740,
-    crosstown_sprint: 3047, riverside_sprint: 2369
+    crosstown_sprint: 3047, riverside_sprint: 2369,
+    meridian_gp: 2497, harbour_gp: 2023, kestrel_tt: 3225, serpent_pass: 2871
 };
 
 // How each kind of rival drives. `hunter` rivals go looking for the player, `block` rivals
@@ -22,14 +23,15 @@ export const DRIVING_STYLES = {
     police: { label: 'PURSUIT UNIT', aggression: 1.0, skill: 1.03, hunter: 1 }
 };
 
-// The regular field. Bosses are listed with their crews below.
+// The regular field: riders and drivers who turn up at every event. Bosses are listed with
+// their crews below. The same people race in both leagues, each on that league's machines.
 export const ROSTER = [
-    { name: 'Kade Rook', paint: 0x262e39, style: 'rammer' },
+    { name: 'Idris Cole', paint: 0x262e39, style: 'rammer' },
     { name: 'Talon Grey', paint: 0xc9d9e2, style: 'clean' },
     { name: 'Sera Quill', paint: 0x3eb6a2, style: 'gambler' },
     { name: 'Odile Marsh', paint: 0xb3d629, style: 'blocker' },
-    { name: 'Rex Dannet', paint: 0xd83087, style: 'rammer' },
-    { name: 'Wren Calloway', paint: 0xe8e7dc, style: 'clean' },
+    { name: 'Bo Tanner', paint: 0xd83087, style: 'rammer' },
+    { name: 'Lena Park', paint: 0xe8e7dc, style: 'clean' },
     { name: 'Jax Morrow', paint: 0x7a4fd6, style: 'gambler' },
     { name: 'Petra Lund', paint: 0xe1a333, style: 'blocker' }
 ];
@@ -44,106 +46,150 @@ export const EVENT_TYPES = {
     pursuit: { label: 'POLICE PURSUIT', rule: 'Finish the run with pursuit units on your tail. Three wrecks and you are busted.' }
 };
 
-// Each event has one vehicle class, and the entire grid is built from that class.
-// Alternate classes through the campaign while keeping each boss in their signature class.
-const EVENT_VEHICLE_TYPES = {
-    street: ['BIKE', 'BIKE', 'CAR', 'BIKE', 'BIKE', 'BIKE'],
-    club: ['CAR', 'BIKE', 'CAR', 'CAR', 'CAR', 'CAR'],
-    pro: ['BIKE', 'CAR', 'BIKE', 'CAR', 'CAR', 'BIKE'],
-    elite: ['CAR', 'BIKE', 'CAR', 'BIKE', 'CAR', 'CAR'],
-    legend: ['BIKE', 'CAR', 'BIKE', 'CAR', 'CAR', 'CAR']
-};
-const event = (id, type, trackId, name, brief, extra = {}) => {
-    const [tier, number] = id.split('-');
-    return { id, type, trackId, name, brief, vehicleType: EVENT_VEHICLE_TYPES[tier][Number(number) - 1], ...extra };
+// Cars and bikes are two separate leagues, each with its own campaign, story and crews. An
+// event belongs to one league and its whole grid is built from that league's machines (see
+// `rival` and gridIsPure). Only Quick Race can mix them, and only when the player asks for it.
+export const LEAGUES = {
+    CAR: { id: 'CAR', name: 'FOUR WHEELS', title: 'REDLINE INHERITANCE', noun: 'car', plural: 'cars', mentor: 'dell', colour: '#ff6a3c',
+        blurb: 'Dell Okafor built one last car. Take it through four crews and win his workshop back from the Crown Syndicate.' },
+    BIKE: { id: 'BIKE', name: 'TWO WHEELS', title: 'THE KESTREL', noun: 'bike', plural: 'bikes', mentor: 'wren', colour: '#4fb3ff',
+        blurb: 'Five years ago somebody moved a flag and ended Wren Calloway\'s career. Win the League and reopen the road.' }
 };
 
+const event = (id, type, trackId, name, brief, condition, extra = {}) => ({
+    id, type, trackId, name, brief, condition, vehicleType: id.startsWith('car') ? 'CAR' : 'BIKE', ...extra
+});
+
 export const CAREER_TIERS = [
+    // ------------------------------------------------------------------------- four wheels
     {
-        id: 'street', name: 'STREET', requires: 0,
-        crew: { name: 'DOCKSIDE DRIFTERS', colour: '#6fb6c9', boss: { name: 'Mara Vale', paint: 0xf1bd42, style: 'clean', vehicleId: 'bike_driftwood' } },
-        story: 'You roll into Meridian with one machine and no name. The Dockside Drifters run the harbour, and Mara Vale decides who gets a start.',
-        taunt: 'Nice and tidy wins down here, rookie. Show me tidy.',
-        defeat: 'Clean lap. The docks will remember that. Take the Scrambler, you earned it.',
+        id: 'car1', league: 'CAR', name: 'AFTER DARK', requires: 0,
+        crew: { name: 'NIGHT SHIFT', colour: '#b04fd0', boss: { name: 'Juniper Flux', who: 'juniper', paint: 0x9a42b4, style: 'gambler', vehicleId: 'car_vector_gp' } },
+        story: 'The Night Shift race downtown after dark and bet everything on boost. Juniper Flux never lifts.',
         events: [
-            event('street-1', 'race', 'harbour_docks', 'Quayside Opener', 'Your first start. Stay out of trouble and bring it home in the top three.'),
-            event('street-2', 'timeTrial', 'park_boulevard', 'Boulevard Clock', 'No traffic, no excuses. Learn the fast line through the park.'),
-            event('street-3', 'race', 'sunset_shores', 'Coast Road Run', 'The Drifters take it out of town. Hit the ramp square and keep your speed.'),
-            event('street-4', 'drift', 'downtown_circuit', 'Downtown Slide', 'Six square corners. Hold the handbrake and steer to make them count.', { targets: [500, 1200, 2100] }),
-            event('street-5', 'elimination', 'coral_bay', 'Breakwater Knockout', 'Last place goes home every 20 seconds. Do not be last.'),
-            event('street-6', 'duel', 'park_boulevard', 'Mara Vale', 'Beat the boss of the docks one on one.')
+            event('car1-1', 'race', 'downtown_circuit', 'Cold Start', 'Your first start. Five rivals through the blocks at night.', 'night', { field: 5, ease: 0.92 }),
+            event('car1-2', 'timeTrial', 'park_boulevard', 'Boulevard Clock', 'No traffic, no excuses. Learn the fast line through the park.', 'day'),
+            event('car1-3', 'drift', 'industrial_zone', 'Wet Work', 'Square corners and standing water. Hold the handbrake and make them count.', 'nightRain', { targets: [500, 1200, 2100] }),
+            event('car1-4', 'race', 'harbour_docks', 'Quayside Run', 'The long straight past the warehouses with the sun in your eyes.', 'sunset'),
+            event('car1-5', 'elimination', 'downtown_circuit', 'Block Party Knockout', 'Nine start in the rain. One finishes.', 'nightRain'),
+            event('car1-6', 'duel', 'harbour_gp', 'Juniper Flux', 'One on one at the Saltgate Night GP. She will boost first.', 'night')
         ]
     },
     {
-        id: 'club', name: 'CLUB', requires: 8,
-        crew: { name: 'NIGHT SHIFT', colour: '#9a42b4', boss: { name: 'Juniper Flux', paint: 0x9a42b4, style: 'gambler', vehicleId: 'car_vector_gp' } },
-        story: 'Word gets round. The Night Shift race the city after dark and bet everything on boost. Juniper Flux never lifts.',
-        taunt: 'Save your nitro if you like. I never have.',
-        defeat: 'Out-boosted on my own streets. Fine. The Vector is yours.',
+        id: 'car2', league: 'CAR', name: 'THE BREAKERS', requires: 8,
+        crew: { name: 'THE BREAKERS', colour: '#e5484d', boss: { name: 'Rex Dannet', who: 'rex', paint: 0xd83030, style: 'rammer', vehicleId: 'car_apex_gp', prize: 9000 } },
+        story: 'The Breakers are paid by the wreck, and somebody has put a price on your car. Rex Dannet does not overtake. He subtracts.',
         events: [
-            event('club-1', 'race', 'downtown_circuit', 'Downtown After Dark', 'A full grid through the blocks. They will boost every straight.'),
-            event('club-2', 'takedown', 'industrial_zone', 'Foundry Fight', 'The Night Shift want you gone. Return the favour.', { targets: [2, 4, 6], timeLimit: 120 }),
-            event('club-3', 'timeTrial', 'jungle_falls', 'Waterfall Clock', 'Short, twisting and fast. The ramp is worth taking flat out.'),
-            event('club-4', 'race', 'canyon_springs', 'Copper Basin', 'Long sweepers through the canyon. Keep it planted.'),
-            event('club-5', 'elimination', 'downtown_circuit', 'Block Party Knockout', 'Nine start. One finishes.'),
-            event('club-6', 'duel', 'industrial_zone', 'Juniper Flux', 'One on one through the foundry. She will boost first.')
+            event('car2-1', 'takedown', 'rivet_factory', 'Foundry Fight', 'They want you gone. Return the favour.', 'night', { targets: [2, 4, 6], timeLimit: 120 }),
+            event('car2-2', 'race', 'canyon_springs', 'Copper Basin', 'Long sweepers through the canyon at sundown.', 'sunset'),
+            event('car2-3', 'race', 'hillside_suburbs', 'Larkhill Scramble', 'Eight corners over the hills with a field that leans on you.', 'day'),
+            event('car2-4', 'elimination', 'industrial_zone', 'Hammer and Nail', 'A knockout between the factories.', 'night'),
+            event('car2-5', 'pursuit', 'downtown_circuit', 'Heat Downtown', 'Three pursuit units start right behind you. Finish the laps.', 'nightRain'),
+            event('car2-6', 'duel', 'rivet_factory', 'Rex Dannet', 'He will try to wreck you inside a lap. Stay ahead or stay clear.', 'rain')
         ]
     },
     {
-        id: 'pro', name: 'PRO', requires: 20,
-        crew: { name: 'WILDLINES', colour: '#e56c25', boss: { name: 'Brass Calder', paint: 0xe56c25, style: 'rammer', vehicleId: 'bike_vector' } },
-        story: 'The Wildlines do not overtake. They go through you. Brass Calder has wrecked every contender this season.',
-        taunt: 'Bring spare parts.',
-        defeat: 'Nobody has put me in the wall in years. Take the Trackbike before I change my mind.',
+        id: 'car3', league: 'CAR', name: 'THE RING ROAD', requires: 20,
+        crew: { name: 'IRON CIRCUIT', colour: '#3d7bf0', boss: { name: 'Ivy Strake', who: 'ivy', paint: 0xd54567, style: 'blocker', vehicleId: 'car_emberline_gp' } },
+        story: 'The Iron Circuit hold the ring road, and the city has noticed. Ivy Strake has never been passed twice.',
         events: [
-            event('pro-1', 'race', 'hillside_suburbs', 'Larkhill Scramble', 'Eight corners over the hills with a field that leans on you.'),
-            event('pro-2', 'drift', 'frost_harbor', 'Cold Slide', 'Ice-cold asphalt and long bends. Big angles score big.', { targets: [900, 1800, 2900] }),
-            event('pro-3', 'takedown', 'rivet_factory', 'Night Shift Reckoning', 'Hit first and hit hard.', { targets: [3, 5, 7], timeLimit: 120 }),
-            event('pro-4', 'race', 'rovers_rift', 'Highpoint Switchbacks', 'Blind crests and two ramps above the valley.'),
-            event('pro-5', 'timeTrial', 'hillside_suburbs', 'Hillside Clock', 'Carry speed over the crests. Brake late, not never.'),
-            event('pro-6', 'duel', 'frost_harbor', 'Brass Calder', 'He will try to wreck you inside a lap. Stay ahead or stay clear.')
+            event('car3-1', 'race', 'highway_ring', 'Orbital Opener', 'Two kilometres flat out. Slipstream and top speed decide it.', 'sunset'),
+            event('car3-2', 'drift', 'ember_crater', 'Ashfall Slide', 'Fast volcanic sweepers. Hold the slide all the way through.', 'sunset', { targets: [1100, 2300, 3500] }),
+            event('car3-3', 'timeTrial', 'hillside_suburbs', 'Hillside Clock', 'Carry speed over the crests. Brake late, not never.', 'day'),
+            event('car3-4', 'pursuit', 'highway_ring', 'Ring Road Heat', 'Pursuit units at top speed. Keep moving.', 'night'),
+            event('car3-5', 'race', 'crosstown_sprint', 'Crosstown in the Wet', 'Three kilometres across the city. No corner comes twice.', 'rain'),
+            event('car3-6', 'duel', 'highway_ring', 'Ivy Strake', 'She will cover every move on the ring road.', 'night')
         ]
     },
     {
-        id: 'elite', name: 'ELITE', requires: 34,
-        crew: { name: 'IRON CIRCUIT', colour: '#286ce1', boss: { name: 'Ivy Strake', paint: 0xd54567, style: 'blocker', vehicleId: 'car_emberline_gp' } },
-        story: 'The Iron Circuit hold the ring road, and the city has noticed. Pursuit units now join the party. Ivy Strake has never been passed twice.',
-        taunt: 'You can have any line you like. As long as it is behind me.',
-        defeat: 'You found the gap. Nobody finds the gap. The Emberline goes with you.',
+        id: 'car4', league: 'CAR', name: 'THE CROWN', requires: 34,
+        crew: { name: 'CROWN SYNDICATE', colour: '#f2c27b', boss: { name: 'Niko Voss', who: 'niko', paint: 0x286ce1, style: 'ace', vehicleId: 'car_northstar_gp' } },
+        story: 'The Crown Syndicate have held the title for five seasons. This time nobody can switch your engine off.',
         events: [
-            event('elite-1', 'race', 'highway_ring', 'Orbital Opener', 'Two kilometres flat out. Slipstream and top speed decide it.'),
-            event('elite-2', 'pursuit', 'downtown_circuit', 'Heat Downtown', 'Three pursuit units start right behind you. Finish the laps.'),
-            event('elite-3', 'elimination', 'hillside_suburbs', 'Larkhill Knockout', 'The hills thin the field for you. Do not be the one thinned.'),
-            event('elite-4', 'drift', 'ember_crater', 'Ashfall Slide', 'Fast volcanic sweepers. Hold the slide all the way through.', { targets: [1300, 2500, 3800] }),
-            event('elite-5', 'race', 'rivet_factory', 'Foundry Lights', 'A hard, narrow race against the Iron Circuit.'),
-            event('elite-6', 'duel', 'highway_ring', 'Ivy Strake', 'She will cover every move on the ring road.')
+            event('car4-1', 'race', 'harbour_gp', 'Under the Lights', 'Ten tight corners between the towers against the Syndicate.', 'nightRain'),
+            event('car4-2', 'takedown', 'rovers_rift', 'Syndicate Purge', 'Clear the mountain.', 'day', { targets: [3, 5, 7], timeLimit: 130 }),
+            event('car4-3', 'elimination', 'canyon_springs', 'Final Knockout', 'Eight of the best. No second chances.', 'sunset'),
+            event('car4-4', 'race', 'ember_crater', 'Ashfall Ring', 'The fastest field in the league on the hardest circuit.', 'sunset'),
+            event('car4-5', 'timeTrial', 'meridian_gp', 'His Lap Record', 'Alone at Meridian International. Learn the place.', 'day'),
+            event('car4-6', 'duel', 'meridian_gp', 'Niko Voss', 'Beat the champion in front of a full house.', 'day')
+        ]
+    },
+    // -------------------------------------------------------------------------- two wheels
+    {
+        id: 'bike1', league: 'BIKE', name: 'SALT AND STEEL', requires: 0,
+        crew: { name: 'DOCKSIDE DRIFTERS', colour: '#6fb6c9', boss: { name: 'Mara Vale', who: 'mara', paint: 0xf1bd42, style: 'clean', vehicleId: 'bike_driftwood' } },
+        story: 'The Dockside Drifters ride clean and run the harbour. Mara Vale decides who gets a start.',
+        events: [
+            event('bike1-1', 'race', 'harbour_docks', 'Quayside Opener', 'Your first start. Bring it home in the top three.', 'sunset'),
+            event('bike1-2', 'timeTrial', 'coral_bay', 'Breakwater Clock', 'Just you and the sea wall.', 'day'),
+            event('bike1-3', 'race', 'sunset_shores', 'Coast Road Run', 'Hit the ramp square and keep your speed.', 'sunset'),
+            event('bike1-4', 'drift', 'downtown_circuit', 'Downtown Slide', 'Six square corners. Hold the handbrake and steer.', 'day', { targets: [450, 1100, 2000] }),
+            event('bike1-5', 'elimination', 'coral_bay', 'Breakwater Knockout', 'Last place goes home every 20 seconds.', 'sunset'),
+            event('bike1-6', 'duel', 'park_boulevard', 'Mara Vale', 'Beat the boss of the docks one on one.', 'day')
         ]
     },
     {
-        id: 'legend', name: 'LEGEND', requires: 50,
-        crew: { name: 'CROWN SYNDICATE', colour: '#f2c27b', boss: { name: 'Niko Voss', paint: 0x286ce1, style: 'ace', vehicleId: 'car_northstar_gp' } },
-        story: 'One crew left. The Crown Syndicate have held the league title for five seasons, and Niko Voss has not lost a duel in any of them.',
-        taunt: 'Everyone gets this far once. Nobody gets further.',
-        defeat: 'The crown is yours. Look after it. Somebody is always coming.',
+        id: 'bike2', league: 'BIKE', name: 'WILDLINE COUNTRY', requires: 8,
+        crew: { name: 'WILDLINES', colour: '#e56c25', boss: { name: 'Brass Calder', who: 'brass', paint: 0xe56c25, style: 'rammer', vehicleId: 'bike_vector' } },
+        story: 'The Wildlines lean on each other for fun. Brass Calder saw something once, and has never said what.',
         events: [
-            event('legend-1', 'pursuit', 'highway_ring', 'Ring Road Heat', 'Pursuit units at top speed. Keep moving.'),
-            event('legend-2', 'race', 'ember_crater', 'Ashfall Ring', 'The fastest field in the league on the hardest circuit.'),
-            event('legend-3', 'takedown', 'rovers_rift', 'Syndicate Purge', 'Clear the mountain.', { targets: [4, 6, 8], timeLimit: 130 }),
-            event('legend-4', 'timeTrial', 'highway_ring', 'Orbital Record', 'The lap record is the last thing the Syndicate still own.'),
-            event('legend-5', 'elimination', 'canyon_springs', 'Final Knockout', 'Eight of the best. No second chances.'),
-            event('legend-6', 'duel', 'ember_crater', 'Niko Voss', 'Beat the champion and the league is yours.')
+            event('bike2-1', 'race', 'hillside_suburbs', 'Larkhill Elbows', 'Eight corners over the hills with a field that leans on you.', 'day'),
+            event('bike2-2', 'takedown', 'canyon_springs', 'Canyon Manners', 'Hit first and hit hard.', 'sunset', { targets: [2, 4, 6], timeLimit: 120 }),
+            event('bike2-3', 'race', 'jungle_falls', 'Verdant Falls', 'A rainforest loop, in the rain.', 'rain'),
+            event('bike2-4', 'timeTrial', 'rovers_rift', 'Switchback Clock', 'Blind crests and two ramps above the valley.', 'day'),
+            event('bike2-5', 'elimination', 'riverside_sprint', 'Riverside Knockout', 'Long fast bends, and somebody goes every 20 seconds.', 'day'),
+            event('bike2-6', 'duel', 'serpent_pass', 'Brass Calder', 'One on one on his own mountain.', 'sunset')
+        ]
+    },
+    {
+        id: 'bike3', league: 'BIKE', name: 'COLD ROAD', requires: 20,
+        crew: { name: 'FROSTLINE', colour: '#9fd8f0', boss: { name: 'Sable Frost', who: 'sable', paint: 0xe8e7dc, style: 'blocker', vehicleId: 'bike_solstice' } },
+        story: 'Frostline race the road, not each other. Sable Frost films every ride she has ever made.',
+        events: [
+            event('bike3-1', 'race', 'frost_harbor', 'Glacier Road', 'A fast frozen loop where grip fades in the shade.', 'day'),
+            event('bike3-2', 'drift', 'ember_crater', 'Black Rock Slide', 'Big sweepers on volcanic grit.', 'sunset', { targets: [900, 2000, 3100] }),
+            event('bike3-3', 'pursuit', 'crosstown_sprint', 'Crosstown Heat', 'Three police bikes, eleven corners, one lap.', 'night'),
+            event('bike3-4', 'race', 'serpent_pass', 'Full Grid on the Pass', 'Switchback after switchback with eight others.', 'day'),
+            event('bike3-5', 'elimination', 'frost_harbor', 'Knockout on Ice', 'Let the brave ones go first.', 'sunset'),
+            event('bike3-6', 'duel', 'frost_harbor', 'Sable Frost', 'She never makes a mistake. Be better.', 'rain')
+        ]
+    },
+    {
+        id: 'bike4', league: 'BIKE', name: 'THE NINTH CORNER', requires: 34,
+        crew: { name: 'THE SUMMIT', colour: '#f2c27b', boss: { name: 'Kade Rook', who: 'kade', paint: 0x20262e, style: 'ace', vehicleId: 'bike_vector', prize: 25000 } },
+        story: 'Kade Rook holds the record on a road nobody is allowed to ride. You are about to open it again.',
+        events: [
+            event('bike4-1', 'race', 'riverside_sprint', 'River Run', 'Two long laps against the Summit crew.', 'sunset', { laps: 2 }),
+            event('bike4-2', 'takedown', 'rovers_rift', 'Off the Mountain', 'They want you gone. Return the feeling.', 'day', { targets: [3, 5, 7], timeLimit: 130 }),
+            event('bike4-3', 'pursuit', 'highway_ring', 'Midnight Ring', 'Rain, police, and two kilometres flat out.', 'nightRain'),
+            event('bike4-4', 'race', 'ember_crater', 'Ashfall Ring', 'Win here and you name the final.', 'sunset'),
+            event('bike4-5', 'timeTrial', 'kestrel_tt', 'The Kestrel, Alone', 'Fifteen corners. They have let you in for one morning.', 'day'),
+            event('bike4-6', 'duel', 'kestrel_tt', 'Kade Rook', 'The Kestrel TT, open again after five years.', 'sunset')
         ]
     }
 ];
 
+export const leagueTiers = (league) => CAREER_TIERS.filter((tier) => tier.league === league);
+
+// Events of the first career (one mixed league) that live on in the new ones, so an existing
+// save keeps those stars (see state/profile.js).
+export const LEGACY_EVENTS = {
+    'street-1': 'bike1-1', 'street-3': 'bike1-3', 'street-4': 'bike1-4', 'street-5': 'bike1-5', 'street-6': 'bike1-6', 'street-2': 'bike1-2',
+    'club-1': 'car1-1', 'club-4': 'car2-2', 'club-5': 'car1-5', 'club-6': 'car1-6', 'pro-1': 'bike2-1', 'pro-4': 'bike2-4', 'pro-6': 'bike2-6', 'pro-3': 'bike2-2',
+    'pro-5': 'car3-3', 'elite-1': 'car3-1', 'elite-4': 'bike3-2', 'elite-6': 'car3-6', 'elite-5': 'car2-1', 'legend-1': 'car3-4', 'legend-2': 'car4-4', 'legend-3': 'car4-2', 'legend-5': 'car4-3', 'legend-6': 'car4-6'
+};
+export const LEGACY_BOSSES = { street: 'bike1', club: 'car1', pro: 'bike2', elite: 'car3', legend: 'car4' };
+
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1, 0];
 
+// Three cups in each league.
 export const CUPS = [
-    { id: 'harbour', name: 'HARBOUR CUP', tier: 0, prize: 4000, tracks: ['harbour_docks', 'coral_bay', 'park_boulevard'], blurb: 'Three quick rounds by the water. A first trophy for a new name.' },
-    { id: 'city-lights', name: 'CITY LIGHTS CUP', tier: 1, prize: 8000, tracks: ['downtown_circuit', 'industrial_zone', 'hillside_suburbs', 'park_boulevard'], blurb: 'Four rounds across the city districts.' },
-    { id: 'sprint', name: 'SPRINT SERIES', tier: 1, prize: 9000, tracks: ['riverside_sprint', 'highway_ring', 'crosstown_sprint'], blurb: 'Three long, fast rounds: two single-lap sprints across the city and the ring road between them.' },
-    { id: 'highland', name: 'HIGHLAND CUP', tier: 2, prize: 13000, tracks: ['rovers_rift', 'canyon_springs', 'jungle_falls', 'frost_harbor'], blurb: 'Out of town, over the crests and off the ramps.' },
-    { id: 'crown', name: 'CROWN SERIES', tier: 4, prize: 25000, tracks: ['highway_ring', 'ember_crater', 'rivet_factory', 'downtown_circuit', 'hillside_suburbs'], blurb: 'Five rounds against the best in the league.' }
+    { id: 'city-lights', league: 'CAR', name: 'CITY LIGHTS CUP', tier: 'car1', prize: 6000, tracks: ['downtown_circuit', 'industrial_zone', 'harbour_docks'], conditions: ['night', 'nightRain', 'sunset'], blurb: 'Three rounds across the city districts after dark.' },
+    { id: 'sprint', league: 'CAR', name: 'SPRINT SERIES', tier: 'car2', prize: 11000, tracks: ['riverside_sprint', 'highway_ring', 'crosstown_sprint'], conditions: ['day', 'sunset', 'rain'], blurb: 'Three long, fast rounds: two city sprints and the ring road between them.' },
+    { id: 'crown', league: 'CAR', name: 'CROWN SERIES', tier: 'car4', prize: 25000, tracks: ['harbour_gp', 'ember_crater', 'rivet_factory', 'hillside_suburbs', 'meridian_gp'], conditions: ['night', 'sunset', 'rain', 'day', 'day'], blurb: 'Five rounds against the best drivers in the league.' },
+    { id: 'harbour', league: 'BIKE', name: 'HARBOUR CUP', tier: 'bike1', prize: 6000, tracks: ['harbour_docks', 'coral_bay', 'park_boulevard'], conditions: ['sunset', 'day', 'day'], blurb: 'Three quick rounds by the water. A first trophy for a new name.' },
+    { id: 'highland', league: 'BIKE', name: 'HIGHLAND CUP', tier: 'bike2', prize: 12000, tracks: ['rovers_rift', 'canyon_springs', 'jungle_falls', 'frost_harbor'], conditions: ['day', 'sunset', 'rain', 'day'], blurb: 'Out of town, over the crests and off the ramps.' },
+    { id: 'kestrel', league: 'BIKE', name: 'KESTREL TROPHY', tier: 'bike4', prize: 25000, tracks: ['sunset_shores', 'ember_crater', 'serpent_pass', 'riverside_sprint', 'kestrel_tt'], conditions: ['sunset', 'sunset', 'day', 'day', 'day'], blurb: 'Five road courses, ending on the greatest of them.' }
 ];
 
 // Vehicle prices. Starters are free; a boss vehicle is also handed over for winning the duel.
@@ -158,14 +204,17 @@ export const UPGRADE_PRICES = [500, 1000, 1800, 2800, 4000];
 
 // ----------------------------------------------------------------------------- lookups
 
-export const ALL_EVENTS = CAREER_TIERS.flatMap((tier, tierIndex) => tier.events.map((item, index) => ({ ...item, tierIndex, index })));
+export const ALL_EVENTS = CAREER_TIERS.flatMap((tier, tierIndex) => tier.events.map((item, index) => ({ ...item, tierIndex, level: tierIndex % 4, index })));
 export const findEvent = (id) => ALL_EVENTS.find((item) => item.id === id) || null;
 export const trackById = (id) => ROAD_TRACKS.find((item) => item.id === id) || ROAD_TRACKS[0];
 
 export const totalStars = (stars = {}) => Object.values(stars).reduce((sum, value) => sum + (value || 0), 0);
-export const tierUnlocked = (tierIndex, stars) => totalStars(stars) >= CAREER_TIERS[tierIndex].requires;
+export const tierById = (id) => CAREER_TIERS.find((tier) => tier.id === id) || null;
+// Each league counts its own stars: racing cars never opens a bike chapter.
+export const leagueStars = (league, stars = {}) => ALL_EVENTS.reduce((sum, item) => sum + (item.vehicleType === league ? stars[item.id] || 0 : 0), 0);
+export const tierUnlocked = (tierIndex, stars) => leagueStars(CAREER_TIERS[tierIndex].league, stars) >= CAREER_TIERS[tierIndex].requires;
 export const tierStars = (tierIndex, stars = {}) => CAREER_TIERS[tierIndex].events.reduce((sum, item) => sum + (stars[item.id] || 0), 0);
-export const cupUnlocked = (cup, stars) => tierUnlocked(cup.tier, stars);
+export const cupUnlocked = (cup, stars) => tierUnlocked(CAREER_TIERS.findIndex((tier) => tier.id === cup.tier), stars);
 
 // Driver level from experience points: each level needs a little more than the last.
 export function driverLevel(xp = 0) {
@@ -177,6 +226,14 @@ export function driverLevel(xp = 0) {
 }
 
 // ----------------------------------------------------------------------------- race setup
+
+// How quick and how rough a field is, by league and chapter (0-3), tuned with
+// tools/sim/difficulty.mjs. An all-car pack leans on you much harder than bikes do, so it
+// starts slower and politer.
+const fieldFor = (league, level) => (league === 'CAR'
+    ? { pace: 0.85 + 0.062 * level, power: 0.885 + 0.078 * level, temper: 0.45 + 0.17 * level }
+    : { pace: 0.92 + 0.056 * level, power: 0.96 + 0.066 * level, temper: 0.7 + 0.1 * level });
+const calm = (entry, temper) => ({ ...entry, profile: { ...entry.profile, aggression: entry.profile.aggression * temper, hunter: entry.profile.hunter * Math.max(0, temper * 1.6 - 0.6) } });
 
 const rival = (entry, tweak = {}, vehicleType = null, index = 0) => {
     const style = DRIVING_STYLES[entry.style];
@@ -201,7 +258,7 @@ export const TRACK_PAR = {
     canyon_springs: 24.2, coral_bay: 23.8, downtown_circuit: 29.4, ember_crater: 31.2, frost_harbor: 24.2,
     harbour_docks: 26.5, highway_ring: 35.7, hillside_suburbs: 31.5, industrial_zone: 34.1, jungle_falls: 28.9,
     park_boulevard: 25.4, rivet_factory: 30.2, rovers_rift: 35.4, sunset_shores: 20.4,
-    crosstown_sprint: 63.1, riverside_sprint: 46.0
+    crosstown_sprint: 63.1, riverside_sprint: 46.0, meridian_gp: 53.0, harbour_gp: 53.0, kestrel_tt: 64.0, serpent_pass: 64.5
 };
 
 // Target times for a time trial, as [one star, two stars, three stars] in seconds. Par is a
@@ -209,12 +266,13 @@ export const TRACK_PAR = {
 // margins tighten by 3% a tier.
 export function trialTargets(item) {
     const par = TRACK_PAR[item.trackId] * eventLaps(item) + 5;
-    const tighten = item.tierIndex * 0.03;
+    const tighten = item.level * 0.035;
     return [1.32, 1.16, 1.06].map((margin) => Math.round(par * (margin - tighten)));
 }
 
 export function eventLaps(item) {
     const track = trackById(item.trackId);
+    if (item.laps) return item.laps;
     if (item.type === 'timeTrial' || item.type === 'duel') return Math.min(2, track.laps);
     return track.laps;
 }
@@ -223,12 +281,12 @@ export function eventLaps(item) {
 export function eventRace(item) {
     const tier = CAREER_TIERS[item.tierIndex];
     const boss = { ...tier.crew.boss, crew: tier.crew.name };
-    const pace = 0.9 + 0.045 * item.tierIndex;
-    const power = 0.94 + 0.055 * item.tierIndex;
-    const vehicleType = item.vehicleType || 'CAR';
-    const field = ROSTER.map((entry, index) => rival(entry, {}, vehicleType, index));
-    const bossRival = rival(boss, { skill: 0.03, power: 1.04 }, vehicleType, 0);
-    const base = { type: item.type, vehicleType, laps: eventLaps(item), pace, power, targets: item.targets };
+    const vehicleType = item.vehicleType;
+    const { pace: quick, power: strong, temper } = fieldFor(vehicleType, item.level);
+    const pace = quick * (item.ease || 1), power = strong * (item.ease || 1);
+    const field = ROSTER.map((entry, index) => calm(rival(entry, {}, vehicleType, index), temper));
+    const bossRival = rival(boss, vehicleType === 'CAR' ? { skill: 0.035, power: 1.05 + 0.015 * item.level } : { skill: 0.05, power: 1.09 + 0.012 * item.level }, vehicleType, 0);
+    const base = { type: item.type, vehicleType, condition: item.condition, level: item.level, laps: eventLaps(item), pace, power, targets: item.targets };
     switch (item.type) {
         case 'timeTrial':
             return { ...base, rivals: [], targets: trialTargets(item) };
@@ -243,15 +301,26 @@ export function eventRace(item) {
         case 'pursuit':
             return { ...base, rivals: POLICE_UNITS.map((unit, index) => rival(unit, { power: 1.1 }, vehicleType, index)), playerSlot: 0 };
         default:
-            return { ...base, rivals: [rival(boss, { skill: 0.01 }, vehicleType), ...field.slice(1)] };
+            return { ...base, rivals: [calm(rival(boss, { skill: 0.01 }, vehicleType), temper), ...field.slice(1, item.field || field.length)] };
     }
 }
 
-// A cup round is a plain race at the cup's tier.
-export function cupRace(cup) {
-    const pace = 0.9 + 0.045 * cup.tier;
-    return { type: 'race', pace, power: 0.94 + 0.055 * cup.tier, rivals: ROSTER.map((entry) => rival(entry)) };
+// A cup round is a plain race at its chapter's level, in the cup's own league.
+export function cupRace(cup, round = 0) {
+    const level = CAREER_TIERS.findIndex((tier) => tier.id === cup.tier) % 4;
+    return { type: 'race', vehicleType: cup.league, condition: cup.conditions?.[round], level, pace: fieldFor(cup.league, level).pace, power: fieldFor(cup.league, level).power,
+        rivals: ROSTER.map((entry, index) => calm(rival(entry, {}, cup.league, index), fieldFor(cup.league, level).temper)) };
 }
+
+// Quick Race: a grid of the player's own class, or a mixed one if the player chose that.
+export function quickRace({ vehicleType, mixed = false, condition = null }) {
+    const machines = (index) => (mixed ? (index % 2 ? 'BIKE' : 'CAR') : vehicleType);
+    return { type: 'race', vehicleType: mixed ? null : vehicleType, mixed, condition, rivals: ROSTER.map((entry, index) => rival(entry, {}, machines(index), index >> (mixed ? 1 : 0))) };
+}
+
+// True when every machine on the grid is the class the race is for. Mixed grids are only ever
+// legal where the race says so.
+export const gridIsPure = (race) => race.mixed === true || race.rivals.every((entry) => vehicleById(entry.vehicleId).type === race.vehicleType);
 
 // ----------------------------------------------------------------------------- scoring
 
@@ -292,6 +361,6 @@ export function scoreEvent(item, result) {
 }
 
 // Credits for newly earned stars: later tiers pay more.
-export const starBonus = (item, newStars) => newStars * 400 * (item.tierIndex + 1);
+export const starBonus = (item, newStars) => newStars * 450 * (item.level + 1);
 
 export const vehicleById = (id) => ROAD_VEHICLES.find((item) => item.id === id) || ROAD_VEHICLES[0];

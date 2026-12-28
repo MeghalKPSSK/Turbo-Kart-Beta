@@ -204,8 +204,8 @@ export class CoinField {
         this.hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
         this.position = new THREE.Vector3();
         this.axis = new THREE.Vector3(0, 1, 0);
-        // Disc is 1.04 m across; make it a clearly readable 1.9 m coin.
-        this.coinScale = 1.9;
+        // Disc is 1.04 m across; drawn a little larger so it reads at speed.
+        this.coinScale = 1.2;
         this.update(0, 0);
     }
 

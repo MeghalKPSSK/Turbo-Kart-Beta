@@ -1,4 +1,4 @@
-// Player settings: volume, graphics quality, touch controls and key bindings.
+// Player settings: volumes, graphics quality, touch controls and key bindings.
 
 const SETTINGS_KEY = 'turbo-road-league-settings-v1';
 // Bumped when the default keys change, so saved defaults follow and custom keys are kept.
@@ -33,9 +33,10 @@ export const DEFAULT_KEYS = {
 
 // What each graphics level costs the renderer.
 export const QUALITY_LEVELS = {
-    low: { label: 'Low', detail: 'No shadows, lower resolution. For phones and older laptops.', pixelRatio: 1, antialias: false, shadows: 0, particles: 0.5, bloom: false },
-    medium: { label: 'Medium', detail: 'Soft shadows at a moderate resolution.', pixelRatio: 1.5, antialias: true, shadows: 1024, particles: 0.8, bloom: true },
-    high: { label: 'High', detail: 'Sharp shadows and full resolution.', pixelRatio: 1.75, antialias: true, shadows: 2048, particles: 1, bloom: true }
+    low: { label: 'Low', detail: 'No shadows, lower resolution. For phones and older laptops.', pixelRatio: 1, antialias: false, shadows: 0, particles: 0.5, bloom: false, probes: 0 },
+    medium: { label: 'Medium', detail: 'Soft shadows, ambient occlusion and film grading.', pixelRatio: 1.25, antialias: true, shadows: 1024, particles: 0.8, bloom: true, probes: 6 },
+    high: { label: 'High', detail: 'Sharp shadows, wet-road reflections, motion blur.', pixelRatio: 1.5, antialias: true, shadows: 2048, particles: 1, bloom: true, probes: 10 },
+    ultra: { label: 'Ultra', detail: 'Everything at full resolution. For a strong graphics card.', pixelRatio: 2, antialias: true, shadows: 4096, particles: 1.3, bloom: true, probes: 16, fullAO: true }
 };
 
 export const TOUCH_MODES = {
@@ -46,7 +47,7 @@ export const TOUCH_MODES = {
 
 const cloneKeys = (keys) => Object.fromEntries(ACTIONS.map(({ id }) => [id, [...(keys?.[id] || DEFAULT_KEYS[id])]]));
 
-export const defaultSettings = () => ({ volume: 0.8, quality: 'high', touch: 'auto', assist: true, keys: cloneKeys(DEFAULT_KEYS) });
+export const defaultSettings = () => ({ volume: 0.8, voice: 0.9, music: 0.55, subtitles: true, quality: 'high', touch: 'auto', assist: true, keys: cloneKeys(DEFAULT_KEYS) });
 
 // Version 1 defaults were Shift = nitro and Space = drift. A save that still has exactly those
 // moves to the new defaults; anything the player rebound is left alone.
@@ -66,6 +67,9 @@ export function loadSettings() {
             const base = defaultSettings();
             return {
                 volume: Number.isFinite(stored.volume) ? Math.min(1, Math.max(0, stored.volume)) : base.volume,
+                voice: Number.isFinite(stored.voice) ? Math.min(1, Math.max(0, stored.voice)) : base.voice,
+                music: Number.isFinite(stored.music) ? Math.min(1, Math.max(0, stored.music)) : base.music,
+                subtitles: stored.subtitles !== false,
                 quality: QUALITY_LEVELS[stored.quality] ? stored.quality : base.quality,
                 touch: TOUCH_MODES[stored.touch] ? stored.touch : base.touch,
                 assist: stored.assist !== false,

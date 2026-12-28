@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { keyLabel } from '../state/settings';
+import { CAST } from '../game/data/story';
 import './RaceHUD.css';
 
 function formatGap(gap) {
@@ -42,7 +43,12 @@ function NitroBar({ value, active }) {
 
 const HINTS = [['accelerate', 'ACCEL'], ['brake', 'BRAKE / REVERSE'], ['left', 'LEFT'], ['right', 'RIGHT'], ['boost', 'NITRO'], ['drift', 'HANDBRAKE'], ['reset', 'RESET']];
 
-function RaceHUD({ hud, vehicle, eventLabel, eventTitle, minimapPath, keys, showKeys = true, onPause }) {
+function Radio({ line }) {
+    const who = CAST[line.who];
+    return <div className={`hud-radio ${line.who === 'police' ? 'police' : ''}`} aria-live="polite"><i><u /><u /><u /><u /></i><div><b>{who.name}</b><span>{line.text}</span></div></div>;
+}
+
+function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minimapPath, keys, showKeys = true, onPause }) {
     const rows = hud.leaderboard || [];
     const playerIndex = rows.findIndex((row) => row.isPlayer);
     const visible = rows.slice(0, 5);
@@ -80,6 +86,7 @@ function RaceHUD({ hud, vehicle, eventLabel, eventTitle, minimapPath, keys, show
             {hud.banner && (
                 <div className={`hud-banner ${hud.banner.kind}`}><b>{hud.banner.text}</b><span>{hud.banner.sub}</span></div>
             )}
+            {hud.radio && subtitles && <Radio line={hud.radio} />}
             {hud.airtime && <div className="hud-air">AIRBORNE · {hud.airTime.toFixed(1)}s</div>}
 
             <aside className="hud-leaderboard">

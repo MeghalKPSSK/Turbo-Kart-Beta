@@ -35,7 +35,7 @@ export default function GarageScreen({ profile, continueLabel, vehicle, paint, c
     const credits = profile.credits;
     const owned = ownsVehicle(profile, vehicle.id);
     const price = VEHICLE_PRICES[vehicle.id] ?? 0;
-    const bossTier = CAREER_TIERS.find((tier) => tier.crew.boss.vehicleId === vehicle.id);
+    const bossTier = CAREER_TIERS.find((tier) => tier.crew.boss.vehicleId === vehicle.id && !tier.crew.boss.prize);
     return (
         <section className="setup-screen garage-screen">
             <SetupHeader back="BACK" onBack={onBack} eyebrow="BUILD YOUR MACHINE" title="THE GARAGE"><Wallet profile={profile} /></SetupHeader>
@@ -49,7 +49,7 @@ export default function GarageScreen({ profile, continueLabel, vehicle, paint, c
                 <div className="garage-controls">
                     <div className="section-kicker">01 / CHOOSE YOUR CLASS</div>
                     {lockedCategory
-                        ? <div className="garage-class-lock">CAREER EVENT CLASS · {lockedCategory} RACE</div>
+                        ? <div className="garage-class-lock">{lockedCategory === 'CAR' ? 'CARS' : 'BIKES'} ONLY · THIS EVENT BELONGS TO THE {lockedCategory === 'CAR' ? 'CAR' : 'BIKE'} LEAGUE</div>
                         : <div className="segmented-control">
                             {['BIKE', 'CAR'].map((item) => <button key={item} className={category === item ? 'active' : ''} onClick={() => onCategory(item)}>{item === 'BIKE' ? 'BIKES' : 'CARS'}</button>)}
                         </div>}

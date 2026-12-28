@@ -2,11 +2,9 @@ import * as THREE from 'three';
 import { hangSigns } from './roadDressing.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { loadProgress } from '../loadProgress.js';
+import { applyAtmosphere } from './atmosphere.js';
+import { createFilm, wetRoad } from './film.js';
 
 // The look of the city routes. The Blender export carries geometry, UVs in metres and named
 // materials only; this module dresses it at load time with photographic surface textures,
@@ -131,7 +129,7 @@ function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ff
             const isLit = random() < lit;
             const gradient = c.createLinearGradient(wx, wy, wx, wy + wh);
             if (isLit) {
-                const warmPool = random() < 0.82 ? LIT_COLOURS.slice(0, 5) : LIT_COLOURS.slice(5);
+                const warmPool = random() < 0.965 ? LIT_COLOURS.slice(0, 5) : LIT_COLOURS.slice(5);
                 const warm = warmPool[Math.floor(random() * warmPool.length)];
                 gradient.addColorStop(0, warm);
                 gradient.addColorStop(1, '#b98a4e');
@@ -186,29 +184,29 @@ function poolTexture() {
     return texture;
 }
 
-async function buildMaterials(anisotropy) {
+async function buildMaterials(anisotropy, condition) {
     const plain = (color, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const [asphalt, pavement, block, kerb, barrier, roof, grass, brick, concrete, plaster] = await Promise.all([
-                // Lower roughness and a trace of metallic response catch the city lights on
-                // the road, like a recently rained-on street, without making it a mirror.
-                surface('asphalt', anisotropy, { color: 0x9a9da4, repeat: 2, roughness: 0.62, metalness: 0.12 }),
+                surface('asphalt', anisotropy, { color: 0x9a9da4, repeat: 2, roughness: 0.92, metalness: 0 }),
         surface('pavement', anisotropy),
         surface('concrete', anisotropy, { color: 0x6f7377 }),
         surface('concrete', anisotropy, { color: 0xb9b6ae }),
         surface('concrete', anisotropy, { color: 0xd2cfc6 }),
         surface('concrete', anisotropy, { color: 0x3c4046 }),
-        surface('grass', anisotropy, { color: 0xb4c49a }),
+        surface('grass', anisotropy, { color: 0x86a860 }),
         loadImage('brick_diff'), loadImage('concrete_diff'), loadImage('plaster_diff')
     ]);
     const facade = (wall, options, extra = {}) => {
         const textures = facadeTextures(wall, options);
         for (const t of Object.values(textures)) t.anisotropy = anisotropy;
-        return new THREE.MeshStandardMaterial({ ...textures, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 2.0, ...extra });
+        return new THREE.MeshStandardMaterial({ ...textures, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1.25 * condition.windows, ...extra });
     };
     // The ground slabs under the city blocks overlap the carriageway where streets meet. They
     // take the road's own wet tarmac, and are drawn just behind it, so the road, its markings
     // and the kerbs always win and no bare patch shows across the lanes.
+    wetRoad(asphalt, condition.wet);
     const slab = asphalt.clone();
+    wetRoad(slab, condition.wet);
     slab.polygonOffset = true;
     slab.polygonOffsetFactor = 3;
     slab.polygonOffsetUnits = 12;
@@ -219,7 +217,7 @@ async function buildMaterials(anisotropy) {
     marking.polygonOffsetUnits = -2;
     const checker = (color) => Object.assign(plain(color, 0.7), { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const pool = new THREE.MeshBasicMaterial({
-        map: poolTexture(), transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false,
+        map: poolTexture(), transparent: true, opacity: 0.24 * condition.lamps, blending: THREE.AdditiveBlending, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true
     });
     return {
@@ -232,7 +230,7 @@ async function buildMaterials(anisotropy) {
         Barrier_Concrete: barrier,
         Roof: roof,
         Lamp_Pole: plain(0x1b1d20, 0.45, 0.7),
-        Lamp_Glow: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0xffd9a0, emissiveIntensity: 9 }),
+        Lamp_Glow: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0xffd2a0, emissiveIntensity: 11 * condition.lamps }),
         Lamp_Pool: pool,
         Start_Gate: plain(0x16181b, 0.4, 0.6),
         Start_Checker_Dark: checker(0x0b0b0b),
@@ -413,13 +411,13 @@ export function plantTrees(scene, trees, species, { shadows, detailed, tint = nu
     };
 }
 
-export async function createCityLook({ renderer, scene, camera, trackScene, meta, quality, sun, hemisphere, fill }) {
+export async function createCityLook({ renderer, scene, camera, trackScene, meta, quality, condition, sun, hemisphere, fill }) {
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const wait = (promise) => loadProgress.track(promise);
     const [materials, environment, backdrop, ...treeModels] = await Promise.all([
-        wait(buildMaterials(anisotropy)),
-        wait(loadSky()),
-        wait(loadBackdrop()),
+        wait(buildMaterials(anisotropy, condition)),
+        wait(loadSky(condition.sky)),
+        wait(loadBackdrop(condition.sky)),
         ...TREE_SPECIES.flatMap((name) => [wait(loadModel(name)), wait(loadModel(`${name}_far`))])
     ]);
 
@@ -434,76 +432,44 @@ export async function createCityLook({ renderer, scene, camera, trackScene, meta
         material.name = object.material.name;       // the physics still finds the road by name
         object.material = material;
         if (name === 'Lamp_Pool' || name === 'Lamp_Glow') { object.castShadow = false; object.receiveShadow = false; }
-        if (name === 'Lamp_Pool') object.renderOrder = 2;
+        // The light on the road is laid along the road itself (see trackside.js).
+        if (name === 'Lamp_Pool') object.visible = false;
         if (name === 'Ground_Block' || name === 'Track_Asphalt' || name === 'Ground_Grass') object.castShadow = false;
         replaced.push(material);
     });
 
-    // Sky: the HDR lights the scene and feeds reflections, the tone-mapped photo is what you see.
-    const generator = new THREE.PMREMGenerator(renderer);
-    environment.mapping = THREE.EquirectangularReflectionMapping;
-    const envMap = generator.fromEquirectangular(environment).texture;
-    generator.dispose();
-    const background = new THREE.Texture(backdrop);
-    background.mapping = THREE.EquirectangularReflectionMapping;
-    background.colorSpace = THREE.SRGBColorSpace;
-    background.needsUpdate = true;
-    const previous = { environment: scene.environment, background: scene.background, fog: scene.fog, exposure: renderer.toneMappingExposure };
-    scene.environment = envMap;
-    scene.environmentIntensity = 1.5;
-    scene.background = background;
-    scene.backgroundIntensity = 1.0;
-    scene.fog = new THREE.Fog(0x7f8ea3, 260, 950);
-    renderer.toneMappingExposure = 1.2;
-
-    // Dusk: the sky does most of the lighting; a low, soft key gives shape and shadows.
-    hemisphere.color.set(0x9db4d6);
-    hemisphere.groundColor.set(0x3b3a38);
-    hemisphere.intensity = 0.55;
-    sun.color.set(0xffc9a0);
-    sun.intensity = 1.5;
-    fill.color.set(0x8fb0e0);
-    fill.intensity = 0.35;
+    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: 0xb4c4d2, fog: [200, 1050] });
 
     const species = TREE_SPECIES.map((_, index) => ({ near: treeParts(treeModels[index * 2]), far: treeParts(treeModels[index * 2 + 1]) }));
     const trees = plantTrees(scene, meta.trees || [], species,
-        { shadows: quality.shadows > 0, detailed: quality.particles >= 0.8 });
+        { shadows: quality.shadows > 0, detailed: quality.particles >= 0.8, horizon: meta.open ? 900 : 0 });
+    // Circuits in open country get hills on the horizon, dressed like the scenic circuits.
+    const backdropHills = meta.open ? await (await import('./scenicLook.js')).raiseHills(scene, meta, anisotropy) : null;
 
     // Blade signs on the building fronts along the route.
-    const signs = hangSigns(scene, trackScene, meta);
+    const signs = hangSigns(scene, trackScene, meta, { glow: 0.35 + 0.65 * condition.windows });
 
-    // Bloom makes the lamps and lit windows glow. It needs its own multisampled target.
-    let composer = null;
-    if (quality.bloom !== false && quality.shadows > 0) {
-        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: quality.antialias ? 4 : 0 });
-        composer = new EffectComposer(renderer, target);
-        composer.addPass(new RenderPass(scene, camera));
-        composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.52, 0.62, 0.82));
-        composer.addPass(new OutputPass());
-    }
+    const film = quality.bloom !== false && quality.shadows > 0
+        ? createFilm({ renderer, scene, camera, quality, condition, bloom: condition.lamps > 0.9 ? [0.34, 0.65, 1.0] : [0.24, 0.6, 1.0] }) : null;
 
     return {
-        // Where the key light sits relative to the player (low in the west).
-        sunOffset: new THREE.Vector3(-150, 95, 60),
+        film,
+        envMap: atmosphere.envMap,
+        sunOffset: atmosphere.sunOffset,
         update() { trees.update(camera); },
-        render() { if (composer) composer.render(); else renderer.render(scene, camera); },
-        resize(width, height) { composer?.setSize(width, height); },
-        setPixelRatio(ratio) { composer?.setPixelRatio(ratio); },
+        render() { if (film) film.render(); else renderer.render(scene, camera); },
+        resize(width, height) { film?.resize(width, height); },
+        setPixelRatio(ratio) { film?.setPixelRatio(ratio); },
         dispose() {
+            film?.dispose();
             trees.dispose();
             signs.dispose();
-            composer?.dispose();
-            envMap.dispose();
-            background.dispose();
+            backdropHills?.dispose();
+            atmosphere.dispose();
             for (const material of new Set(replaced)) {
                 for (const key of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) material[key]?.dispose();
                 material.dispose();
             }
-            scene.environment = previous.environment;
-            scene.background = previous.background;
-            scene.fog = previous.fog;
-            renderer.toneMappingExposure = previous.exposure;
         }
     };
 }

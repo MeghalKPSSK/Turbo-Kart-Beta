@@ -109,6 +109,29 @@ CITY_ROUTES = {
         "seed": 83, "radius": 80.0, "hills": 1.8, "floors": [(0.7, 3, 6), (0.3, 7, 11)],
         "facades": ["Plaster", "Brick", "Plaster", "Glass"], "tree_gap": 16, "towers": 24,
     },
+    # Purpose-built circuits. "open" ones stand in countryside: grass all round, no street
+    # blocks or street lamps; `wood` is how many trees stand per 100 m of road on each side.
+    "meridian_gp": {
+        "corners": [(-420, -180), (260, -180), (420, -60), (300, 60), (380, 200), (140, 260), (60, 120),
+                    (-100, 60), (-160, 220), (-380, 240), (-480, 40)],
+        "start_edge": 0, "parks": [], "seed": 97, "radius": 48.0, "hills": 1.5, "open": True, "wood": 11, "towers": 26,
+    },
+    "harbour_gp": {
+        "corners": [(-280, -150), (210, -150), (210, -20), (350, -20), (350, 170), (130, 170), (130, 60),
+                    (-60, 60), (-60, 190), (-280, 190)],
+        "start_edge": 0, "parks": [(0, -1)], "seed": 103, "radius": 32.0, "hills": 0.35, "floors": [(0.5, 5, 10), (0.5, 12, 26)],
+        "facades": ["Glass", "Glass", "Concrete"], "lot": (24, 40), "tree_gap": 26, "towers": 54,
+    },
+    "kestrel_tt": {
+        "corners": [(-560, -160), (-260, -240), (-40, -140), (200, -230), (480, -180), (600, 20), (420, 120), (460, 300),
+                    (180, 330), (60, 180), (-140, 220), (-260, 380), (-480, 300), (-420, 120), (-620, 40)],
+        "start_edge": 0, "parks": [], "seed": 109, "radius": 72.0, "hills": 3.0, "open": True, "wood": 34, "towers": 0,
+    },
+    "serpent_pass": {
+        "corners": [(-300, -220), (120, -220), (270, -130), (100, -40), (-120, -60), (-230, 40), (-60, 130), (160, 80),
+                    (310, 180), (180, 310), (-120, 270), (-360, 270), (-430, 20)],
+        "start_edge": 0, "parks": [], "seed": 127, "radius": 40.0, "hills": 3.4, "open": True, "wood": 26, "towers": 0,
+    },
 }
 
 HILLS = 1.0
@@ -497,7 +520,12 @@ def build_city(track_id, spec):
         street.ribbon(mesh, outer, outer, 1.0, barrier, (2.0, 2.0), lift_b=0.11)
 
     # ---- pavement or park beyond the barrier ----------------------------
+    countryside = spec.get("open", False)
     for side in (1, -1):
+        if countryside:
+            # Level grass from the barrier out; the open ground beyond dips under the road.
+            street.ribbon(mesh, side * (WALL + 0.45), side * (WALL + 15.0), 0.06, grass, (5.0, 5.0))
+            continue
         ranges = parks[side]
         street.ribbon(mesh, side * (WALL + 0.45), side * 26.0, 0.11, pavement, (3.0, 3.0),
                       keep=lambda i, r=ranges: not in_ranges(i, r))
@@ -509,15 +537,19 @@ def build_city(track_id, spec):
     # ---- ground everywhere else -----------------------------------------
     xs = [p[0] for p in points]
     zs = [p[1] for p in points]
-    cell = 20.0
-    x0, x1 = min(xs) - 240, max(xs) + 240
-    z0, z1 = min(zs) - 240, max(zs) + 240
+    cell = 12.0 if countryside else 20.0
+    skirt = 420 if countryside else 240
+    x0, x1 = min(xs) - skirt, max(xs) + skirt
+    z0, z1 = min(zs) - skirt, max(zs) + skirt
     for ix in range(int((x1 - x0) / cell)):
         for iz in range(int((z1 - z0) / cell)):
             ax, az = x0 + ix * cell, z0 + iz * cell
             corners = [(ax, az), (ax + cell, az), (ax + cell, az + cell), (ax, az + cell)]
-            mesh.quad([(x, z, ground_height(x, z) - 0.04) for x, z in corners],
-                      [(x / 6.0, z / 6.0) for x, z in corners], block, (0, 0, 1))
+            drop = [0.04] * 4
+            if countryside:
+                drop = [0.1 + 1.9 * max(0.0, min(1.0, (WALL + 12.5 - route.clearance(x, z)) / 5.0)) for x, z in corners]
+            mesh.quad([(x, z, ground_height(x, z) - low) for (x, z), low in zip(corners, drop)],
+                      [(x / 6.0, z / 6.0) for x, z in corners], grass if countryside else block, (0, 0, 1))
 
     # ---- start line and gantry -------------------------------------------
     for cell_index in range(16):
@@ -534,7 +566,7 @@ def build_city(track_id, spec):
     # ---- street lamps -----------------------------------------------------
     lamps = []
     spacing = max(1, round(38.0 / SAMPLE_STEP))
-    for index in range(spacing // 2, count, spacing):
+    for index in range(spacing // 2, 0 if countryside else count, spacing):
         for side in (1, -1):
             if (index // spacing + (side > 0)) % 2:
                 continue        # alternate sides down the street
@@ -591,7 +623,7 @@ def build_city(track_id, spec):
 
     for side in (1, -1):
         for row, setback in enumerate((26.0, 60.0)):
-            index = rng.randint(0, 6)
+            index = count if countryside else rng.randint(0, 6)
             while index < count:
                 width = rng.uniform(*lot_range)
                 depth = rng.uniform(18, 28)
@@ -616,7 +648,7 @@ def build_city(track_id, spec):
             continue
         base = ground_height(*centre) - 0.5
         mesh.box(centre, (math.cos(angle * 3), math.sin(angle * 3)), rng.uniform(14, 26), rng.uniform(14, 24),
-                 base, base + rng.uniform(55, 150), facades[rng.choice(("Glass", "Concrete", "Glass"))], roof, FACADE_TILE)
+                 base, base + rng.uniform(55, 150) * (0.6 if countryside else 1.0), facades[rng.choice(("Glass", "Concrete", "Glass"))], roof, FACADE_TILE)
 
     # ---- trees: positions only; the game instances the scanned tree model ----
     trees = []
@@ -627,7 +659,7 @@ def build_city(track_id, spec):
 
     tree_metres = spec.get("tree_gap", 21.0)
     tree_gap = max(1, round(tree_metres / SAMPLE_STEP)) if tree_metres else count
-    for index in range(4, count if tree_metres else 0, tree_gap):
+    for index in range(4, count if tree_metres and not countryside else 0, tree_gap):
         for side in (1, -1):
             if in_ranges(index, parks[side]):
                 continue
@@ -641,10 +673,21 @@ def build_city(track_id, spec):
                     if route.clearance(x, z) > 21.5 and all(math.hypot(x - t["position"][0], z - t["position"][2]) > 6.5 for t in trees):
                         plant(x, z, rng.uniform(1.9, 3.3))
 
+    # Countryside: woods along the road, thinner at the start where the crowd stands.
+    if countryside:
+        for _ in range(int(spec["wood"] * 2 * route.length / 100)):
+            index = rng.randrange(count)
+            if (index < 170 or index > count - 90) and rng.random() < 0.8:
+                continue
+            x, z, _ = street.at(index, rng.choice((1, -1)) * (24 + 170 * rng.random() ** 1.35))
+            if route.clearance(x, z) > 23 and all(math.hypot(x - t["position"][0], z - t["position"][2]) > 5.5 for t in trees):
+                plant(x, z, rng.uniform(1.9, 3.4))
+
     # These are authored into the Blender mesh and ship with the city GLB; the runtime only
     # adds its lighting and materials. Spectators stay behind the barrier and face the road.
-    add_spectators(mesh, street, track_id, spec["seed"])
-    add_neon_race_signs(mesh, street, track_id)
+    if not countryside:
+        add_spectators(mesh, street, track_id, spec["seed"])
+        add_neon_race_signs(mesh, street, track_id)
 
     city = mesh.build(f"{track_id} - City")
 
@@ -670,7 +713,8 @@ def build_city(track_id, spec):
         "guardrailOffset": layout.GUARDRAIL_OFFSET,
         "forwardAxis": "+Z",
         "coordinateSystem": "Three.js Y-up, +Z forward; route lateral + is left",
-        "terrain": "City street grid with gentle gradients",
+        "terrain": "Open country" if countryside else "City street grid with gentle gradients",
+        "open": countryside,
         "route": [[round(x, 3), round(y, 3), round(z, 3)] for x, z, y in points],
         "start": {"position": [round(start_x, 3), round(start_y + 0.05, 3), round(start_z, 3)],
                   "tangent": [round(dx, 5), round(dz, 5)]},

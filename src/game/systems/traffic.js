@@ -261,6 +261,12 @@ export class TrafficSystem {
         for (const { lamps } of this.stalled) if (lamps) lamps.emissiveIntensity = flash;
     }
 
+    // Clears the road for the closing scene.
+    hide() {
+        for (const entry of this.vehicles) entry.group.visible = false;
+        for (const { group } of this.stalled) group.visible = false;
+    }
+
     dispose() {
         for (const entry of this.vehicles) {
             this.scene.remove(entry.group);

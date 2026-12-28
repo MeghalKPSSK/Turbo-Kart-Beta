@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ROAD_TRACKS, ROAD_VEHICLES } from './game/data/roadRacing';
-import { CUPS, EVENT_TYPES, cupRace, eventRace, findEvent, trackById } from './game/data/career';
+import { CAREER_TIERS, CUPS, EVENT_TYPES, LEAGUES, cupRace, eventRace, findEvent, quickRace, trackById } from './game/data/career';
+import { mentorOf, sceneAfter, scenesBefore } from './game/data/story';
+import { music, voice } from './game/audio/voice';
 import { RoadRaceGame, preloadRace } from './game/systems/RoadRaceGame';
 import { preloadCityLook } from './game/effects/cityLook';
+import { preloadTrackside } from './game/effects/trackside';
 import { abandonCup, applyRaceResult, buyUpgrade, buyVehicle, loadProfile, ownsVehicle, saveProfile, startCup } from './state/profile';
 import { QUALITY_LEVELS, loadSettings, saveSettings, wantsTouchControls } from './state/settings';
 import { useRaceInput } from './input/useRaceInput';
@@ -16,6 +19,7 @@ import RaceScreen from './screens/RaceScreen';
 import ResultScreen from './screens/ResultScreen';
 import RecordsScreen from './screens/RecordsScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import StoryScreen from './screens/StoryScreen';
 import './App.css';
 
 // Race phases in which the player's inputs are tracked (see useRaceInput).
@@ -27,9 +31,14 @@ export default function App() {
     // the cup in progress), 'quick' (any route) or 'garage' (just visiting the garage).
     const [mode, setMode] = useState('quick');
     const [eventId, setEventId] = useState(null);
-    const [category, setCategory] = useState('BIKE');
-    const [vehicleId, setVehicleId] = useState('bike_nightjar');
-    const [paint, setPaint] = useState(ROAD_VEHICLES[0].defaultPaint);
+    const [league, setLeague] = useState('CAR');
+    const [mixed, setMixed] = useState(false);
+    const [condition, setCondition] = useState(null);
+    const [sceneLine, setSceneLine] = useState(null);
+    const [sceneTitle, setSceneTitle] = useState(null);
+    const [category, setCategory] = useState('CAR');
+    const [vehicleId, setVehicleId] = useState('car_apex_gp');
+    const [paint, setPaint] = useState(ROAD_VEHICLES.find((item) => item.id === 'car_apex_gp').defaultPaint);
     const [trackId, setTrackId] = useState(ROAD_TRACKS[0].id);
     const [profile, setProfile] = useState(loadProfile);
     const [settings, setSettings] = useState(loadSettings);
@@ -62,6 +71,15 @@ export default function App() {
         gameRef.current?.setVolume(settings.volume);
         uiAudio.setVolume(settings.volume);
     }, [settings.volume]);
+    useEffect(() => { voice.setVolume(settings.voice); }, [settings.voice]);
+    useEffect(() => { music.setVolume(settings.music); }, [settings.music]);
+    // The theme plays in the menus, the darker piece under story scenes, and the races are left
+    // to the engines.
+    useEffect(() => {
+        if (screen !== 'race') music.play('theme');
+        else if (racePhase === 'loading') music.play('tension');
+        else if (racePhase !== 'scene') music.play(null);
+    }, [screen, racePhase]);
 
     // Fetch what every race needs while the player is still in the menus: first the physics
     // engine, then the city sky, textures and trees, then the vehicle models. Skipped when the
@@ -73,6 +91,7 @@ export default function App() {
             await preloadRace();
             if (cancelled) return;
             await preloadCityLook();
+            await preloadTrackside();
             if (!cancelled) preloadRace({ vehicles: true });
         }, 1500);
         return () => { cancelled = true; window.clearTimeout(timer); };
@@ -110,20 +129,30 @@ export default function App() {
 
     // Builds the race for the current mode with the vehicle chosen in the garage.
     const buildSetup = () => {
-        const machine = { vehicle, paint, upgrades: vehicleUpgrades };
+        const machine = { vehicle, paint, upgrades: vehicleUpgrades, mentor: mentorOf(vehicle.type) };
         if (mode === 'career') {
             const item = findEvent(eventId);
-            if (!item) return null;
+            if (!item || vehicle.type !== item.vehicleType) return null;
+            const tier = CAREER_TIERS[item.tierIndex];
+            const boss = tier.crew.boss;
+            const before = scenesBefore(item, profile.seen);
+            // Everybody who has a line, before or after: the boss first.
+            const extras = { ivy: 0xd54567, mara: 0xf1bd42 };
+            const speaking = new Set([...before.lines, ...sceneAfter(item, true)].map((line) => line.who));
+            const cast = [{ who: boss.who, paint: boss.paint }, ...Object.keys(extras).filter((who) => who !== boss.who && speaking.has(who)).map((who) => ({ who, paint: extras[who] }))];
             return { ...machine, mode, event: item, track: trackById(item.trackId), rules: eventRace(item),
-                label: `CAREER · ${EVENT_TYPES[item.type].label}`, title: item.name, rule: EVENT_TYPES[item.type].rule };
+                label: `${LEAGUES[item.vehicleType].name} · ${EVENT_TYPES[item.type].label}`, title: item.name, rule: EVENT_TYPES[item.type].rule,
+                story: { cast, rival: boss.name, before }, kicker: `CHAPTER ${item.level + 1} · ${tier.name}` };
         }
         if (mode === 'cup' && activeCup) {
+            if (vehicle.type !== activeCup.league) return null;
             const round = profile.activeCup.round;
             const cupTrack = trackById(activeCup.tracks[round]);
-            return { ...machine, mode, track: cupTrack, rules: cupRace(activeCup),
+            return { ...machine, mode, track: cupTrack, rules: cupRace(activeCup, round),
                 label: `${activeCup.name} · ROUND ${round + 1} OF ${activeCup.tracks.length}`, title: cupTrack.name, rule: 'Points for every finishing position. Most points after the last round takes the cup.' };
         }
-        return { ...machine, mode: 'quick', track, rules: null, label: 'TRL / OPEN SERIES', title: track.name, rule: '' };
+        return { ...machine, mode: 'quick', track, rules: quickRace({ vehicleType: vehicle.type, mixed, condition }),
+            label: mixed ? 'QUICK RACE · MIXED GRID' : `QUICK RACE · ${vehicle.type === 'CAR' ? 'CARS' : 'BIKES'}`, title: track.name, rule: '' };
     };
 
     // Also restarts: a new session number tears the running race down and builds a fresh one.
@@ -135,6 +164,8 @@ export default function App() {
         setLoadFraction(0);
         setRacePhase('loading');
         setCountdown(3);
+        setSceneLine(null);
+        setSceneTitle(null);
         setRaceSession((value) => value + 1);
         setScreen('race');
     }, []);
@@ -156,20 +187,43 @@ export default function App() {
             quality: QUALITY_LEVELS[settingsRef.current.quality],
             volume: settingsRef.current.volume,
             assist: settingsRef.current.assist,
-            onReady: (info) => {
+            story: setup.story,
+            mentor: setup.mentor,
+            onReady: async (info) => {
                 if (!live) return;
                 setMinimapPath(info?.minimapPath || []);
+                // Scenes first, if this event has any the player has not watched.
+                const before = setup.story?.before;
+                if (before?.lines.length && setup.scenes !== false) {
+                    setSceneTitle({ kicker: setup.kicker, name: setup.title });
+                    setRacePhase('scene');
+                    await gameRef.current?.playScene(before.lines, (line) => { if (live) setSceneLine(line); });
+                    if (!live) return;
+                    if (before.ids.length) setProfile((now) => ({ ...now, seen: [...new Set([...(now.seen || []), ...before.ids])] }));
+                }
+                setSceneTitle(null);
                 setRacePhase('countdown');
                 setCountdown(3);
             },
             onProgress: (fraction) => { if (live) setLoadFraction(fraction); },
             onHUD: (data) => { if (live) setHud(data); },
-            onFinish: (raceResult) => {
+            onFinish: async (raceResult) => {
                 if (!live) return;
                 const outcome = applyRaceResult(profileRef.current, raceResult, setup);
                 profileRef.current = outcome.profile;
                 setProfile(outcome.profile);
                 setResult({ ...raceResult, summary: outcome.summary });
+                const won = raceResult.position === 1 && !raceResult.busted;
+                const after = sceneAfter(setup.event, won);
+                if (after.length) {
+                    // The boss has something to say, there on the grid.
+                    music.play(won ? 'triumph' : 'tension', { loop: !won });
+                    setRacePhase('scene');
+                    await gameRef.current?.playScene(after, (line) => { if (live) setSceneLine(line); });
+                    if (!live) return;
+                    if (won) setProfile((now) => ({ ...now, seen: [...new Set([...(now.seen || []), after[0].id.replace(/-\d+$/, '')])] }));
+                } else if (setup.rules?.type === 'pursuit') gameRef.current?.signOff(raceResult.busted ? 'busted' : 'escaped');
+                else gameRef.current?.signOff(won || (outcome.summary.stars || 0) >= 2 ? 'win' : 'lose');
                 if (outcome.summary.mode === 'career') uiAudio.stars(outcome.summary.stars);
                 else uiAudio.finish(raceResult.position);
                 setRacePhase('results');
@@ -244,6 +298,9 @@ export default function App() {
     };
 
     // Where a race was entered from, for the quit and back buttons.
+    const advanceScene = useCallback(() => gameRef.current?.advanceScene(false), []);
+    const skipScene = useCallback(() => gameRef.current?.advanceScene(true), []);
+
     const lobby = setup?.mode === 'career' ? 'career' : setup?.mode === 'cup' ? 'cups' : 'courses';
 
     const continueFromResult = () => {
@@ -252,7 +309,7 @@ export default function App() {
             const cup = result.summary.cup.cup;
             const round = result.summary.cup.round;
             const cupTrack = trackById(cup.tracks[round]);
-            startRace({ ...setup, track: cupTrack, title: cupTrack.name, label: `${cup.name} · ROUND ${round + 1} OF ${cup.tracks.length}` });
+            startRace({ ...setup, track: cupTrack, rules: cupRace(cup, round), title: cupTrack.name, label: `${cup.name} · ROUND ${round + 1} OF ${cup.tracks.length}` });
             return;
         }
         setScreen(lobby);
@@ -262,13 +319,15 @@ export default function App() {
     // do this, so neither ever drops the player out of the game from a menu.
     const goBack = () => {
         if (screen === 'race') {
-            if (racePhase === 'running') pauseRace();
+            if (racePhase === 'scene') skipScene();
+            else if (racePhase === 'running') pauseRace();
             else if (racePhase === 'paused' || racePhase === 'error') exitRace(lobby);
             return;
         }
         if (screen === 'result') { continueFromResult(); return; }
         if (screen === 'garage') { setScreen(mode === 'career' ? 'career' : mode === 'cup' ? 'cups' : 'home'); return; }
         if (screen === 'courses') { setScreen('garage'); return; }
+        if (screen === 'story') { setScreen('career'); return; }
         if (screen !== 'home') setScreen('home');
     };
     const goBackRef = useRef(goBack);
@@ -314,6 +373,14 @@ export default function App() {
         if (item?.trackId) preloadRace({ trackId: item.trackId });
     };
 
+    // A cup belongs to a league: have one of its machines ready.
+    const enterCup = (cupId) => {
+        const wanted = CUPS.find((cup) => cup.id === cupId)?.league;
+        if (wanted && vehicle.type !== wanted) selectCategory(wanted);
+        else if (wanted) setCategory(wanted);
+        openGarage('cup');
+    };
+
     const selectCategory = (item) => {
         setCategory(item);
         const first = ROAD_VEHICLES.find((entry) => entry.type === item && ownsVehicle(profile, entry.id)) || ROAD_VEHICLES.find((entry) => entry.type === item);
@@ -331,11 +398,11 @@ export default function App() {
         <main ref={appShellRef} className={`app-shell ${screen === 'race' ? 'app-racing' : ''}`}>
             {screen === 'home' && (
                 <HomeScreen profile={profile} vehicle={vehicle} paint={paint} keys={settings.keys}
-                    onCareer={() => setScreen('career')} onCups={() => setScreen('cups')} onQuickRace={() => openGarage('quick')}
+                    onCareer={(id) => { setLeague(id); setScreen('career'); }} onCups={() => setScreen('cups')} onQuickRace={() => openGarage('quick')}
                     onGarage={() => openGarage('garage')} onRecords={() => setScreen('records')} onSettings={() => setScreen('settings')} />
             )}
             {screen === 'career' && (
-                <CareerScreen profile={profile} selectedId={eventId} onSelect={selectCareerEvent}
+                <CareerScreen key={league} profile={profile} league={league} onLeague={setLeague} onStory={() => setScreen('story')} selectedId={eventId} onSelect={selectCareerEvent}
                     onBack={() => setScreen('home')} onBuild={() => {
                         const item = findEvent(eventId);
                         if (item?.vehicleType) setCategory(item.vehicleType);
@@ -344,29 +411,31 @@ export default function App() {
             )}
             {screen === 'cups' && (
                 <CupsScreen profile={profile} onBack={() => setScreen('home')}
-                    onStart={(cupId) => { setProfile((current) => startCup(current, cupId)); openGarage('cup'); }}
-                    onContinue={() => openGarage('cup')} onAbandon={() => setProfile(abandonCup)} />
+                    onStart={(cupId) => { setProfile((current) => startCup(current, cupId)); enterCup(cupId); }}
+                    onContinue={() => enterCup(activeCup.id)} onAbandon={() => setProfile(abandonCup)} />
             )}
             {screen === 'garage' && (
-                <GarageScreen profile={profile} continueLabel={continueLabel} vehicle={vehicle} paint={paint} category={category} lockedCategory={mode === 'career' ? findEvent(eventId)?.vehicleType : null} upgrades={vehicleUpgrades}
+                <GarageScreen profile={profile} continueLabel={continueLabel} vehicle={vehicle} paint={paint} category={category} lockedCategory={mode === 'career' ? findEvent(eventId)?.vehicleType : mode === 'cup' ? activeCup?.league : null} upgrades={vehicleUpgrades}
                     onCategory={selectCategory} onVehicle={selectVehicle} onPaint={setPaint}
                     onUpgrade={(key) => { uiAudio.buy(); setProfile((current) => buyUpgrade(current, vehicleId, key)); }}
                     onBuy={(id) => { uiAudio.buy(); setProfile((current) => buyVehicle(current, id)); }}
                     onBack={() => setScreen(mode === 'career' ? 'career' : mode === 'cup' ? 'cups' : 'home')} onContinue={leaveGarage} />
             )}
             {screen === 'courses' && (
-                <CourseScreen profile={profile} chapter={null} storyStage={0} vehicle={vehicle} track={track} trackOptions={ROAD_TRACKS}
+                <CourseScreen profile={profile} vehicle={vehicle} track={track} mixed={mixed} condition={condition} onMixed={setMixed} onCondition={setCondition}
                     onTrack={(id) => { setTrackId(id); preloadRace({ trackId: id }); }} onBack={() => setScreen('garage')} onStart={launch} />
             )}
             {screen === 'race' && setup && (
                 <RaceScreen hostRef={gameHostRef} phase={racePhase} countdown={countdown} hud={hud} vehicle={setup.vehicle} track={setup.track}
                     label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} press={press}
-                    onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace()} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
+                    line={sceneLine} sceneTitle={sceneTitle} subtitles={settings.subtitles} onAdvance={advanceScene} onSkip={skipScene}
+                    onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace(setup && { ...setup, scenes: false })} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
             )}
             {screen === 'result' && result && (
-                <ResultScreen result={result} profile={profile} onContinue={continueFromResult} onRetry={() => startRace()}
+                <ResultScreen result={result} profile={profile} onContinue={continueFromResult} onRetry={() => startRace({ ...setup, scenes: false })}
                     onGarage={() => openGarage('garage')} onHome={() => setScreen('home')} />
             )}
+            {screen === 'story' && <StoryScreen profile={profile} league={league} onBack={() => setScreen('career')} />}
             {screen === 'records' && <RecordsScreen profile={profile} onBack={() => setScreen('home')} onRace={() => setScreen('career')} />}
             {screen === 'settings' && <SettingsScreen settings={settings} onChange={setSettings} onBack={() => setScreen('home')} />}
         </main>

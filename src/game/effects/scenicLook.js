@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { applyAtmosphere } from './atmosphere.js';
+import { createFilm, wetRoad } from './film.js';
 import { loadProgress } from '../loadProgress.js';
 import { carve, fillSea, makeCrags, paintLanes, raiseMountains, scatterProps, scatterRocks } from './roadDressing.js';
 import { TREE_SPECIES, loadBackdrop, loadImage, loadModel, loadSky, plantTrees, surface, tiled, treeParts } from './cityLook.js';
@@ -146,7 +144,19 @@ function terrainMaterial({ meadow, rock, snow, snowline, tint }) {
                 rockiness = max(rockiness, smoothstep(0.62, 0.8, crag + (1.0 - tn.y) * 1.7) * 0.9);
                 rock *= mix(0.62, 1.0, veins);
                 float snowiness = smoothstep(uSnowline - 22.0, uSnowline + 30.0, vTerrainPos.y + (patchy - 0.5) * 46.0 + (veins - 0.5) * 30.0) * smoothstep(0.3, 0.68, tn.y);
-                diffuseColor.rgb = mix(mix(meadow, rock, rockiness), snow, snowiness) * uTerrainTint;`);
+                diffuseColor.rgb = mix(mix(meadow, rock, rockiness), snow, snowiness) * uTerrainTint;
+                // Close up, the grain of the stone and turf; from afar it melts away.
+                float close = 1.0 - smoothstep(30.0, 150.0, length(vViewPosition));
+                vec3 grain = threeSided(tRock, vTerrainPos, w, 0.31);
+                diffuseColor.rgb *= mix(1.0, 0.55 + grain.g * 1.15, close * mix(0.45, 0.9, rockiness) * (1.0 - snowiness));
+                float relief = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                // The light and dark of the photograph also shape the surface.
+                vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+                vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+                float det = dot(sx, r1) * faceDirection;
+                vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * 1.6;
+                normal = normalize(abs(det) * normal - clamp(slope, -abs(det) * 1.2, abs(det) * 1.2));`);
     };
     return material;
 }
@@ -181,30 +191,22 @@ function smoothTerrain(mesh, crags) {
     welded.computeVertexNormals();
     welded.userData.smoothed = true;
     mesh.geometry = welded;
-    carve(mesh, crags);
+    carve(mesh, crags, { underRoad: true });
 }
 
-// Where the sun is in an equirectangular HDR sky: the direction of its brightest pixel.
-function sunDirection(texture) {
-    const { data, width, height } = texture.image;
-    const half = texture.type === THREE.HalfFloatType;
-    let best = -1;
-    let at = 0;
-    for (let i = 0; i < width * height; i += 3) {
-        const r = half ? THREE.DataUtils.fromHalfFloat(data[i * 4]) : data[i * 4];
-        const g = half ? THREE.DataUtils.fromHalfFloat(data[i * 4 + 1]) : data[i * 4 + 1];
-        if (r + g > best) { best = r + g; at = i; }
-    }
-    const u = (at % width) / width;
-    const v = Math.floor(at / width) / height;
-    const longitude = (u - 0.5) * Math.PI * 2;
-    const latitude = (0.5 - v) * Math.PI;
-    // Never lower than 25 degrees: a grazing sun would leave the whole road in shadow.
-    const lift = Math.max(latitude, 0.44);
-    return new THREE.Vector3(Math.cos(lift) * Math.cos(longitude), Math.sin(lift), Math.cos(lift) * Math.sin(longitude)).normalize();
+// A ring of hills around an open circuit of the city kind (see cityLook).
+export async function raiseHills(scene, meta, anisotropy) {
+    const heights = { kestrel_tt: 330, serpent_pass: 480, meridian_gp: 150 };
+    const images = await Promise.all(['meadow_diff', 'rock_diff', 'snow_diff'].map(loadImage));
+    const maps = images.map((image) => tiled(image, { color: true, anisotropy }));
+    const material = terrainMaterial({ meadow: maps[0], rock: maps[1], snow: maps[2], snowline: 10000, tint: [0.82, 0.95, 0.72] });
+    const xs = meta.route.map((point) => point[0]), zs = meta.route.map((point) => point[2]);
+    const span = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2;
+    const ring = raiseMountains(scene, meta, material, { height: heights[meta.id] ?? 260, inner: span + 60, outer: span + 1150 });
+    return { dispose() { ring.dispose(); material.dispose(); for (const map of maps) map.dispose(); } };
 }
 
-export async function createScenicLook({ renderer, scene, camera, trackScene, meta, quality, sun, hemisphere, fill }) {
+export async function createScenicLook({ renderer, scene, camera, trackScene, meta, quality, condition, sun, hemisphere, fill }) {
     const theme = SCENIC_THEMES[meta.theme];
     const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const wait = (promise) => loadProgress.track(promise);
@@ -212,7 +214,7 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
     const propNames = Object.keys(scatter);
     const propModels = await Promise.all(propNames.map((name) => wait(loadModel(`prop_${name}`)).catch(() => null)));
     const [environment, backdrop, meadowImage, rockImage, snowImage, asphalt, ...treeModels] = await Promise.all([
-        wait(loadSky(theme.sky)), wait(loadBackdrop(theme.sky)),
+        wait(loadSky(condition.sky)), wait(loadBackdrop(condition.sky)),
         wait(loadImage('meadow_diff')), wait(loadImage('rock_diff')), wait(loadImage('snow_diff')),
         wait(surface('asphalt', anisotropy, { color: 0xa6a6a6, repeat: 3 })),
         ...TREE_SPECIES.flatMap((name) => [wait(loadModel(name)), wait(loadModel(`${name}_far`))])
@@ -226,6 +228,7 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
     const paint = new THREE.MeshStandardMaterial({ color: 0xe6e4da, roughness: 0.6 });
     const lava = new THREE.MeshStandardMaterial({ color: 0x220600, roughness: 0.6, emissive: 0xff4a0c, emissiveIntensity: 3.2 });
     const ice = new THREE.MeshStandardMaterial({ color: 0xbfe4f2, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.86, envMapIntensity: 1.4 });
+    wetRoad(asphalt, condition.wet);
     const owned = [terrain, rail, post, paint, asphalt, lava, ice];
 
     const country = COUNTRY[meta.theme] || {};
@@ -259,37 +262,7 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
         fillSea(scene, trackScene)
     ];
 
-    // Sky: the HDR lights the scene and feeds reflections, the photograph is what you see.
-    const generator = new THREE.PMREMGenerator(renderer);
-    environment.mapping = THREE.EquirectangularReflectionMapping;
-    const envMap = generator.fromEquirectangular(environment).texture;
-    generator.dispose();
-    const background = new THREE.Texture(backdrop);
-    background.mapping = THREE.EquirectangularReflectionMapping;
-    background.colorSpace = THREE.SRGBColorSpace;
-    background.needsUpdate = true;
-    const previous = {
-        environment: scene.environment, environmentIntensity: scene.environmentIntensity,
-        background: scene.background, backgroundIntensity: scene.backgroundIntensity,
-        fog: scene.fog, exposure: renderer.toneMappingExposure,
-        hemisphere: [hemisphere.color.clone(), hemisphere.groundColor.clone(), hemisphere.intensity],
-        sun: [sun.color.clone(), sun.intensity], fill: [fill.color.clone(), fill.intensity]
-    };
-    scene.environment = envMap;
-    scene.environmentIntensity = 0.9;
-    scene.background = background;
-    scene.backgroundIntensity = 1.0;
-    // Distance mist: near things are crisp, far ridges fade into the air.
-    scene.fog = new THREE.Fog(theme.mist, ...theme.fog);
-    renderer.toneMappingExposure = 0.95;
-
-    hemisphere.color.set(theme.light[0]);
-    hemisphere.groundColor.set(theme.light[1]);
-    hemisphere.intensity = 0.55;
-    sun.color.set(theme.light[2]);
-    sun.intensity = theme.sky === 'dusk' ? 2.0 : 3.4;
-    fill.color.set(theme.light[3]);
-    fill.intensity = 0.3;
+    const atmosphere = applyAtmosphere({ renderer, scene, sun, hemisphere, fill, environment, backdrop, condition, mist: theme.mist, fog: theme.fog });
 
     const palette = theme.foliage.map(([r, g, b]) => new THREE.Color(r, g, b));
     const species = TREE_SPECIES.map((_, index) => ({ near: treeParts(treeModels[index * 2]), far: treeParts(treeModels[index * 2 + 1]) }));
@@ -306,46 +279,28 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
         tint: (tree, index) => palette[Math.abs(index * 13 + Math.floor(tree.position[2])) % palette.length]
     });
 
-    // A little bloom: the sun on snow and water, lava, and bright sky bleed gently into the lens.
-    let composer = null;
-    if (quality.bloom !== false && quality.shadows > 0) {
-        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-        const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: quality.antialias ? 4 : 0 });
-        composer = new EffectComposer(renderer, target);
-        composer.addPass(new RenderPass(scene, camera));
-        composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.55, 0.9));
-        composer.addPass(new OutputPass());
-    }
+    const film = quality.bloom !== false && quality.shadows > 0
+        ? createFilm({ renderer, scene, camera, quality, condition, bloom: [0.22, 0.6, 1.0] }) : null;
 
     return {
-        sunOffset: sunDirection(environment).multiplyScalar(230),
-        update() { trees.update(camera); props.update(camera); },
-        render() { if (composer) composer.render(); else renderer.render(scene, camera); },
-        resize(width, height) { composer?.setSize(width, height); },
-        setPixelRatio(ratio) { composer?.setPixelRatio(ratio); },
+        film,
+        envMap: atmosphere.envMap,
+        sunOffset: atmosphere.sunOffset,
+        update() { trees.update(camera); props.update(camera); for (const item of dressing) item.update?.(performance.now() / 1000 % 3600); },
+        render() { if (film) film.render(); else renderer.render(scene, camera); },
+        resize(width, height) { film?.resize(width, height); },
+        setPixelRatio(ratio) { film?.setPixelRatio(ratio); },
         dispose() {
-            composer?.dispose();
+            film?.dispose();
             trees.dispose();
             props.dispose();
             for (const item of dressing) item.dispose();
-            envMap.dispose();
-            background.dispose();
+            atmosphere.dispose();
             for (const map of terrainMaps) map.dispose();
             for (const material of owned) {
                 for (const key of ['map', 'normalMap', 'roughnessMap']) material[key]?.dispose();
                 material.dispose();
             }
-            scene.environment = previous.environment;
-            scene.environmentIntensity = previous.environmentIntensity;
-            scene.background = previous.background;
-            scene.backgroundIntensity = previous.backgroundIntensity;
-            scene.fog = previous.fog;
-            renderer.toneMappingExposure = previous.exposure;
-            hemisphere.color.copy(previous.hemisphere[0]);
-            hemisphere.groundColor.copy(previous.hemisphere[1]);
-            hemisphere.intensity = previous.hemisphere[2];
-            sun.color.copy(previous.sun[0]); sun.intensity = previous.sun[1];
-            fill.color.copy(previous.fill[0]); fill.intensity = previous.fill[1];
         }
     };
 }

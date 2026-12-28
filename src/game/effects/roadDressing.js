@@ -153,7 +153,6 @@ function ridges(noise, x, z, octaves = 5) {
 // its kerbs and its barriers still sit exactly where they were built. `terraces` steps the
 // relief into ledges (canyon walls).
 export function makeCrags(meta, { height = 12, terraces = 0 } = {}) {
-    if (height <= 0) return () => 0;
     const noise = valueNoise(hashText(meta.id) + 23);
     const route = meta.route;
     const clear = meta.width / 2 + (meta.guardrailOffset || 3) + 5;
@@ -166,7 +165,8 @@ export function makeCrags(meta, { height = 12, terraces = 0 } = {}) {
         grid.get(key).push(route[i]);
     }
     const reach = 2;        // cells searched either side: beyond that the relief is at full strength anyway
-    return (x, z) => {
+    const crags = (x, z) => {
+        if (height <= 0) return 0;
         const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
         let near = cell * reach;
         for (let ix = cx - reach; ix <= cx + reach; ix += 1) {
@@ -182,10 +182,30 @@ export function makeCrags(meta, { height = 12, terraces = 0 } = {}) {
         if (terraces) relief = (Math.floor(relief * terraces) + Math.min(1, ((relief * terraces) % 1 + 1) % 1 * 4)) / terraces;
         return relief * height * fade * fade * (3 - 2 * fade);
     };
+    // The exported landscape is a coarse mesh, and here and there a corner of it stands above
+    // the road it passes under: green shards on the tarmac. This is the highest the ground may
+    // be at a point: below the road under it, rising again beyond the barriers.
+    const verge = meta.width / 2 + (meta.guardrailOffset || 3) + 1;
+    crags.ceiling = (x, z) => {
+        const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+        let limit = Infinity;
+        for (let ix = cx - 1; ix <= cx + 1; ix += 1) {
+            for (let iz = cz - 1; iz <= cz + 1; iz += 1) {
+                const list = grid.get(`${ix},${iz}`);
+                if (!list) continue;
+                for (const point of list) {
+                    const out = Math.hypot(point[0] - x, point[2] - z) - verge;
+                    if (out < 9) limit = Math.min(limit, point[1] - 0.75 + Math.max(0, out - 5.5) * 2.2);
+                }
+            }
+        }
+        return limit;
+    };
+    return crags;
 }
 
 // Applies the relief to a mesh, vertex by vertex.
-export function carve(mesh, crags) {
+export function carve(mesh, crags, { underRoad = false } = {}) {
     const position = mesh.geometry.attributes.position;
     mesh.updateMatrixWorld(true);
     const point = new THREE.Vector3();
@@ -193,6 +213,7 @@ export function carve(mesh, crags) {
     for (let i = 0; i < position.count; i += 1) {
         point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
         point.y += crags(point.x, point.z);
+        if (underRoad) point.y = Math.min(point.y, crags.ceiling(point.x, point.z));
         point.applyMatrix4(inverse);
         position.setXYZ(i, point.x, point.y, point.z);
     }
@@ -283,6 +304,23 @@ export function fillSea(scene, trackScene) {
     const box = new THREE.Box3();
     for (const patch of patches) box.expandByObject(patch);
     const material = new THREE.MeshStandardMaterial({ color: 0x0e4a63, roughness: 0.14, metalness: 0.35, envMapIntensity: 1.3 });
+    // A running swell: the surface tilts with slow waves and quick ripples, so the sky and
+    // the sun break up on it.
+    const time = { value: 0 };
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.uSea = time;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\nvSea = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+                varying vec3 vSea; uniform float uSea;
+                vec2 swell(vec2 p, vec2 d, float f, float s) { return d * cos(dot(p, d) * f + uSea * s); }`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                float farOff = smoothstep(500.0, 60.0, length(vViewPosition));
+                vec2 warp = vSea.xz + 3.0 * sin(vSea.zx * 0.11 + uSea * 0.3);
+                vec2 tilt = swell(warp, vec2(0.8, 0.6), 0.21, 1.1) * 0.05 + swell(warp, vec2(-0.45, 0.89), 0.37, 1.5) * 0.045 + swell(warp, vec2(0.96, -0.28), 0.83, 2.2) * 0.05
+                    + (swell(warp, vec2(0.3, 0.95), 1.9, 3.1) + swell(warp, vec2(-0.9, 0.43), 2.7, 3.9)) * 0.045 * farOff;
+                normal = normalize((viewMatrix * vec4(normalize(vec3(-tilt.x, 1.0, -tilt.y)), 0.0)).xyz);`);
+    };
     for (const patch of patches) { material.name = patch.material.name; patch.material = material; }
     const centre = box.getCenter(new THREE.Vector3());
     const geometry = new THREE.CircleGeometry(2600, 48);
@@ -292,7 +330,7 @@ export function fillSea(scene, trackScene) {
     sea.name = 'OpenSea';
     sea.receiveShadow = true;
     scene.add(sea);
-    return { dispose() { scene.remove(sea); geometry.dispose(); material.dispose(); } };
+    return { update(seconds) { time.value = seconds; }, dispose() { scene.remove(sea); geometry.dispose(); material.dispose(); } };
 }
 
 // --------------------------------------------------------------------------------------- //
@@ -446,7 +484,7 @@ function screenAtlas() {
 
 // Blade signs standing out from the building fronts along the route and big lit screens
 // mounted flat on the walls, all glowing from within.
-export function hangSigns(scene, trackScene, meta, { every = 17 } = {}) {
+export function hangSigns(scene, trackScene, meta, { every = 17, glow = 1 } = {}) {
     const fronts = meshesNamed(trackScene, /_Facade_/);
     if (!fronts.length) return { dispose() {} };
     trackScene.updateMatrixWorld(true);
@@ -517,7 +555,7 @@ export function hangSigns(scene, trackScene, meta, { every = 17 } = {}) {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     const material = new THREE.MeshStandardMaterial({
-        color: 0x111111, roughness: 0.4, emissive: 0xffffff, emissiveMap: atlas.texture, emissiveIntensity: 2.4, side: THREE.DoubleSide
+        color: 0x111111, roughness: 0.4, emissive: 0xffffff, emissiveMap: atlas.texture, emissiveIntensity: 1.5 * glow, side: THREE.DoubleSide
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'SignBoards';
@@ -530,7 +568,7 @@ export function hangSigns(scene, trackScene, meta, { every = 17 } = {}) {
     screenGeometry.computeVertexNormals();
     const screenTexture = screenAtlas();
     const screenMaterial = new THREE.MeshStandardMaterial({
-        color: 0x111111, roughness: 0.35, emissive: 0xffffff, emissiveMap: screenTexture, emissiveIntensity: 1.7, side: THREE.DoubleSide
+        color: 0x111111, roughness: 0.35, emissive: 0xffffff, emissiveMap: screenTexture, emissiveIntensity: 1.1 * glow, side: THREE.DoubleSide
     });
     const wallScreens = new THREE.Mesh(screenGeometry, screenMaterial);
     wallScreens.name = 'WallScreens';

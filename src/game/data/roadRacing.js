@@ -152,6 +152,58 @@ export const ROAD_VEHICLES = [
 
 export const ROAD_TRACKS = [
     {
+        id: 'meridian_gp',
+        city: true,
+        name: 'Meridian International',
+        region: 'Meridian Autodrome',
+        biome: 'GRAND PRIX CIRCUIT',
+        grade: 'EXPERT',
+        description: 'The home of the League: a long pit straight, a hairpin, fast esses and a full house in the stands.',
+        laps: 2,
+        jumpProgress: [],
+        tone: '#e8543a',
+        sky: '#8fb4d6'
+    },
+    {
+        id: 'harbour_gp',
+        city: true,
+        name: 'Saltgate Night GP',
+        region: 'Meridian City',
+        biome: 'NIGHT STREET CIRCUIT',
+        grade: 'ADVANCED',
+        description: 'Ten tight corners between the glass towers, raced under floodlights.',
+        laps: 2,
+        jumpProgress: [],
+        tone: '#5f7cff',
+        sky: '#1b2238'
+    },
+    {
+        id: 'kestrel_tt',
+        city: true,
+        name: 'Kestrel TT',
+        region: 'Kestrel Highlands',
+        biome: 'ROAD COURSE',
+        grade: 'EXPERT',
+        description: 'A classic road course over wooded hills. Fifteen corners that flow into each other, made for two wheels.',
+        laps: 1,
+        jumpProgress: [],
+        tone: '#6fae5a',
+        sky: '#9cc3dd'
+    },
+    {
+        id: 'serpent_pass',
+        city: true,
+        name: 'Serpent Pass',
+        region: 'Kestrel Highlands',
+        biome: 'HILL PASS',
+        grade: 'ADVANCED',
+        description: 'Switchback after switchback over the pass at sundown. The lean never stops.',
+        laps: 1,
+        jumpProgress: [],
+        tone: '#e2874a',
+        sky: '#d39a78'
+    },
+    {
         id: 'downtown_circuit',
         city: true,
         name: 'Meridian Downtown',
