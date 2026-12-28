@@ -1,0 +1,124 @@
+using System.Collections.Generic; using UnityEngine;
+namespace PMW
+{
+    /// What a machine can do. The numbers are the ones the browser game was tuned with.
+    public class Spec
+    {
+        public string id, name; public bool bike; public float mass = 1000, wheelbase, track, radius, length, width, roof, speed = 3, accel = 3, handling = 3, armor = 3; public Color paint; public int[] up = new int[5]; // speed accel handling nitro armour
+        public float Top => (bike ? 62 : 64) + 4 * (speed - 3) + 2 * up[0]; public float Accel => (bike ? 13.5f : 10.2f) + (bike ? 1.4f : 1.3f) * (accel - 3) + .82f * up[1]; public float Grip => (bike ? 1.3f : 1.34f) + .075f * (handling - 3) + .054f * up[2]; public float Steer => (bike ? .6f : .5f) + .02f * (handling - 3) + .012f * up[2];
+        static Spec Car(string id, string name, float wb, float tr, float r, float l, float w, float roof, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, wheelbase = wb, track = tr, radius = r, length = l, width = w, roof = roof, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
+        public static readonly Dictionary<string, Spec> All = new() {
+            ["car_apex_gp"] = Car("car_apex_gp", "Apex GT", 2.66f, .795f, .345f, 4.52f, 1.93f, 1.17f, 5, 4, 4, 3, 0xff7a24), ["car_vector_gp"] = Car("car_vector_gp", "Vector RS", 2.56f, .795f, .33f, 4.11f, 1.91f, 1.42f, 4, 5, 5, 3, 0x138e7a),
+            ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb) };
+    }
+
+    /// A chassis on four ray-cast springs with a friction-limited tyre model, a held-angle handbrake drift and nitro.
+    /// Player, police and rivals all drive the same car through the public inputs.
+    public class Vehicle : MonoBehaviour
+    {
+        public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
+        [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
+        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, flame;
+        float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
+        float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
+
+        public static Vehicle Create(Spec spec, Vector3 at, Quaternion turn, Color paint, int livery = 0, Color? second = null, string model = null)
+        {
+            var go = new GameObject(spec.name); go.transform.SetPositionAndRotation(at, turn); var v = go.AddComponent<Vehicle>(); v.spec = spec; v.Setup(paint, livery, second, model ?? spec.id); return v;
+        }
+        void Setup(Color paint, int livery, Color? second, string model)
+        {
+            world = ~(1 << 2 | 1 << 8 | 1 << 9); gameObject.layer = 8; var s = spec; float pm = s.mass / 4, w = 2 * Mathf.PI * (s.bike ? 1.9f : 1.65f); stiff = pm * w * w; damp = 2 * .58f * Mathf.Sqrt(stiff * pm); restAt = rest - pm * G / stiff;
+            for (var i = 0; i < 4; i++) { mount[i] = new Vector3((i % 2 == 0 ? 1 : -1) * s.track, s.radius + restAt, (i < 2 ? 1 : -1) * s.wheelbase / 2); spring[i] = restAt; }
+            rb = gameObject.AddComponent<Rigidbody>(); rb.mass = s.mass; rb.useGravity = false; rb.linearDamping = .02f; rb.angularDamping = .9f; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; rb.maxAngularVelocity = 12; rb.sleepThreshold = 0;
+            var grip = new PhysicsMaterial { dynamicFriction = .18f, staticFriction = .18f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Minimum }; void Box(Vector3 size, Vector3 c) { var b = gameObject.AddComponent<BoxCollider>(); b.size = size; b.center = c; b.material = grip; }
+            Box(new(s.width - .1f, .5f, s.length - .1f), new(0, .52f, 0)); Box(new(s.width * .76f, s.roof - .7f, s.length * .45f), new(0, (s.roof + .74f) / 2, -.15f)); rb.automaticCenterOfMass = false; rb.centerOfMass = new(0, .42f, 0); rb.automaticInertiaTensor = false; rb.inertiaTensor = new(s.mass * (s.length * s.length / 12 + .08f) * 1.1f, s.mass * (s.length * s.length + s.width * s.width) / 12 * .78f, s.mass * (s.width * s.width + 1) / 12 * 1.2f); rb.inertiaTensorRotation = Quaternion.identity;
+            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); Effects(); lastV = Vector3.zero;
+        }
+        static int Order(Transform t) => (t.localPosition.z > 0 ? 0 : 2) + (t.localPosition.x > 0 ? 0 : 1);
+        void Effects()
+        {
+            var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
+            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); flame = Fx.Flame(transform, new Vector3(0, .38f, -spec.length / 2 - .05f));
+        }
+        public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
+
+        public float GripAt(float v) { var t = Mathf.Clamp01(v / 38); var x = Mathf.Min(1.3f, v / Top); return spec.Grip * G * (1 + .32f * t * t * (3 - 2 * t)) * (1 + .45f * x * x); }
+        void FixedUpdate()
+        {
+            float dt = Time.fixedDeltaTime; Vector3 up = transform.up, f = transform.forward, right = transform.right, v = rb.linearVelocity; float m = spec.mass; rb.AddForce(Vector3.down * G, ForceMode.Acceleration); lastV = v;
+            speed = Vector3.Dot(v, f); lateral = Vector3.Dot(v, right); var abs = v.magnitude; var flat = new Vector2(v.x, v.z).magnitude; slip = flat > 6 && speed > 0 ? Mathf.Atan2(lateral, Mathf.Max(.1f, speed)) : 0;
+            // What the driver wants.
+            float drive = 0, stop = 0; reversing = false; if (brake > .05f && throttle > .05f) stop = brake; else if (brake > .05f) { if (speed > 1.2f) stop = brake; else { drive = -brake; reversing = true; } } else if (throttle > .05f) { if (speed < -1.2f) stop = throttle; else drive = throttle; } if (hold) { drive = 0; stop = 1; } braking = stop > .05f;
+            var want = boost && nitro > .002f && stop < .05f && !reversing && speed > -1 && !hold; if (want && !nitroOn) nitroTime = 0; nitroOn = want; if (want) { nitro = Mathf.Max(0, nitro - (.25f - .016f * spec.up[3]) * dt); nitroTime += dt; drive = 1; } else nitro = Mathf.Min(1, nitro + dt * (drifting ? .05f : speed > 25 ? .022f : .008f));
+            var intent = handbrake && flat > 11 && speed > 0 && grounded >= 2; driftBlend += ((intent ? 1 : 0) - driftBlend) * Mathf.Min(1, (spec.bike ? (intent ? 5 : 3) : intent ? 7 : 4.5f) * dt); if (driftBlend < .004f) driftBlend = 0; var dr = driftBlend;
+            var c = Mathf.Atan2(v.x, v.z); if (flat > 4) { var d = Mathf.Repeat(c - course + Mathf.PI, 2 * Mathf.PI) - Mathf.PI; courseRate += (Mathf.Clamp(d / dt, -4, 4) - courseRate) * Mathf.Min(1, dt * 30); } else courseRate *= .9f; course = c;
+            var goal = Mathf.Clamp(steerInput, -1, 1); steer = Mathf.MoveTowards(steer, goal, (Mathf.Abs(goal) > Mathf.Abs(steer) ? 7.5f : 11) / (1 + abs / 70) * dt); steerAngle = steer * spec.Steer * Mathf.Max(.14f, 1 / (1 + Mathf.Pow(abs / 34, 1.5f))) * (1 + .18f * dr);
+            var force = m * spec.Accel; var engine = 0f; if (drive > 0) { var x = Mathf.Max(0, speed) / (Top * 1.108f * (nitroOn ? Boost : 1)); engine = force * drive * (x < 1 ? 1 - Mathf.Pow(x, 2.2f) : 0) * (nitroOn ? (1.55f + .06f * spec.up[3]) * (1 + .35f * Mathf.Exp(-nitroTime / .45f)) : 1); } else if (drive < 0) { var x = Mathf.Max(0, -speed) / 15; engine = force * .5f * drive * (x < 1 ? 1 - x * x : 0); }
+            // Springs.
+            grounded = 0; float load = 0; var loads = new float[4]; var n = Vector3.zero; float lo = 1e9f, hi = -1e9f;
+            for (var i = 0; i < 4; i++)
+            {
+                var p = transform.TransformPoint(mount[i]); on[i] = Physics.Raycast(p + up * .25f, -up, out hits[i], rest + .1f + spec.radius + .25f, world, QueryTriggerInteraction.Ignore) && hits[i].normal.y > .25f; if (!on[i]) { spring[i] = Mathf.Lerp(spring[i], rest + .1f, dt * 9); continue; }
+                var len = Mathf.Max(.02f, hits[i].distance - .25f - spec.radius); var pv = rb.GetPointVelocity(hits[i].point); var facing = Vector3.Dot(hits[i].normal, up); var rate = facing > .85f ? -Vector3.Dot(pv, hits[i].normal) / facing : -Vector3.Dot(pv, up); var k = damp * (rate > 1.8f ? 1 + Mathf.Min(4, (rate - 1.8f) / 1.8f) : 1);
+                var F = Mathf.Clamp(stiff * (rest - len) + k * rate + (len < .1f ? stiff * 20 * (.1f - len) : 0), 0, m / 4 * G * 15); spring[i] = len; loads[i] = F; load += F; rb.AddForceAtPosition(up * F, hits[i].point); grounded++; n += hits[i].normal; lo = Mathf.Min(lo, hits[i].point.y); hi = Mathf.Max(hi, hits[i].point.y);
+            }
+            // Tyres.
+            var com = rb.worldCenterOfMass; var gt = Mathf.Clamp01(abs / 38); var stick = 1 + .32f * gt * gt * (3 - 2 * gt); var scrub = 0f; var travel = abs > .5f ? v / abs : Vector3.zero; var stopF = stop * m * 19; var wm = m / 4; var ahead = Quaternion.AngleAxis(steerAngle * Mathf.Rad2Deg, up) * f;
+            for (var i = 0; i < 4; i++)
+            {
+                if (!on[i]) continue; var no = hits[i].normal; var h = Vector3.ProjectOnPlane(i < 2 ? ahead : f, no).normalized; var side = Vector3.Cross(no, h); var pv = rb.GetPointVelocity(hits[i].point); float vl = Vector3.Dot(pv, h), vs = Vector3.Dot(pv, side); var rear = i > 1; spin[i] += vl / spec.radius * Mathf.Rad2Deg * dt;
+                var a = Mathf.Atan2(vs, Mathf.Abs(vl) + 2); var fade = Mathf.Clamp01((Mathf.Abs(a) - .28f) / .5f) * (1 - .8f * dr); var limit = spec.Grip * stick * (rear ? 1 - dr * .45f : 1 + dr * .3f) * (1 - .2f * fade) * loads[i]; var share = loads[i] / Mathf.Max(1, load);
+                var lf = engine * share; if (stopF > 0) lf -= Mathf.Sign(vl) * Mathf.Min(stopF * share, Mathf.Abs(vl) * wm / dt); if (handbrake && rear) lf -= Mathf.Sign(vl) * Mathf.Min(m * 19 * (.35f - .26f * dr) * share, Mathf.Abs(vl) * wm / dt * .5f); lf -= .012f * loads[i] * Mathf.Clamp(vl, -1, 1);
+                lf = Mathf.Sign(lf) * Mathf.Min(Mathf.Abs(lf), limit * (lf * vl < 0 ? 1.05f : .85f)); var ls = Mathf.Clamp(-vs * wm / .045f * .9f, -1e6f, 1e6f); var cap = Mathf.Sqrt(Mathf.Max(0, limit * limit - lf * lf)); ls = Mathf.Clamp(ls, -cap, cap);
+                rb.AddForceAtPosition(h * lf + side * ls, hits[i].point + up * Vector3.Dot(com - hits[i].point, up)); scrub += ls * Vector3.Dot(side, travel);
+            }
+            if (scrub < 0 && abs > 4) rb.AddForce(travel * -scrub * (dr > 0 ? .9f * dr : handbrake ? 0 : .72f * Mathf.Clamp01((.5f - Mathf.Abs(slip)) / .4f)));
+            rb.AddForce(-v * abs * (.1f * force / (Top * Top))); if (grounded > 0) rb.AddForce(-up * (.45f * m * G / (Top * Top)) * abs * abs);
+            // Balance and steering help.
+            var w = rb.angularVelocity; var yaw = Vector3.Dot(w, up);
+            if (grounded >= 2)
+            {
+                var flatness = 1 - Mathf.Clamp01((hi - lo - .35f) / .8f); var share = grounded / 4f; var roll = w - up * yaw; rb.AddTorque((Vector3.Cross(up, n.normalized) * (70 * flatness * share) - roll * (11 * (.4f + .6f * flatness) * share)) * m * .9f);
+                var most = GripAt(Mathf.Abs(speed)) * .92f / Mathf.Max(8, Mathf.Abs(speed)); var target = Mathf.Clamp(speed * Mathf.Tan(steerAngle) / spec.wheelbase, -most, most); var beta = flat > 6 ? Mathf.Atan2(lateral, Mathf.Max(2, speed)) : 0; var hold_ = intent ? -Mathf.Clamp(steer * 1.3f, -1, 1) * (spec.bike ? .42f : .5f) * Mathf.Clamp((flat - 8) / 14, .35f, 1) : 0; driftSlip = Mathf.MoveTowards(driftSlip, hold_, 2.4f * dt);
+                float servo, turn; if (dr > 0) { servo = dr; turn = courseRate + Mathf.Clamp(3.4f * (beta - driftSlip), -1.5f, 1.5f); } else { driftSlip = 0; servo = Mathf.Clamp01((Mathf.Abs(beta) - .14f) / .2f); turn = courseRate + 3.2f * beta; }
+                rb.AddTorque(up * Mathf.Clamp((target - yaw) * 3.8f, -14, 14) * (1 - servo) * share * rb.inertiaTensor.y); if (servo > .001f) rb.angularVelocity += up * ((Mathf.Clamp(turn, -2.8f, 2.8f) - yaw) * (1 - Mathf.Exp(-90 * dt)) * servo * share);
+                if (intent && dr > .05f) rb.AddForce(new Vector3(v.z, 0, -v.x) / flat * (m * (spec.bike ? .5f : 1) * G * Mathf.Abs(steer) * dr * Mathf.Clamp01((flat - 10) / 12) * Mathf.Sign(steer) * share));
+            }
+            else if (grounded == 0 && abs > 3) rb.AddTorque((Vector3.Cross(up, Vector3.up) * 5 + right * (Vector3.Dot(Vector3.Cross(f, v / abs), right) * 2.2f) - w * 2.2f) * m * .9f);
+            if (up.y < .82f) rb.AddTorque(Vector3.Cross(up, Vector3.up) * ((.82f - up.y) * 16 * m));
+            airTime = grounded == 0 ? airTime + dt : 0; drifting = Mathf.Abs(slip) > .2f && flat > 13 && grounded >= 2; Gears(dt);
+        }
+        void Gears(float dt) { var top = Top * (nitroOn ? Boost : 1); var r = Mathf.Clamp01(Mathf.Abs(speed) / top) * 6; gear = Mathf.Clamp(1 + (int)r, 1, 6); var x = r - (gear - 1); var goal = gear == 1 ? .2f + .75f * x : .52f + .45f * x; if (hold || grounded == 0) goal = .2f + .7f * throttle; rpm += (goal - rpm) * Mathf.Min(1, dt * 9); }
+        void Update()
+        {
+            var dt = Time.deltaTime; for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3(wheels[i].localPosition.x, mount[i].y - spring[i], wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steerAngle * Mathf.Rad2Deg : 0, 0) * Quaternion.Euler(spin[i] % 360, 0, 0); }
+            var a = transform.InverseTransformDirection(rb.linearVelocity - before) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a.z * -.18f, -3, 3), dt * 5); leanZ = Mathf.Lerp(leanZ, Mathf.Clamp(a.x * .2f, -4, 4), dt * 5); if (visual.childCount > 0) for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) t.localRotation = Quaternion.Euler(leanX, 0, leanZ); }
+            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i]; if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f; } var e = smoke.emission; e.rateOverTime = skid ? 46 : 0; var q = flame.emission; q.rateOverTime = nitroOn ? 90 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
+        }
+        Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { health = Mathf.Max(0, health - (hit - 3) * .006f); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(40, hit * 2)); } Hit?.Invoke(c, hit); }
+        void OnCollisionStay(Collision c) { if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
+    }
+
+    public static class Fx
+    {
+        static ParticleSystem sparks; static readonly Dictionary<string, Material> mats = new(); static Texture2D puff; [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { mats.Clear(); sparks = null; puff = null; }
+        static Texture2D Puff() { if (puff) return puff; puff = new Texture2D(64, 64, TextureFormat.RGBA32, true); for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) { var r = new Vector2(x - 31.5f, y - 31.5f).magnitude / 32; var n = .7f + .3f * Mathf.PerlinNoise(x * .13f, y * .13f); puff.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(Mathf.Pow(Mathf.Clamp01(1 - r), 1.4f) * n))); } puff.Apply(); return puff; }
+        public static Material Mat(string key, Color c, bool add, bool soft = false) { if (mats.TryGetValue(key, out var m)) return m; m = new Material(Resources.Load<Shader>("Shaders/PMWFx")); m.SetColor("_Color", c); if (soft) m.SetTexture("_MainTex", Puff()); m.SetFloat("_Dst", add ? 1 : 10); return mats[key] = m; }
+        static ParticleSystem Make(string n, Transform t, Vector3 at, Material m) { var g = new GameObject(n); g.transform.SetParent(t, false); g.transform.localPosition = at; var p = g.AddComponent<ParticleSystem>(); p.Stop(); var r = g.GetComponent<ParticleSystemRenderer>(); r.material = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return p; }
+        public static ParticleSystem Smoke(Transform t, Vector3 at)
+        {
+            var p = Make("smoke", t, at, Mat("smoke", new Color(.86f, .82f, .78f, .3f), false, true)); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startLifetime = new(.8f, 1.7f); m.startSpeed = new(.4f, 1.6f); m.startSize = new(.8f, 1.5f); m.startRotation = new(0, 6.28f); m.maxParticles = 300; m.gravityModifier = -.03f; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(1.7f, .1f, .3f);
+            var z = p.sizeOverLifetime; z.enabled = true; z.size = new(1, AnimationCurve.EaseInOut(0, .5f, 1, 3)); var c = p.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .15f), new GradientAlphaKey(0, 1) }); c.color = g; var e = p.emission; e.rateOverTime = 0; p.Play(); return p;
+        }
+        public static ParticleSystem Flame(Transform t, Vector3 at)
+        {
+            var p = Make("nitro", t, at, Mat("nitro", new Color(1.2f, 2.6f, 7, 1), true, true)); p.transform.localRotation = Quaternion.Euler(0, 180, 0); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.Local; m.startLifetime = new(.05f, .13f); m.startSpeed = 11; m.startSize = new(.16f, .3f); m.maxParticles = 120; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(1.05f, .04f, .02f); var z = p.sizeOverLifetime; z.enabled = true; z.size = new(1, AnimationCurve.Linear(0, 1, 1, .1f)); var e = p.emission; e.rateOverTime = 0; p.Play(); return p;
+        }
+        public static void Sparks(Vector3 at, Vector3 n, int count)
+        {
+            if (!sparks) { sparks = Make("sparks", null, Vector3.zero, Mat("spark", new Color(9, 4, 1.2f, 1), true, true)); var m = sparks.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.gravityModifier = 1.4f; m.maxParticles = 600; m.startLifetime = new(.2f, .6f); m.startSize = new(.03f, .07f); var e = sparks.emission; e.enabled = false; var r = sparks.GetComponent<ParticleSystemRenderer>(); r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = .05f; r.lengthScale = 1.5f; sparks.Play(); }
+            for (var i = 0; i < count; i++) sparks.Emit(new ParticleSystem.EmitParams { position = at, velocity = (n + Random.insideUnitSphere) * Random.Range(3f, 11) }, 1);
+        }
+    }
+}

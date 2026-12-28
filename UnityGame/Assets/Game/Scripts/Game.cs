@@ -1,0 +1,59 @@
+using UnityEngine; using UnityEngine.InputSystem; using UnityEngine.Rendering; using UnityEngine.Rendering.Universal;
+namespace PMW
+{
+    /// Starts the game in whatever scene is open, so there is nothing to set up in the editor: press Play.
+    public class Game : MonoBehaviour
+    {
+        public static Game I; public City city; public Vehicle player; public Camera cam; public Light sun; public bool night; Hud hud; ReflectionProbe probe; float look, shake, fov = 62; Vector3 eye; float probeAt; bool pilot; int goalI, goalJ;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot() { foreach (var c in FindObjectsByType<Camera>()) Destroy(c.gameObject); foreach (var l in FindObjectsByType<Light>()) Destroy(l.gameObject); new GameObject("Project Most Wanted").AddComponent<Game>(); }
+
+        void Awake()
+        {
+            I = this; Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
+            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Start(4, 2, out var turn); player = Vehicle.Create(Spec.All["car_apex_gp"], at, turn, Spec.All["car_apex_gp"].paint, 0); player.Hit += (c, v) => shake = Mathf.Max(shake, Mathf.Clamp01(v / 22));
+            hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
+        }
+        /// A place on the road out of junction (i, j), heading north, in the right-hand lane.
+        public Vector3 Start(int i, int j, out Quaternion turn) { var x = city.rx[i] + City.Lane * .5f + .2f; var z = city.rz[j] + city.WidthZ(j) / 2 + 14; turn = Quaternion.LookRotation(City.On(x, z + 2) - City.On(x, z)); return City.On(x, z, .12f); }
+
+        void Look()
+        {
+            RenderSettings.skybox = new Material(Shader.Find("Skybox/Panoramic")); RenderSettings.skybox.SetTexture("_MainTex", Art.Tex(night ? "sky_night" : "sky_sunset")); RenderSettings.skybox.SetFloat("_Exposure", night ? 1.1f : 1.25f); RenderSettings.skybox.SetFloat("_Rotation", 200);
+            sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.transform.rotation = Quaternion.Euler(27, 38, 0); sun.color = night ? new Color(.45f, .56f, .85f) : new Color(1, .78f, .52f); sun.intensity = night ? .5f : 3.1f; sun.shadows = LightShadows.Soft; sun.shadowStrength = .92f; RenderSettings.sun = sun;
+            RenderSettings.ambientMode = AmbientMode.Trilight; RenderSettings.ambientSkyColor = night ? new Color(.07f, .09f, .16f) : new Color(.5f, .47f, .5f); RenderSettings.ambientEquatorColor = night ? new Color(.07f, .07f, .1f) : new Color(.44f, .36f, .3f); RenderSettings.ambientGroundColor = night ? new Color(.03f, .03f, .04f) : new Color(.2f, .16f, .13f);
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared; RenderSettings.fogColor = night ? new Color(.05f, .06f, .1f) : new Color(.78f, .6f, .44f); RenderSettings.fogDensity = .0021f; RenderSettings.reflectionIntensity = 1;
+            cam = new GameObject("Camera").AddComponent<Camera>(); cam.gameObject.tag = "MainCamera"; cam.gameObject.AddComponent<AudioListener>(); cam.nearClipPlane = .15f; cam.farClipPlane = 1400; cam.allowHDR = true; var far = new float[32]; far[6] = 260; cam.layerCullDistances = far; var u = cam.GetUniversalAdditionalCameraData(); u.renderPostProcessing = true; u.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; u.renderShadows = true;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp) { rp.shadowDistance = 170; rp.msaaSampleCount = 4; rp.shadowCascadeCount = 4; }
+            var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 10; var p = v.profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var t = p.Add<Tonemapping>(true); t.mode.value = TonemappingMode.ACES; var b = p.Add<Bloom>(true); b.threshold.value = 1.05f; b.intensity.value = .55f; b.scatter.value = .68f; var c = p.Add<ColorAdjustments>(true); c.postExposure.value = night ? .5f : .28f; c.contrast.value = 13; c.saturation.value = -9; c.colorFilter.value = night ? new Color(.94f, .98f, 1) : new Color(1, .95f, .85f);
+            var g = p.Add<Vignette>(true); g.intensity.value = .27f; g.smoothness.value = .5f; blur = p.Add<MotionBlur>(true); blur.quality.value = MotionBlurQuality.Medium; blur.intensity.value = .2f; blur.clamp.value = .04f; bend = p.Add<ChromaticAberration>(true); bend.intensity.value = 0; var s = p.Add<SplitToning>(true); s.shadows.value = new Color(.42f, .47f, .53f); s.highlights.value = new Color(.6f, .53f, .42f); s.balance.value = 10;
+            probe = new GameObject("Reflections").AddComponent<ReflectionProbe>(); probe.mode = ReflectionProbeMode.Realtime; probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting; probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces; probe.resolution = 128; probe.size = Vector3.one * 3000; probe.farClipPlane = 420; probe.shadowDistance = 0; probe.cullingMask = ~(1 << 8 | 1 << 6 | 1 << 9); probe.hdr = true; probe.intensity = 1;
+        }
+        MotionBlur blur; ChromaticAberration bend;
+
+        void Update()
+        {
+            var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
+            if (k != null) { if (k.wKey.isPressed || k.upArrowKey.isPressed) a = 1; if (k.sKey.isPressed || k.downArrowKey.isPressed) b = 1; s = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0); hand = k.spaceKey.isPressed; nos = k.leftShiftKey.isPressed || k.nKey.isPressed; if (k.rKey.wasPressedThisFrame) Recover(); if (k.f9Key.wasPressedThisFrame) { pilot = !pilot; Nearest(p.transform.position, out goalI, out goalJ); } }
+            if (g != null) { a = Mathf.Max(a, g.rightTrigger.ReadValue()); b = Mathf.Max(b, g.leftTrigger.ReadValue()); if (Mathf.Abs(g.leftStick.x.ReadValue()) > .08f) s = g.leftStick.x.ReadValue(); hand |= g.buttonSouth.isPressed || g.buttonEast.isPressed; nos |= g.rightShoulder.isPressed; }
+            if (pilot) Drive(ref a, ref b, ref s); p.throttle = a; p.brake = b; p.steerInput = s; p.handbrake = hand; p.boost = nos;
+        }
+        public void Nearest(Vector3 at, out int i, out int j) { i = j = 0; for (var n = 0; n < city.NX; n++) if (Mathf.Abs(city.rx[n] - at.x) < Mathf.Abs(city.rx[i] - at.x)) i = n; for (var n = 0; n < city.NZ; n++) if (Mathf.Abs(city.rz[n] - at.z) < Mathf.Abs(city.rz[j] - at.z)) j = n; }
+        void Recover() { var t = player.transform; Nearest(t.position, out var i, out var j); Vector3 at; Quaternion turn; if (Mathf.Abs(city.rx[i] - t.position.x) < Mathf.Abs(city.rz[j] - t.position.z)) { var up = t.forward.z >= 0 ? 1 : -1; at = City.On(city.rx[i] + up * 2.2f, t.position.z, .15f); turn = Quaternion.LookRotation(new Vector3(0, 0, up)); } else { var up = t.forward.x >= 0 ? 1 : -1; at = City.On(t.position.x, city.rz[j] - up * 2.2f, .15f); turn = Quaternion.LookRotation(new Vector3(up, 0, 0)); } player.Place(at, turn); }
+        /// F9: the car drives itself round the block, for looking at the city and for testing.
+        void Drive(ref float a, ref float b, ref float s)
+        {
+            var t = player.transform; var goal = city.Node(goalI, goalJ); var to = goal - t.position; to.y = 0; if (to.magnitude < 26) { var f = t.forward; int di = Mathf.Abs(f.x) > Mathf.Abs(f.z) ? (int)Mathf.Sign(f.x) : 0, dj = di == 0 ? (int)Mathf.Sign(f.z) : 0; bool Ok(int i, int j) => i >= 0 && j >= 0 && i < city.NX && j < city.NZ; if (Random.value < .5f && Ok(goalI + di, goalJ + dj)) { goalI += di; goalJ += dj; } else if (Ok(goalI + dj, goalJ - di)) { goalI += dj; goalJ -= di; } else if (Ok(goalI - dj, goalJ + di)) { goalI -= dj; goalJ += di; } else { goalI -= di; goalJ -= dj; } }
+            var l = t.InverseTransformPoint(goal); var ang = Mathf.Atan2(l.x, l.z); s = Mathf.Clamp(ang * 2.4f, -1, 1); var v = Mathf.Abs(ang) > .3f ? 11 : Mathf.Clamp(to.magnitude * .28f, 13, 40); a = player.speed < v ? 1 : 0; b = player.speed > v + 3 ? .8f : 0;
+        }
+        void LateUpdate()
+        {
+            if (!player) return; var dt = Time.deltaTime; var t = player.transform; var v = player.rb.linearVelocity; var fast = Mathf.Clamp01(v.magnitude / 75); var dir = v.magnitude > 5 && player.speed > 0 ? Vector3.Slerp(t.forward, v.normalized, .55f) : t.forward; var want = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; look = Mathf.LerpAngle(look, want, 1 - Mathf.Exp(-(4.5f + fast * 4) * dt)); var q = Quaternion.Euler(0, look, 0);
+            var pivot = t.position + Vector3.up * 1.15f; var back = 5.1f + fast * .7f + (player.nitroOn ? .55f : 0); var at = pivot - q * Vector3.forward * back + Vector3.up * (.95f + fast * .1f); if (Physics.SphereCast(pivot, .3f, (at - pivot).normalized, out var h, (at - pivot).magnitude, ~(1 << 8 | 1 << 2 | 1 << 9))) at = pivot + (at - pivot).normalized * h.distance;
+            eye = Vector3.Lerp(eye, at, 1 - Mathf.Exp(-22 * dt)); if ((eye - at).magnitude > 6) eye = at; shake = Mathf.MoveTowards(shake, 0, dt * 2.2f); var j = (shake * .22f + fast * fast * .014f + (player.nitroOn ? .02f : 0)) * new Vector3(Mathf.PerlinNoise(Time.time * 23, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 27) - .5f, 0); cam.transform.position = eye + q * j; cam.transform.rotation = Quaternion.LookRotation(pivot + q * Vector3.forward * 5 + Vector3.up * .12f - eye) * Quaternion.Euler(0, 0, -player.steerAngle * fast * 9);
+            fov = Mathf.Lerp(fov, 60 + fast * 17 + (player.nitroOn ? 9 : 0), dt * 4); cam.fieldOfView = fov; blur.intensity.value = .1f + fast * .45f; bend.intensity.value = Mathf.Lerp(bend.intensity.value, player.nitroOn ? .4f : fast * .06f, dt * 5);
+            probe.transform.position = t.position + Vector3.up * 1.4f; if (Time.time > probeAt) { probeAt = Time.time + .25f; probe.RenderProbe(); }
+        }
+    }
+}

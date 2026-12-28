@@ -1,0 +1,17 @@
+using UnityEditor;
+namespace PMW
+{
+    /// How Unity should treat the textures the tools in tools/unity write.
+    public class ImportRules : AssetPostprocessor
+    {
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.Contains("Assets/Game/Resources/")) return;
+            var t = (TextureImporter)assetImporter; var data = assetPath.Contains("_nor_gl") || (assetPath.Contains("/car_") || assetPath.Contains("/traffic_"));
+            t.sRGBTexture = !data; t.anisoLevel = 8; t.mipmapEnabled = true; t.maxTextureSize = assetPath.Contains("shops") || assetPath.Contains("sky_") ? 4096 : 2048;
+            if (assetPath.Contains("leaves") || assetPath.Contains("branches")) { t.alphaIsTransparency = true; t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = .4f; }
+            if (assetPath.Contains("sky_")) t.wrapMode = UnityEngine.TextureWrapMode.Clamp;
+            t.textureCompression = TextureImporterCompression.CompressedHQ;
+        }
+    }
+}

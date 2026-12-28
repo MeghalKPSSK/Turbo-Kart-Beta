@@ -1,0 +1,127 @@
+// One shader for the whole game. _Kind 0: ordinary surfaces (smoothness in the map's alpha).
+// _Kind 1: sculpted cars, whose sheet says pixel by pixel what is paint (red), glass (green) and trim (blue).
+Shader "PMW/Lit"
+{
+    Properties
+    {
+        _MainTex("Map", 2D) = "white" {} _Glow("Glow", 2D) = "black" {} [Normal] _Bump("Normal", 2D) = "bump" {}
+        _Color("Colour", Color) = (1,1,1,1) _Emit("Emission", Color) = (0,0,0,0) _Scale("Map scale", Float) = 1
+        _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
+        _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
+        _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
+        _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Cull [_Cull] Offset [_Bias], [_Bias]
+        HLSLINCLUDE
+        #define _CLEARCOAT 1
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+        float4 _Color, _Emit, _Paint, _Paint2; float _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
+        CBUFFER_END
+        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump);
+        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); return o; }
+        void clipped(V i) { if (_Cut > 0) clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut); }
+        ENDHLSL
+        Pass
+        {
+            Name "Forward" Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            float3 bump(V i, float3 n)
+            {
+                float3 t = UnpackNormal(SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv)); t.xy *= _BumpAmount;
+                float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv);
+                float3 p2 = cross(dp2, n), p1 = cross(n, dp1); float3 T = p2 * d1.x + p1 * d2.x, B = p2 * d1.y + p1 * d2.y; float m = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+                return normalize(T * m * t.x + B * m * t.y + n * t.z);
+            }
+            half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i); clipped(i);
+                float3 n = normalize(i.n); if (!front) n = -n;
+                float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
+                if (_Kind > .5)
+                {
+                    float paint = m.r, glass = m.g, room = lerp(.28, 1, i.uv1.x); float3 body = _Paint.rgb;
+                    float x = abs(i.os.x), z = i.os.z, y = i.os.y;
+                    if (_Livery > .5 && _Livery < 1.5) body = (x > .09 && x < .3) ? _Paint2.rgb : body;                       // twin stripes
+                    else if (_Livery < 2.5 && _Livery > 1.5) body = y < .52 + z * .07 ? _Paint2.rgb : body;                      // two-tone
+                    else if (_Livery < 3.5 && _Livery > 2.5) body = abs(frac((z * .9 + y * 1.6) * .8) - .5) < .13 && x > .6 ? _Paint2.rgb : body;   // slashes
+                    else if (_Livery > 3.5) body = z > -.95 && z < .85 && x > .55 ? _Paint2.rgb : (z > -1 && z < .4 && y > 1.1 ? _Paint2.rgb : body);     // police doors and roof
+                    s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint)) * room;
+                    s.smoothness = lerp(lerp(.38, .95, glass), lerp(.8, .42, _Matte), paint); s.metallic = lerp(.45, .1, _Matte) * paint;
+                    s.clearCoatMask = max(glass, paint * (1 - _Matte)) * room; s.clearCoatSmoothness = .97;
+                    float3 g = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb; s.emission = float3(1, .94, .84) * g.g * _Head + float3(1, .03, .02) * g.r * _Tail;
+                }
+                else
+                {
+                    s.albedo = m.rgb * _Color.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    if (_BumpAmount > 0) n = bump(i, n);
+                    if (_Macro > 0)
+                    {
+                        float a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.xz * .013).g, b = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.zx * .0041 + .3).g;
+                        s.albedo *= lerp(1, saturate(.45 + (a + b) * 1.5), _Macro); float damp = _Wet * smoothstep(.27, .4, b * .65 + a * .35);
+                        s.albedo *= 1 - .45 * damp; s.smoothness = lerp(s.smoothness, .9, damp); n = normalize(lerp(n, normalize(i.n), damp * .85));
+                    }
+                    if (_UseAlpha > .5) s.metallic = step(.8, m.a) * .55;
+                    s.emission = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
+                }
+                InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
+                d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;
+                half4 c = UniversalFragmentPBR(d, s);
+                if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * l.shadowAttenuation * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .35; }   // leaves let light through
+                c.rgb = MixFog(c.rgb, i.fog); return half4(c.rgb, 1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster" Tags { "LightMode"="ShadowCaster" } ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex sv
+            #pragma fragment sf
+            #pragma multi_compile_instancing
+            float3 _LightDirection;
+            V sv(A i) { V o = vert(i); o.cs = TransformWorldToHClip(ApplyShadowBias(o.ws, o.n, _LightDirection)); o.cs = ApplyShadowClamping(o.cs); return o; }
+            half4 sf(V i) : SV_Target { clipped(i); return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly" Tags { "LightMode"="DepthOnly" } ColorMask R
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment df
+            #pragma multi_compile_instancing
+            half4 df(V i) : SV_Target { clipped(i); return i.cs.z; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals" Tags { "LightMode"="DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment nf
+            #pragma multi_compile_instancing
+            half4 nf(V i) : SV_Target { clipped(i); return half4(normalize(i.n), 0); }
+            ENDHLSL
+        }
+    }
+}
