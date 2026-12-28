@@ -24,7 +24,7 @@ namespace PMW
     }
 
     /// A line through points, for routes on the map.
-    public class Line : MaskableGraphic
+    [RequireComponent(typeof(CanvasRenderer))] public class Line : MaskableGraphic
     {
         public readonly List<Vector2> points = new(); public float width = 6;
         protected override void OnPopulateMesh(VertexHelper h)
