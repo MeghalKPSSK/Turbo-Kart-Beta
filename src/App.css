@@ -407,7 +407,9 @@ button:focus-visible { outline: 2px solid #ffe28e; outline-offset: 3px; }
 .tier-tabs { width: min(1440px, 100%); margin: 14px auto 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .tier-tabs button { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; text-align: left; color: #c9d3cf; background: #141c20; border: 1px solid rgba(223, 236, 231, .08); cursor: pointer; }
 .tier-tabs button.active { border-color: #ee995f; background: #1b252a; }
-.tier-tabs button.locked { opacity: .5; }
+.tier-tabs button:disabled, .tier-tabs button.locked { color: #6d7779; background: #101518; border: 1px dashed rgba(223, 236, 231, .1); filter: grayscale(1); opacity: .6; cursor: not-allowed; }
+/* A button that cannot be pressed looks like it: flat grey, no accent colour. */
+.button-primary:disabled, .button-secondary:disabled { color: #808b8c; background: #20272a; border: 1px dashed rgba(223, 236, 231, .18); box-shadow: none; transform: none; filter: none; cursor: not-allowed; }
 .tier-tabs small { color: #e89a62; font: 700 7px 'DM Sans', sans-serif; letter-spacing: .14em; }
 .tier-tabs b { font: 800 20px 'Barlow Condensed', sans-serif; letter-spacing: .04em; }
 .tier-tabs span { color: #8f9ea0; font: 700 8px 'DM Sans', sans-serif; letter-spacing: .1em; }
@@ -423,7 +425,7 @@ button:focus-visible { outline: 2px solid #ffe28e; outline-offset: 3px; }
 .cup-table i { color: #8f9ea0; font-style: normal; font-weight: 700; }
 .cup-table b { font: 800 14px 'Barlow Condensed', sans-serif; }
 .cup-card { cursor: default; }
-.cup-card.locked { opacity: .55; }
+.cup-card.locked { opacity: .5; filter: grayscale(1); }
 .cup-rounds { margin: 8px 0 10px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
 .cup-rounds li { padding: 3px 7px; background: rgba(255, 255, 255, .06); color: #b9c4c0; font: 600 8px 'DM Sans', sans-serif; letter-spacing: .06em; }
 .cup-card .button-secondary { width: 100%; }

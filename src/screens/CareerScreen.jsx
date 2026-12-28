@@ -24,7 +24,7 @@ export default function CareerScreen({ profile, league, onLeague, selectedId, on
     const indexOf = (tier) => CAREER_TIERS.indexOf(tier);
     const total = leagueStars(league, stars);
     const lastOpen = tiers.filter((tier) => tierUnlocked(indexOf(tier), stars)).pop() || tiers[0];
-    const chosen = tiers.find((tier) => tier.events.some((item) => item.id === selectedId)) || lastOpen;
+    const chosen = tiers.find((tier) => tier.events.some((item) => item.id === selectedId) && tierUnlocked(indexOf(tier), stars)) || lastOpen;
     const [tierId, setTierId] = useState(chosen.id);
     const tier = tiers.find((item) => item.id === tierId) || lastOpen;
     const tierIndex = indexOf(tier);
@@ -50,9 +50,9 @@ export default function CareerScreen({ profile, league, onLeague, selectedId, on
                 {tiers.map((item, index) => {
                     const unlocked = tierUnlocked(indexOf(item), stars);
                     return (
-                        <button key={item.id} className={`${item === tier ? 'active' : ''} ${unlocked ? '' : 'locked'}`} onClick={() => setTierId(item.id)}>
+                        <button key={item.id} className={`${item === tier ? 'active' : ''} ${unlocked ? '' : 'locked'}`} disabled={!unlocked} onClick={() => setTierId(item.id)}>
                             <small>CHAPTER {pad2(index + 1)}</small><b>{item.name}</b>
-                            <span>{unlocked ? `${tierStars(indexOf(item), stars)} / 18 ★` : `NEEDS ${item.requires} ★`}</span>
+                            <span>{unlocked ? `${tierStars(indexOf(item), stars)} / 18 ★` : `LOCKED · NEEDS ${item.requires} ★`}</span>
                         </button>
                     );
                 })}
@@ -76,7 +76,7 @@ export default function CareerScreen({ profile, league, onLeague, selectedId, on
             </div>
             <div className="story-launch">
                 <div><span>{selected ? `${EVENT_TYPES[selected.type].label} · ${EVENT_TYPES[selected.type].rule}` : 'CHOOSE AN EVENT'}</span><b>{selected ? `${selected.name} · ${goalLine(selected)}` : 'Stars open the next chapter. Beat the boss to finish the story.'}</b></div>
-                <button className="button-primary" disabled={!selected || !open} onClick={onBuild}>BUILD YOUR RIDE <span>↗</span></button>
+                <button className="button-primary" disabled={!selected || !open} onClick={onBuild}>{!open ? `LOCKED · NEEDS ${tier.requires} ★` : selected ? <>BUILD YOUR RIDE <span>↗</span></> : 'PICK AN EVENT FIRST'}</button>
             </div>
         </section>
     );
