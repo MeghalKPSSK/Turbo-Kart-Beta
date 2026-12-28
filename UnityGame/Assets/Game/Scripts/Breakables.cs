@@ -22,6 +22,7 @@ namespace PMW
         /// The speed, in metres a second, that fells a tree: two in three go somewhere between 55 and 130 km/h, the rest never.
         public static float Need(Vector3 at, float size) { var h = Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f) * 43758.547f, 1); return h > .68f ? 1e9f : 15 + h * 30; }
 
+        public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
         /// Is the car about to run into something standing here, and how hard?
         static bool Meets(Vehicle p, Vector3 at, float r, out float hard)
         {

@@ -156,19 +156,22 @@ namespace PMW
         public static void Wear(Sheet s, Vector3 a, Vector3 b, Vector3 c, Vector3 d, int cell) { float u = cell % 4 * .25f + .004f, v = cell < 4 ? .504f : .004f; s.Quad(Worn, a, b, c, d, new(u, v), new(u, v + .492f), new(u + .242f, v + .492f), new(u + .242f, v)); }
 
         // ------------------------------------------------------------------ ramps, out where there is room to land
+        public readonly List<(Vector3 at, Vector3 way)> Launch = new();
+        /// A tree near here that can be felled, for trying it out.
+        public bool Victim(Vector3 p, out Vector3 at) { at = default; var best = 1e9f; foreach (var t in Round(p, 1)) foreach (var k in t.trees) { var q = Tree(k); var d = (q - p).sqrMagnitude; if (d > 900 && d < best && !fallen.ContainsKey(k) && Breakables.Need(q, 1) < 28) { best = d; at = q; } } return best < 1e8f; }
         void Ramps()
         {
             var made = 0; var last = Vector3.one * 1e6f; var s = new Sheet(); Material a = Art.Plain("gantry2", Ui.Acid, .4f), b = Art.Plain("gantry0", Ui.Ink, .4f), wood = Art.Surface("concrete", new Color(.55f, .4f, .26f), .4f, .2f, .6f);
             foreach (var r in Roads)
             {
-                if (r.kind != 0 && r.kind != 4 && r.kind != 2) continue; for (var k = r.start + 14; k < r.start + r.count - 16 && made < 24; k++)
+                if (r.kind != 0 && r.kind != 4 && r.kind != 2) continue; for (var k = r.start + 14; k < r.start + r.count - 16 && made < 34; k++)
                 {
-                    if (Out(P[k].x, P[k].z) < 500 || (P[k] - last).sqrMagnitude < 520 * 520 || (flag[k] & 31) != 1) continue; var f = P[k + 6] - P[k]; f.y = 0; f.Normalize(); var n = new Vector3(f.z, 0, -f.x); var at = P[k] + n * (r.width / 2 + 17); var good = true; var y = Height(at.x, at.z);
+                    if (Out(P[k].x, P[k].z) < 500 || (P[k] - last).sqrMagnitude < 800 * 800 || (flag[k] & 31) != 1) continue; var f = P[k + 6] - P[k]; f.y = 0; f.Normalize(); var n = new Vector3(f.z, 0, -f.x); var at = P[k] + n * (r.width / 2 + 17); var good = true; var y = Height(at.x, at.z);
                     for (var d = -40f; d <= 130 && good; d += 10) for (var e = -4; e <= 4 && good; e += 4) { var q = at + f * d + n * e; var h = Height(q.x, q.z) - y; if (h < 1.5f && Height(q.x, q.z) < 1 || Mathf.Abs(h) > (d < 16 ? 1.1f : 1.2f + d * .06f)) good = false; } if (!good) continue;
                     foreach (var t in Round(at, 1)) { foreach (var w in t.trees) { var o = Tree(w) - at; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, n); if (Mathf.Abs(x) < 7 && z > -40 && z < 110) { good = false; break; } } foreach (var w in t.houses) if ((new Vector3(houses[w * 10], at.y, houses[w * 10 + 1]) - at).sqrMagnitude < 130 * 130) { good = false; break; } if (!good) break; } if (!good) continue;
                     foreach (var w in Sites) if ((new Vector3(w.x, at.y, w.z) - at).sqrMagnitude < 130 * 130) good = false; if (!good) continue;
                     made++; last = P[k]; const float half = 3.6f, len = 15, tall = 2.7f; Vector3 C(float x, float z, float up) { var q = at + n * x + f * (z - len); q.y = Height(q.x, q.z) + up; return q; } const int parts = 10; for (var i = 0; i < parts; i++) { float z0 = len * i / parts, z1 = len * (i + 1) / parts, h0 = tall * Mathf.Pow(i / (float)parts, 1.55f) - (i == 0 ? .15f : 0), h1 = tall * Mathf.Pow((i + 1f) / parts, 1.55f); s.Quad(i % 2 == 0 ? b : a, C(-half, z0, h0), C(-half, z1, h1), C(half, z1, h1), C(half, z0, h0)); s.Quad(wood, C(-half, z1, -1), C(-half, z1, h1), C(-half, z0, h0), C(-half, z0, -1)); s.Quad(wood, C(half, z0, -1), C(half, z0, h0), C(half, z1, h1), C(half, z1, -1)); }
-                    s.Quad(wood, C(half, len, -1), C(half, len, tall), C(-half, len, tall), C(-half, len, -1)); city.Sites.Add(("ramp", $"Stunt ramp {made}", at));
+                    s.Quad(wood, C(half, len, -1), C(half, len, tall), C(-half, len, tall), C(-half, len, -1)); city.Sites.Add(("ramp", $"Stunt ramp {made}", at)); Launch.Add((at, f));
                 }
             }
             if (!s.Empty) { var g = s.Build("Ramps", transform); g.AddComponent<MeshCollider>().sharedMesh = g.GetComponent<MeshFilter>().sharedMesh; } Debug.Log($"[pmw] {made} ramps");

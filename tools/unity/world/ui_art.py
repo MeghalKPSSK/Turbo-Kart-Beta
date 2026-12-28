@@ -35,7 +35,8 @@ for i, (name, (font, code, bg, fg)) in enumerate(ICONS.items()):
     im = Image.new('RGBA', (B, B), (0, 0, 0, 0)); sh = Image.new('L', (B, B)); ImageDraw.Draw(sh).polygon([(x + 5, y + 9) for x, y in blob(98, .02)], fill=150); im.paste(Image.new('RGBA', (B, B), (0, 0, 0, 255)), (0, 0), sh.filter(ImageFilter.GaussianBlur(4))); d = ImageDraw.Draw(im); d.polygon(blob(100, .025), fill=(*INK, 255)); d.polygon(blob(91, .02), fill=(250, 246, 236, 255)); d.polygon(blob(83, .02), fill=(*bg, 255))
     if name == 'hospital': d.rectangle([B / 2 - 17, B / 2 - 52, B / 2 + 17, B / 2 + 52], fill=(*fg, 255)); d.rectangle([B / 2 - 52, B / 2 - 17, B / 2 + 52, B / 2 + 17], fill=(*fg, 255))
     elif name == 'ramp': d.polygon([(60, 176), (120, 160), (164, 124), (192, 76), (192, 176)], fill=(*fg, 255))
-    else: d.text((B / 2, B / 2), chr(code), font=ImageFont.truetype(str(font), 122), fill=(*fg, 255), anchor='mm', stroke_width=3 if font == LINE else 0, stroke_fill=(*fg, 255)); im.resize((128, 128), Image.LANCZOS).save(OUT / 'icons' / f'{name}.png')
+    else: d.text((B / 2, B / 2), chr(code), font=ImageFont.truetype(str(font), 122), fill=(*fg, 255), anchor='mm', stroke_width=3 if font == LINE else 0, stroke_fill=(*fg, 255))
+    im.resize((128, 128), Image.LANCZOS).save(OUT / 'icons' / f'{name}.png')
 sheet = Image.new('RGB', (1400, 760), (84, 112, 90)); x = y = 10
 for f in sorted((OUT / 'icons').glob('*.png')): i = Image.open(f); sheet.paste(i, (x, y), i); x += 136; (x, y) = (10, y + 136) if x > 1260 else (x, y)
 for n, (x, y, k) in dict(panel=(10, 300, .5), paper=(330, 300, .5), pink=(650, 300, .7), yellow=(650, 380, .7), black=(650, 460, .7), tape=(650, 540, .8), tile=(1000, 300, .7), rim=(1000, 420, .45), bar=(1180, 300, .6), stroke=(10, 540, .6), you=(1320, 420, .5)).items(): i = Image.open(OUT / f'{n}.png'); i = i.resize((int(i.width * k), int(i.height * k))); sheet.paste(i, (x, y), i)
