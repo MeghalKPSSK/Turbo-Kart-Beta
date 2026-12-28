@@ -46,7 +46,7 @@ namespace PMW
 
     public class TrafficCar : MonoBehaviour
     {
-        public float speed, length, width; public bool loose; public Rigidbody rb; readonly List<Transform> wheels = new(); float radius, mass, cruise, s, whole, looseAt, waiting, spin; int gi, gj, di, dj, lane; bool turning; Vector2 a, b, c, slide; float changed;
+        public float speed, length, width; public bool loose; public Rigidbody rb; readonly List<Transform> wheels = new(); float radius, mass, cruise, s, whole, looseAt, waiting, spin; int gi, gj, di, dj, lane; bool turning; Vector2 a, b, c, slide; float changed; static int made; readonly int turnOrder = made++;
         public Vector3 Spot { get { var p = At(s); return City.On(p.x, p.y, .02f); } } public bool Stale => waiting > 7; public bool Finished => loose && Time.time - looseAt > 9;
 
         public void Setup(string id, Color paint)
@@ -89,7 +89,7 @@ namespace PMW
                 if (!obstacle && same < -.4f) return; if (!obstacle && same < .6f && mine) return;
                 var gap = z - ((same > .6f || same < -.6f ? len : wide) + length) / 2 - 1.8f; var limit = Mathf.Max(0, Vector3.Dot(v, f)) + Mathf.Max(0, gap) * .7f; if (limit < want) { want = limit; block = who; }
             }
-            foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && (o.rb.position - at).sqrMagnitude < 1300) Mind(o.rb, o.loose ? o.rb.linearVelocity : o.transform.forward * o.speed, o.length, o.width, o.loose, turning && !o.turning || turning == o.turning && GetEntityId().GetHashCode() < o.GetEntityId().GetHashCode());
+            foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && (o.rb.position - at).sqrMagnitude < 1300) Mind(o.rb, o.loose ? o.rb.linearVelocity : o.transform.forward * o.speed, o.length, o.width, o.loose, turning && !o.turning || turning == o.turning && turnOrder < o.turnOrder);
             if (me) { Mind(me.rb, me.rb.linearVelocity, me.spec.length, me.spec.width, true, false); Brace(me.rb, me.spec.length, me.spec.width, at, f, r); if (loose) return; }
             // Do not enter a junction that is still full, and go round a wreck or a parked player when the other lane is free.
             waiting = speed < .5f && block ? waiting + dt : Mathf.Max(0, waiting - dt * 3);
