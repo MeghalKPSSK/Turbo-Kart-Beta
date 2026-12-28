@@ -149,7 +149,7 @@ namespace PMW
             {
                 var len = Vector2.Distance(a, b); var d = (b - a) / len; var k = 0; for (var t = 9f; t < len - 7; t += 13, k++)
                 {
-                    var p = a + d * t + inn * 1.1f; if (k % 3 == 0) LampPost(f, p, -inn); else if (k % 3 == 1) trees.Add(On(p.x + inn.x * .3f, p.y + inn.y * .3f, Kerb)); else if (R(2) == 0) { var q = On(p.x, p.y, Kerb); f.Box(pole, q + new Vector3(-.28f, 0, -.28f), q + new Vector3(.28f, 1, .28f)); Solid(root, q + Vector3.up * .5f, new(.56f, 1, .56f)); }
+                    var p = a + d * t + inn * 1.1f; if (k % 3 == 0) LampPost(f, p, -inn); else if (k % 3 == 1) trees.Add(On(p.x + inn.x * .3f, p.y + inn.y * .3f, Kerb)); else if (R(2) == 0) { Breakables.Bin(On(p.x, p.y, Kerb)); }
                 }
             }
             if (!outX || !outZ) { Vector2 sw = new(r.xMin, r.yMin), nw = new(r.xMin, r.yMax), se = new(r.xMax, r.yMin), ne = new(r.xMax, r.yMax); if (!(outZ && j < 0) && !outX) Along(sw, se, Vector2.up); if (!(outZ && j >= NZ - 1) && !outX) Along(nw, ne, Vector2.down); if (!(outX && i < 0) && !outZ) Along(sw, nw, Vector2.right); if (!(outX && i >= NX - 1) && !outZ) Along(se, ne, Vector2.left); }
@@ -160,7 +160,7 @@ namespace PMW
         void Tree(Vector3 at, Transform root, float size)
         {
             var kind = new[] { "tree_round", "tree_tall", "tree_island" }[R(3)]; var near = Art.Build(kind, root); var far = Art.Build(kind + "_far", near.transform); near.transform.localPosition = at; near.transform.localRotation = Quaternion.Euler(0, R(0f, 360), 0); near.transform.localScale = Vector3.one * size * R(.85f, 1.2f);
-            near.transform.SetParent(root, true); var lod = near.AddComponent<LODGroup>(); lod.SetLODs(new[] { new LOD(.35f, new Renderer[] { near.transform.GetChild(0).GetComponent<Renderer>() }), new LOD(.02f, far.GetComponentsInChildren<Renderer>()) }); lod.RecalculateBounds(); Breakables.Tree(near.transform, near.transform.localScale.x);
+            near.transform.SetParent(root, true); var lod = near.AddComponent<LODGroup>(); var flat = Island.CardFor(kind, near.transform).GetComponent<Renderer>(); lod.SetLODs(new[] { new LOD(.5f, new Renderer[] { near.transform.GetChild(0).GetComponent<Renderer>() }), new LOD(.16f, far.GetComponentsInChildren<Renderer>()), new LOD(.012f, new[] { flat }) }); lod.RecalculateBounds(); Breakables.Tree(near.transform, near.transform.localScale.x);
         }
         // ------------------------------------------------------------------ places people need
         Material Flat(string key, float r, float g, float b, float smooth = .3f) => Art.Plain(key, new Color(r, g, b), smooth);

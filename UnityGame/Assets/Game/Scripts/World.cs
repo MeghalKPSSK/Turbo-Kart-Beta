@@ -54,6 +54,6 @@ namespace PMW
         public static float Speed(float mps) => mps * (Miles == 1 ? 2.23694f : 3.6f); public static string Unit => Miles == 1 ? "MPH" : "KM/H";
         public static string Far(float metres) => Miles == 1 ? (metres < 400 ? $"{Mathf.RoundToInt(metres * 1.09361f / 10) * 10} YD" : $"{metres / 1609.34f:0.0} MI") : metres < 1000 ? $"{Mathf.RoundToInt(metres / 10) * 10} M" : $"{metres / 1000:0.0} KM";
         public static float Back => new[] { .8f, 1, 1.35f }[Camera]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];
-        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { rp.renderScale = new[] { .67f, .85f, 1 }[Quality]; rp.shadowDistance = new[] { 80, 130, 170 }[Quality]; } }
+        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { rp.renderScale = new[] { .67f, .85f, 1 }[Quality]; rp.shadowDistance = new[] { 80, 120, 150 }[Quality]; } }
     }
 }

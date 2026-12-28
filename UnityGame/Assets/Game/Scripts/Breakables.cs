@@ -4,9 +4,9 @@ namespace PMW
     /// Lamp posts and trees. A nudge makes them shiver; a hard enough hit takes them down, and they are back up when nobody is looking.
     public class Breakables : MonoBehaviour
     {
-        class Post { public Transform t; public Collider col; public bool lamp, down; public float need, size, shiver, since; public Vector3 at; public Quaternion rest; public Rigidbody rb; public Collider loose; }
+        class Post { public Transform t; public Collider col; public bool lamp, bin, down; public float need, size, shiver, since; public Vector3 at; public Quaternion rest; public Rigidbody rb; public Collider loose; }
         static Breakables I; readonly Dictionary<(int, int), List<Post>> cells = new(); readonly List<Post> busy = new(); static Mesh lampMesh; static Material[] lampMats; const float Cell = 20;
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; lampMesh = null; lampMats = null; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; lampMesh = null; lampMats = null; binMesh = null; }
         static Breakables Me => I ? I : I = new GameObject("Breakables").AddComponent<Breakables>();
         void Add(Post p) { var k = (Mathf.FloorToInt(p.at.x / Cell), Mathf.FloorToInt(p.at.z / Cell)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add(p); }
 
@@ -17,12 +17,18 @@ namespace PMW
             var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
             Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 8.5f, size = 1, at = at, rest = g.transform.rotation });
         }
+        static Mesh binMesh; static Material[] binMats;
+        public static void Bin(Vector3 at)
+        {
+            if (!binMesh) { var s = new Sheet(); s.Box(City.I.PoleMat, new(-.28f, 0, -.28f), new(.28f, .92f, .28f)); s.Box(City.I.metal, new(-.31f, .92f, -.31f), new(.31f, 1, .31f)); binMesh = s.Mesh(out binMats); }
+            var g = new GameObject("bin") { layer = 6 }; g.transform.SetParent(Me.transform, false); g.transform.position = at; g.AddComponent<MeshFilter>().sharedMesh = binMesh; g.AddComponent<MeshRenderer>().sharedMaterials = binMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, .5f, 0); b.size = new(.56f, 1, .56f); Me.Add(new Post { t = g.transform, col = b, lamp = true, bin = true, need = 4, size = 1, at = at, rest = Quaternion.identity });
+        }
         /// A street tree with its own model. Some are young enough to go over, some are not.
         public static void Tree(Transform t, float size) { var b = t.gameObject.AddComponent<BoxCollider>(); b.center = new(0, 1.5f / size, 0); b.size = new Vector3(.35f, 3, .35f) / size; Me.Add(new Post { t = t, col = b, need = Need(t.position, size), size = size, at = t.position, rest = t.rotation }); }
         /// The speed, in metres a second, that fells a tree: two in three go somewhere between 55 and 130 km/h, the rest never.
         public static float Need(Vector3 at, float size) { var h = Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f) * 43758.547f, 1); return h > .68f ? 1e9f : 15 + h * 30; }
 
-        public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
+        public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.bin && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
         /// Is the car about to run into something standing here, and how hard?
         static bool Meets(Vehicle p, Vector3 at, float r, out float hard)
         {
@@ -37,7 +43,7 @@ namespace PMW
         }
         void Fell(Vehicle p, Post s, float hard)
         {
-            var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = Topple(s.t.gameObject, v, hard, s.lamp ? 90 : 260, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); Impact(p, s.at, hard, s.lamp);
+            var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = s.bin ? Topple(s.t.gameObject, v * 1.7f, hard * 1.6f, 18, 1, .3f, out s.loose) : Topple(s.t.gameObject, v, hard, s.lamp ? 90 : 260, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); if (s.bin) { p.rb.linearVelocity *= .98f; Game.I.Shake(.12f); Fx.Sparks(s.at + Vector3.up * .5f, Vector3.up, 6); } else Impact(p, s.at, hard, s.lamp);
         }
         /// What the crash does to the car, and what it looks like.
         public static void Impact(Vehicle p, Vector3 at, float hard, bool lamp)

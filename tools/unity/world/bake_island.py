@@ -134,6 +134,13 @@ fine = np.vstack([np.vstack([P[s][:-1] + (P[s][1:] - P[s][:-1]) * f for f in (0,
 D, I = cKDTree(fine).query(np.stack([X.ravel(), Z.ravel()], 1), 8, distance_upper_bound=420); ok = np.isfinite(D); I = np.where(ok, I, 0); edge = np.maximum(np.where(ok, D, 1e6) - fw[I] / 2, 0); w = 1 / (edge + 1.5) ** 3; y = (w * fh[I]).sum(1) / w.sum(1); gap = edge.min(1).reshape(X.shape); y = y.reshape(X.shape)
 t = s01((gap - 15) / (22 + 7 * np.abs(T - y)));  # long, gentle banks
 carve = (gap < 400) & ~((Wt > .3) & (T < 1.2)); T = np.where(carve, (y - .2) * (1 - t) + T * t, T)
+from scipy.ndimage import grey_erosion
+pinned = (gap < 17) | (C > .02); held = T.copy()              # loose rock slides: no slope steeper than about forty degrees, except where a road holds it up
+for _ in range(260):
+    low = np.minimum(grey_erosion(T, footprint=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]])) + GS * .85, grey_erosion(T, size=3) + GS * 1.2); N_ = np.where(pinned, held, np.minimum(T, low))
+    if np.abs(N_ - T).max() < .05: break
+    T = N_
+gy_, gx_ = np.gradient(T, GS); steep_ = np.hypot(gx_, gy_) > .5; soft = cv2.GaussianBlur(T.astype(np.float32), (0, 0), 1.3); T = np.where(steep_ & ~pinned & (gap > 40), soft, T)
 def ground(x, z): return map_coordinates(T, [(np.asarray(z) - z0) / GS, (np.asarray(x) - x0) / GS], order=1, mode='nearest')
 # ---- what each stretch of road needs: 1 paint, 2 bridge, 4 and 8 a rail on the left and right, 16 kerbs
 flag = np.zeros(N, np.uint8); dirv = np.zeros((N, 2))
