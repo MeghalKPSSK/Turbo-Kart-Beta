@@ -103,7 +103,7 @@ for x in (158, 282): a.box(x, 60, 1.5, 118, .7, (1, 1, 1, .2))
 a.box(28, 190, 384, 14, 3, (1, 1, 1, .1)).save('race'); b.save('race_rev', 3); Art(440, 230).box(28, 190, 384, 14, 3, hx('#ffd400')).save('race_nitro')
 skin('race', 'Race', 440, 230, 'race', [bar('race_rev', 'rev', 25 / 440, 415 / 440, 15), bar('race_nitro', 'nitro', 28 / 440, 412 / 440)], texts=[text('gear', 'inter-bold', 108, '#ffd400', 220, 118), text('speed', 'inter-bold', 52, '#ffffff', 86, 112), text('unit', 'inter-medium', 16, '#8c96a3', 86, 156), text('rpm', 'inter-bold', 38, '#ffffff', 352, 112), text('RPM', 'inter-medium', 16, '#8c96a3', 352, 156)], map=frame('map_race', 0, 146, lambda a: a.box(45, 45, 310, 310, 16, hx('#1a1c20'), 14).box(38, 38, 324, 324, 20, (1, 1, 1, .15), 1.5)), label=('inter-bold', 19, '#ffd400'))
 S.append(dict(id='rebel', name='Rebel', w=490, h=250, face='', fills=[], needles=[], dials=[], texts=[], map=dict(frame='', hole='', round=True, r=165, tint='#ffffff'), labelFont='anton', labelSize=26, labelColor='#121016', plate='#121016'))
-(ROOT / 'UI/hud/skins.json').write_text(json.dumps(dict(skins=S), indent=1)); a = Art(64); a.box(2, 2, 60, 60, 10, W); a.save('plate')
+(ROOT / 'UI/hud/skins.json').write_text(json.dumps(dict(skins=S), indent=1)); a = Art(64); a.box(1, 1, 62, 62, 6, W); a.save('plate')
 for src, n in (('Inter-Bold', 'inter-bold'), ('Inter-Medium', 'inter-medium'), ('Inter-BlackItalic', 'inter-black-italic')): shutil.copy(f'/usr/share/fonts/opentype/inter/{src}.otf', FONTS / f'{n}.otf')
 
 # ---- the sheet: put together exactly as Hud.cs does it, from the same file

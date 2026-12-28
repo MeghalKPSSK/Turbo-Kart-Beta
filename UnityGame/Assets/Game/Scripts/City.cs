@@ -15,6 +15,23 @@ namespace PMW
         public static float Height(float x, float z) => 4.2f * Mathf.Sin(x / 165f + 1) * Mathf.Cos(z / 190f) + 2.4f * Mathf.Sin((x + z * .6f) / 118f) + 1.4f * Mathf.Cos((x - z) / 74f);
         public static Vector3 On(float x, float z, float up = 0) => new(x, Height(x, z) + up, z);
         public float WidthX(int i) => RoadX[i]; public float WidthZ(int j) => RoadZ[j];
+        public Vector3 Clamp(Vector3 p) => new(Mathf.Clamp(p.x, Bounds.xMin, Bounds.xMax), 0, Mathf.Clamp(p.z, Bounds.yMin, Bounds.yMax));
+        static int Near(float[] lines, float v) { var best = 0; for (var i = 1; i < lines.Length; i++) if (Mathf.Abs(lines[i] - v) < Mathf.Abs(lines[best] - v)) best = i; return best; }
+        static int Below(float[] lines, float v) { var k = 0; while (k + 2 < lines.Length && lines[k + 1] <= v) k++; return k; }
+        /// The nearest point on a street, and the two crossings that street runs between.
+        (Vector3 at, bool north, int line, Vector2Int a, Vector2Int b) Street(Vector3 p)
+        {
+            p = Clamp(p); int i = Near(rx, p.x), j = Near(rz, p.z); if (Mathf.Abs(rx[i] - p.x) < Mathf.Abs(rz[j] - p.z)) { var k = Below(rz, p.z); return (new(rx[i], 0, p.z), true, i, new(i, k), new(i, k + 1)); } var m = Below(rx, p.x); return (new(p.x, 0, rz[j]), false, j, new(m, j), new(m + 1, j));
+        }
+        /// The shortest way along the streets, with as few turns as it can and not starting with a U-turn if there is a choice.
+        public void Way(Vector3 from, Vector3 to, Vector3 facing, List<Vector3> way)
+        {
+            way.Clear(); var s = Street(from); var e = Street(to); Vector3 P(int i, int j) => new(rx[i], 0, rz[j]); float Back(Vector3 n) { var d = n - s.at; return d.magnitude > 12 && d.x * facing.x + d.z * facing.z < -.3f * d.magnitude ? 70 : 0; }
+            way.Add(s.at); if (s.north == e.north && s.line == e.line) { way.Add(e.at); return; }
+            var best = 1e9f; Vector2Int u = default, v = default; foreach (var a in new[] { s.a, s.b }) foreach (var b in new[] { e.a, e.b }) { Vector3 pa = P(a.x, a.y), pb = P(b.x, b.y); var cost = (pa - s.at).magnitude + Mathf.Abs(pa.x - pb.x) + Mathf.Abs(pa.z - pb.z) + (pb - e.at).magnitude + Back(pa) + (a.x != b.x && a.y != b.y ? 5 : 0); if (cost < best) { best = cost; u = a; v = b; } }
+            way.Add(P(u.x, u.y)); way.Add(s.north ? P(u.x, v.y) : P(v.x, u.y)); way.Add(P(v.x, v.y)); way.Add(e.at);
+            for (var k = way.Count - 1; k > 0; k--) if ((way[k] - way[k - 1]).magnitude < .5f) way.RemoveAt(k); for (var k = way.Count - 2; k > 0; k--) { var a = (way[k] - way[k - 1]).normalized; var b = (way[k + 1] - way[k]).normalized; if (Vector3.Dot(a, b) > .99f) way.RemoveAt(k); }
+        }
         public Vector3 Node(int i, int j) => On(rx[i], rz[j]);
         public float R(float a, float b) => a + (float)random.NextDouble() * (b - a); int R(int n) => random.Next(n);
 

@@ -22,7 +22,7 @@ namespace PMW
         const int Bars = 22; static readonly Vector2 Centre = new(196, 212), BL = new(0, 0), BR = new(1, 0), TL = new(0, 1), Mid = new(.5f, .5f);
         Canvas canvas; RectTransform all; int built = -1; Skins.Skin skin; bool rebel;
         // Mini map
-        RectTransform window, arrow, north, pin; RawImage plan; Text area; float scale = 1; readonly List<(RectTransform icon, World.Place place)> icons = new();
+        RectTransform window, arrow, north, pin; RawImage plan; Line line; float guideAt; Text area; float scale = 1; readonly List<(RectTransform icon, World.Place place)> icons = new();
         // Gauges
         readonly List<(Image image, Skins.Layer layer)> fills = new(); readonly List<(RectTransform hand, Skins.Layer layer)> hands = new(); readonly List<(Text text, string what)> words = new(); readonly List<(Image image, Color colour)> digits = new();
         // The torn-paper one
@@ -46,7 +46,7 @@ namespace PMW
         void Map()
         {
             var m = skin.map; var hole = Ui.Pic(all, rebel ? "hole" : "hud/" + m.hole, BL, Centre, rebel ? new(404, 404) : new(400, 400)); hole.color = Ui.Ink; hole.gameObject.AddComponent<Mask>().showMaskGraphic = true; window = Ui.Box(hole.transform, "Turns", Mid, Vector2.zero, new(10, 10));
-            plan = Ui.Box(window, "Plan", Mid, Vector2.zero, new(480, 480)).gameObject.AddComponent<RawImage>(); plan.texture = rebel ? City.I.Map : City.I.Plain; plan.color = Skins.Hex(m.tint); plan.raycastTarget = false;
+            plan = Ui.Box(window, "Plan", Mid, Vector2.zero, new(480, 480)).gameObject.AddComponent<RawImage>(); plan.texture = rebel ? City.I.Map : City.I.Plain; plan.color = Skins.Hex(m.tint); plan.raycastTarget = false; line = Ui.Box(window, "Way", Mid, Vector2.zero, new(10, 10)).gameObject.AddComponent<Line>(); line.color = Ui.Pink; line.width = 9; line.raycastTarget = false;
             foreach (var p in World.Places) if (p.here) icons.Add((Ui.Pic(hole.transform, "icons/" + p.kind, Mid, Vector2.zero, new(38, 38)).rectTransform, p));
             pin = Ui.Pic(hole.transform, "icons/pin", Mid, Vector2.zero, new(46, 46)).rectTransform; arrow = Ui.Pic(hole.transform, "you", Mid, Vector2.zero, new(44, 44)).rectTransform; if (rebel) Ui.Pic(all, "rim", BL, Centre, new(404, 404)); else Ui.Pic(all, "hud/" + m.frame, BL, Centre, new(400, 400));
             north = Tag(all, "yellow", Ui.Ink, "N", rebel ? 20 : 16, BL, Centre, 0, false, rebel ? 38 : 28).transform.parent as RectTransform; area = Tag(all, "pink", Ui.Ink, "METRO CENTRAL", rebel ? 26 : skin.labelSize, BL, new(Centre.x, rebel ? 42 : 26), 2.5f, false, rebel ? 200 : 0);
@@ -91,6 +91,8 @@ namespace PMW
         Vector2 Edge(Vector2 d, float r) { var far = skin.map.round ? d.magnitude : Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)); return far > r ? d * (r / far) : d; }
         /// Puts an icon on the mini map; far ones slide along the rim if they matter.
         void Pin(RectTransform i, Vector3 at, Vector3 me, float metres, bool always, float turn) { var r = skin.map.r; Vector2 d = Quaternion.Euler(0, 0, turn) * new Vector3((at.x - me.x) * r / metres, (at.z - me.z) * r / metres, 0); var show = always || (Edge(d, r) - d).sqrMagnitude < 1; if (i.gameObject.activeSelf != show) i.gameObject.SetActive(show); if (show) i.anchoredPosition = Edge(d, r - 22); }
+        /// The spot on a street beside the car, so the line starts at the car between two looks at the route.
+        static Vector3 Along(Vector3 p, Vector3 a, Vector3 b) { var d = b - a; var t = Mathf.Clamp01(((p.x - a.x) * d.x + (p.z - a.z) * d.z) / Mathf.Max(1, d.x * d.x + d.z * d.z)); return a + d * t; }
         void LateUpdate()
         {
             if (built != Options.Skin * 2 + Options.Miles) Build(); var g = Game.I; var p = g.player; if (!p) return; var dt = Time.deltaTime; var me = p.transform.position; var fast = Mathf.Clamp01(Mathf.Abs(p.speed) / 70); var pace = Options.Speed(Mathf.Abs(p.speed)); var now = p.speed < -1 ? 0 : p.gear;
@@ -98,8 +100,10 @@ namespace PMW
             // The map looks further ahead the faster we go.
             var metres = Mathf.Lerp(150, 290, fast); scale = Mathf.Lerp(scale, metres, 1 - Mathf.Exp(-2 * dt)); if (scale < 100) scale = metres; var c = City.I; var span = scale * 480 / skin.map.r; var size = new Vector2(span / (c.Map.width * .5f), span / (c.Map.height * .5f)); plan.uvRect = new Rect(c.MapUV(me) - size / 2, size);
             var turn = Options.NorthUp == 1 ? 0 : g.cam.transform.eulerAngles.y; window.localRotation = Quaternion.Euler(0, 0, turn); arrow.localRotation = Quaternion.Euler(0, 0, turn - p.transform.eulerAngles.y); var a = (90 + turn) * Mathf.Deg2Rad; north.anchoredPosition = Centre + Edge(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 400, skin.map.r + (rebel ? 0 : 3));
+            if (World.Waypoint != null && Time.unscaledTime > guideAt) { guideAt = Time.unscaledTime + .3f; World.Guide(); }
+            var k = skin.map.r / scale; line.points.Clear(); if (World.Waypoint != null) for (var i = 0; i < World.Streets.Count; i++) { var s = i == 0 && World.Streets.Count > 1 ? Along(me, World.Streets[0], World.Streets[1]) : World.Streets[i]; line.points.Add(new((s.x - me.x) * k, (s.z - me.z) * k)); } line.SetVerticesDirty();
             foreach (var (icon, place) in icons) Pin(icon, World.ToGame(new(place.x, place.y)), me, scale, false, turn);
-            var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (new Vector2(at.x - me.x, at.z - me.z).magnitude < 25) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{(World.WaypointName ?? "Waypoint").ToUpperInvariant()}   {Options.Far(World.Remaining)}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null && !choosing);
+            var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (World.Arrived) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{World.Hint}      {(World.WaypointName ?? "Waypoint").ToUpperInvariant()}  {Options.Far(World.Remaining)}{(World.Outside ? "   (NO ROAD OUT YET)" : "")}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null && !choosing);
             Ui.Refit(area, World.Area(World.ToMap(me)).ToUpperInvariant(), rebel ? 200 : 0); var show = choosing ? 0 : Mathf.Clamp01(2.4f - (Time.unscaledTime - titleAt)); titlePaper.color = new Color(titleBack.r, titleBack.g, titleBack.b, titleBack.a * show); title.color = new Color(titleInk.r, titleInk.g, titleInk.b, show); titlePaper.transform.localScale = Vector3.one * (1 + (rebel ? .5f : .08f) * Mathf.Exp(-(Time.unscaledTime - titleAt) * 14)); if (Time.timeSinceLevelLoad > 40) helpGroup.alpha = Mathf.MoveTowards(helpGroup.alpha, 0, dt); helpGroup.gameObject.SetActive(!choosing);
         }
     }

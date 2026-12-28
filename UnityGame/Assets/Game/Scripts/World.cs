@@ -8,7 +8,7 @@ namespace PMW
         [Serializable] public class Road { public string kind, name; public float[] points; }
         [Serializable] class Data { public int width, height; public float metresPerPixel, cityX, cityY; public Place[] places; public Road[] roads; }
         static Data data; static List<Place> all; static Vector2[] node; static List<(int to, float far)>[] links; public static Vector2? Waypoint; public static string WaypointName; public static readonly List<Vector2> Route = new();
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { data = null; all = null; node = null; links = null; Waypoint = null; Route.Clear(); }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { data = null; all = null; node = null; links = null; Waypoint = null; Outside = false; Route.Clear(); Streets.Clear(); beyond.Clear(); }
         static Data D => data ??= JsonUtility.FromJson<Data>(Resources.Load<TextAsset>("World/world").text);
         public static Vector2 Size => new(D.width, D.height); public static float Metres => D.metresPerPixel;
         /// Between the game's metres and the map. The streets that exist today sit in the middle of Metro Central.
@@ -25,14 +25,34 @@ namespace PMW
             node = at.ToArray(); links = l.ToArray();
         }
         static int Nearest(Vector2 p) { var best = 0; var near = 1e9f; for (var i = 0; i < node.Length; i++) { var d = (node[i] - p).sqrMagnitude; if (d < near) { near = d; best = i; } } return best; }
-        public static void Go(Vector2? to, string name = null) { Waypoint = to; WaypointName = name; Reroute(); }
-        /// Shortest way along the roads from the player to the waypoint.
-        public static void Reroute()
+        /// The way along the city's own streets, from the car to the marker or to where the city ends, in the game's metres.
+        public static readonly List<Vector3> Streets = new(); static readonly List<Vector2> beyond = new(); public static bool Outside { get; private set; }
+        public static void Go(Vector2? to, string name = null)
         {
-            Route.Clear(); if (Waypoint == null || !Game.I.player) return; Graph(); var me = ToMap(Game.I.player.transform.position); int a = Nearest(me), b = Nearest(Waypoint.Value); var far = new float[node.Length]; var from = new int[node.Length]; Array.Fill(far, 1e9f); far[a] = 0; from[a] = -1; var open = new SortedSet<(float, int)> { (0, a) };
-            while (open.Count > 0) { var (d, i) = open.Min; open.Remove((d, i)); if (i == b) break; foreach (var (to, len) in links[i]) if (d + len < far[to]) { open.Remove((far[to], to)); far[to] = d + len; from[to] = i; open.Add((far[to], to)); } }
-            Route.Add(Waypoint.Value); if (far[b] < 1e8f) for (var i = b; i >= 0; i = from[i]) Route.Add(node[i]); Route.Add(me); Route.Reverse();
+            Waypoint = to; WaypointName = name; beyond.Clear(); Outside = false; if (to != null) { var at = ToGame(to.Value); var edge = City.I.Clamp(at); Outside = (edge - at).magnitude > 60; if (Outside) Beyond(ToMap(edge), to.Value); } Guide();
         }
+        /// Past the city: along the island's roads, as they are on paper.
+        static void Beyond(Vector2 edge, Vector2 to)
+        {
+            Graph(); int a = Nearest(edge), b = Nearest(to); var far = new float[node.Length]; var from = new int[node.Length]; Array.Fill(far, 1e9f); far[a] = 0; from[a] = -1; var open = new SortedSet<(float, int)> { (0, a) };
+            while (open.Count > 0) { var (d, i) = open.Min; open.Remove((d, i)); if (i == b) break; foreach (var (n, len) in links[i]) if (d + len < far[n]) { open.Remove((far[n], n)); far[n] = d + len; from[n] = i; open.Add((far[n], n)); } }
+            beyond.Add(to); if (far[b] < 1e8f) for (var i = b; i >= 0; i = from[i]) beyond.Add(node[i]); beyond.Reverse();
+        }
+        /// Works the way out again from where the car is now.
+        public static void Guide()
+        {
+            Route.Clear(); Streets.Clear(); if (Waypoint == null || !Game.I.player) return; var t = Game.I.player.transform; City.I.Way(t.position, ToGame(Waypoint.Value), t.forward, Streets); foreach (var p in Streets) Route.Add(ToMap(p)); if (Outside) Route.AddRange(beyond); else Route.Add(Waypoint.Value);
+        }
+        /// What to do next, in words.
+        public static string Hint
+        {
+            get
+            {
+                if (Streets.Count < 2) return ""; var f = Game.I.player.transform.forward; var me = Game.I.player.transform.position; Vector3 a = Streets[1] - Streets[0]; a.y = 0; var left = Vector3.Distance(new(me.x, 0, me.z), new(Streets[1].x, 0, Streets[1].z)); if (a.magnitude > 12 && f.x * a.x + f.z * a.z < -.5f * a.magnitude) return "TURN AROUND";
+                if (Streets.Count == 2) return Outside && left < 60 ? "END OF THE CITY" : "STRAIGHT ON"; var b = Streets[2] - Streets[1]; var side = a.z * b.x - a.x * b.z > 0 ? "RIGHT" : "LEFT"; return left < 30 ? $"{side} NOW" : $"{side} IN {Options.Far(left)}";
+            }
+        }
+        public static bool Arrived { get { if (Waypoint == null || Outside) return false; var me = Game.I.player.transform.position; var at = ToGame(Waypoint.Value); if (new Vector2(at.x - me.x, at.z - me.z).magnitude < 25) return true; if (Streets.Count == 0) return false; var end = Streets[^1]; return new Vector2(end.x - me.x, end.z - me.z).magnitude < 18; } }
         public static float Remaining { get { if (Waypoint == null) return 0; var me = ToMap(Game.I.player.transform.position); if (Route.Count < 3) return Vector2.Distance(me, Waypoint.Value) * Metres; var sum = 0f; for (var i = 1; i < Route.Count; i++) sum += Vector2.Distance(Route[i - 1], Route[i]); return Mathf.Max(sum, Vector2.Distance(me, Waypoint.Value)) * Metres; } }
     }
 
