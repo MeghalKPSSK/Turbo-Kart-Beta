@@ -30,7 +30,7 @@ export default function SceneOverlay({ line, title, subtitles, onAdvance, onSkip
                     <p>{line.text}</p>
                 </div>
             )}
-            <button className="scene-skip" onClick={(event) => { event.stopPropagation(); onSkip(); }}>SKIP <kbd>ESC</kbd></button>
+            <button className="scene-skip" onClick={(event) => { event.stopPropagation(); onSkip(); }}>SKIP<kbd className="keys-only">ESC</kbd></button>
         </div>
     );
 }

@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createVehicleVisual } from '../game/systems/vehicleModel';
-
-const loader = new GLTFLoader();
-const baseUrl = `${import.meta.env.BASE_URL || '/'}models/blender/`;
+import { loadRider } from '../game/systems/director';
+import { loadVehicle } from '../game/systems/vehicleAssets';
 
 export default function RoadVehiclePreview({ vehicle, paint, className = '' }) {
     const hostRef = useRef(null);
@@ -77,10 +75,10 @@ export default function RoadVehiclePreview({ vehicle, paint, className = '' }) {
         observer.observe(host);
         resize();
 
-        loader.loadAsync(`${baseUrl}${vehicle.model}`).then((gltf) => {
+        Promise.all([loadVehicle(vehicle.model), vehicle.type === 'BIKE' ? loadRider() : null]).then(([source, figure]) => {
             if (!active) return;
             // Same builder as the race: wheels sit outside the scaled body so they stay round.
-            visual = createVehicleVisual(gltf.scene, { paint });
+            visual = createVehicleVisual(source, { paint, figure, vehicleId: vehicle.id });
             model = visual.root;
             // Blender exports already point down the game's +Z race direction.
             model.rotation.y = 0.18;

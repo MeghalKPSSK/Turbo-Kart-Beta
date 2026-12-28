@@ -1,9 +1,12 @@
 // Procedural Web Audio: an RPM-driven engine, nitro whoosh, wind, tyre squeal and one-shot
-// effects. Nothing is loaded from disk, and audio only starts after the first key press.
+// effects. Nothing is loaded from disk, and audio only starts after the first tap or key press.
+// On a phone the bigger hits are felt as well as heard.
+import { audioContext } from './context.js';
 
 export class GameAudio {
     // options: bike (higher, thinner engine note), city (street ambience under everything)
-    constructor(volume = 1, { bike = false, city = false } = {}) {
+    constructor(volume = 1, { bike = false, city = false, haptics = false } = {}) {
+        this.haptics = haptics;
         this.bike = bike;
         this.city = city;
         this.gear = 1;
@@ -32,10 +35,10 @@ export class GameAudio {
 
     ensure() {
         if (this.context || typeof window === 'undefined') return;
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
+        const ctx = audioContext();
+        if (!ctx) return;
         try {
-            const ctx = new AudioContextClass();
+            const running = [];          // everything to stop when the race is over
             const master = ctx.createGain();
             master.gain.value = this.muted ? 0 : 0.55 * this.volume;
             const compressor = ctx.createDynamicsCompressor();
@@ -51,6 +54,7 @@ export class GameAudio {
                 source.buffer = noiseBuffer;
                 source.loop = true;
                 source.start();
+                running.push(source);
                 return source;
             };
 
@@ -101,6 +105,8 @@ export class GameAudio {
             const sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
             siren.connect(sirenFilter); sirenFilter.connect(sirenGain); sirenGain.connect(master); siren.start();
 
+            running.push(saw1, saw2, sub, roar, siren);
+            this.running = running;
             this.noiseBuffer = noiseBuffer;
             this.context = ctx;
             this.nodes = { master, engineGain, engineFilter, saw1, saw2, sub, windGain, windFilter, nitroGain, nitroFilter, roar, roarGain, squealGain, squealFilter, cityGain, siren, sirenGain };
@@ -191,24 +197,31 @@ export class GameAudio {
 
     coin() { this.tone(1318, 0.09, 'sine', 1318, 0.16); setTimeout(() => this.tone(1760, 0.16, 'sine', 1760, 0.16), 55); }
     nitroPickup() { this.tone(420, 0.35, 'sawtooth', 1500, 0.1); this.tone(840, 0.35, 'sine', 2400, 0.12); }
-    nitroStart() { this.noiseBurst(0.55, 1400, 0.3, 0.7); this.tone(120, 0.5, 'sawtooth', 380, 0.12); }
+    nitroStart() { this.buzz(25); this.noiseBurst(0.55, 1400, 0.3, 0.7); this.tone(120, 0.5, 'sawtooth', 380, 0.12); }
     impact(severity = 1) {
+        this.buzz(Math.round(18 + severity * 30));
         this.noiseBurst(0.22 + severity * 0.2, 260 + severity * 200, 0.28 + severity * 0.3, 0.6, 'lowpass');
         this.tone(95, 0.25, 'square', 42, 0.16 + severity * 0.12);
     }
     scrape() { this.noiseBurst(0.14, 2600, 0.1, 1.5); }
-    landing(severity = 1) { this.noiseBurst(0.3, 180, 0.3 * Math.min(1.4, severity), 0.5, 'lowpass'); this.tone(70, 0.28, 'sine', 40, 0.25 * Math.min(1.4, severity)); }
+    landing(severity = 1) { this.buzz(Math.round(20 * Math.min(2, severity))); this.noiseBurst(0.3, 180, 0.3 * Math.min(1.4, severity), 0.5, 'lowpass'); this.tone(70, 0.28, 'sine', 40, 0.25 * Math.min(1.4, severity)); }
     takedown() { this.impact(1.4); this.tone(220, 0.5, 'sawtooth', 880, 0.16); setTimeout(() => this.tone(660, 0.35, 'square', 990, 0.1), 120); }
-    wrecked() { this.noiseBurst(0.7, 400, 0.4, 0.5, 'lowpass'); this.tone(150, 0.7, 'sawtooth', 40, 0.22); }
+    wrecked() { this.buzz([70, 40, 110]); this.noiseBurst(0.7, 400, 0.4, 0.5, 'lowpass'); this.tone(150, 0.7, 'sawtooth', 40, 0.22); }
     countdown(final = false) { this.tone(final ? 880 : 520, final ? 0.5 : 0.18, 'square', final ? 880 : 520, 0.12); }
     // A crowd reacting: band-passed noise that swells and dies away.
     crowd(strength = 1) { this.noiseBurst(1.6, 1100, 0.16 * strength, 0.7); this.noiseBurst(1.1, 2300, 0.07 * strength, 0.9); }
     horn() { this.tone(330, 0.4, 'square', 330, 0.07); }
 
+    buzz(pattern) { if (this.haptics) navigator.vibrate?.(pattern); }
+
     dispose() {
-        if (!this.context) return;
-        try { this.nodes.engineGain.gain.setTargetAtTime(0, this.context.currentTime, 0.02); } catch { /* ignore */ }
-        this.context.close().catch(() => {});
+        if (!this.nodes) return;
+        const { master } = this.nodes;
+        const now = this.context.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(0, now, 0.03);
+        for (const source of this.running) source.stop(now + 0.25);
+        window.setTimeout(() => master.disconnect(), 400);
         this.context = null;
         this.nodes = null;
     }

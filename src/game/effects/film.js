@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { N8AOPass } from 'n8ao';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 // The camera side of the picture, shared by every circuit:
 //   scene (multisampled) + ambient occlusion  ->  wet-surface reflections  ->  bloom
-//   ->  motion blur, depth of field, filmic tone curve, grade, vignette, grain, rain on the lens
-// Everything after the scene is drawn in linear HDR until the last pass.
+//   ->  motion blur, depth of field, filmic tone curve, grade, vignette, rain on the lens
+//   ->  edge clean-up  ->  upscale to the full resolution of the screen, sharpened
+// Everything after the scene is drawn in linear HDR until the lens. The scene may be drawn
+// smaller than the screen (see `scale`); the last pass always fills every pixel of it.
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -29,6 +32,79 @@ const DEPTH = `
     vec3 viewAt(vec2 uv) {
         vec4 p = uInverseProjection * vec4(uv * 2.0 - 1.0, texture2D(tDepth, uv).x * 2.0 - 1.0, 1.0);
         return p.xyz / p.w;
+    }`;
+
+// The scene on its own, for phones: no ambient occlusion.
+class ScenePass extends Pass {
+    constructor(scene, camera, width, height, samples) {
+        super();
+        Object.assign(this, { scene, camera });
+        this.beautyRenderTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType) });
+        this.copy = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: 'varying vec2 vUv; uniform sampler2D tColor; void main() { gl_FragColor = min(texture2D(tColor, vUv), vec4(60.0)); }', uniforms: { tColor: { value: this.beautyRenderTarget.texture } }, depthTest: false, depthWrite: false, toneMapped: false }));
+    }
+
+    setSize(width, height) { this.beautyRenderTarget.setSize(width, height); }
+
+    render(renderer, writeBuffer) {
+        renderer.setRenderTarget(this.beautyRenderTarget);
+        renderer.clear();
+        renderer.render(this.scene, this.camera);
+        renderer.setRenderTarget(writeBuffer);
+        this.copy.render(renderer);
+    }
+
+    dispose() { this.beautyRenderTarget.depthTexture.dispose(); this.copy.material.dispose(); this.copy.dispose(); }
+}
+
+// Bloom is soft by nature: phones work it out at half the usual size.
+class SmallBloom extends UnrealBloomPass {
+    setSize(width, height) { super.setSize(Math.round(width / 2), Math.round(height / 2)); }
+}
+
+// A full-screen step on the finished picture (display colours, 0..1).
+class PicturePass extends Pass {
+    constructor(fragmentShader, uniforms = {}) {
+        super();
+        this.material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tColor: { value: null }, uTexel: { value: new THREE.Vector2() }, ...uniforms } });
+        this.quad = new FullScreenQuad(this.material);
+    }
+
+    setSize(width, height) { this.material.uniforms.uTexel.value.set(1 / width, 1 / height); }
+
+    render(renderer, writeBuffer, readBuffer) {
+        this.material.uniforms.tColor.value = readBuffer.texture;
+        renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+        this.quad.render(renderer);
+    }
+
+    dispose() { this.material.dispose(); this.quad.dispose(); }
+}
+
+// To the screen, at its own resolution: Catmull-Rom upscaling keeps edges hard where stretching
+// would blur them, contrast-adaptive sharpening brings out texture without outlining what is
+// already sharp (after AMD CAS).
+const CLARITY = `
+    varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uTexel; uniform float uSharp; uniform float uTime;
+    float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+    vec3 cubic(vec2 uv) {
+        vec2 at = uv / uTexel - 0.5, f = fract(at), base = (floor(at) + 0.5) * uTexel;
+        vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+        vec2 w12 = w1 + w2, p12 = base + uTexel * w2 / w12, p0 = base - uTexel, p3 = base + uTexel * 2.0;
+        vec3 c = texture2D(tColor, p12).rgb * w12.x * w12.y + texture2D(tColor, vec2(p12.x, p0.y)).rgb * w12.x * w0.y + texture2D(tColor, vec2(p0.x, p12.y)).rgb * w0.x * w12.y
+            + texture2D(tColor, vec2(p3.x, p12.y)).rgb * w3.x * w12.y + texture2D(tColor, vec2(p12.x, p3.y)).rgb * w12.x * w3.y;
+        return c / (w12.x * w12.y + w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y);
+    }
+    void main() {
+        vec3 n = texture2D(tColor, vUv + vec2(0.0, uTexel.y)).rgb, s = texture2D(tColor, vUv - vec2(0.0, uTexel.y)).rgb;
+        vec3 e = texture2D(tColor, vUv + vec2(uTexel.x, 0.0)).rgb, w = texture2D(tColor, vUv - vec2(uTexel.x, 0.0)).rgb;
+        vec3 c = cubic(vUv);
+        vec3 low = min(c, min(min(n, s), min(e, w))), high = max(c, max(max(n, s), max(e, w)));
+        c = clamp(c, min(min(n, s), min(e, w)) - 0.06, max(max(n, s), max(e, w)) + 0.06);
+        vec3 room = sqrt(clamp(min(low, 1.0 - high) / max(high, vec3(1e-3)), 0.0, 1.0));
+        float k = -mix(0.0, 0.205, uSharp) * dot(room, vec3(0.3, 0.5, 0.2));
+        vec3 sharp = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
+        sharp += (hash(gl_FragCoord.xy + fract(uTime) * 311.0) - 0.5) * 0.007;
+        gl_FragColor = vec4(sharp, 1.0);
     }`;
 
 class DepthPass extends Pass {
@@ -79,14 +155,14 @@ const WET = `
         vec3 up = normalize(toView * vec3(0.0, 1.0, 0.0));
         vec3 view = normalize(p);
         vec3 ripple = vec3(pNoise(world.xz * 5.0 + uTime * 1.6) - 0.5, 0.0, pNoise(world.zx * 5.0 - uTime * 1.4) - 0.5) * 0.045;
-        vec3 mirror = normalize(up + toView * ripple + (jitter - 0.5) * vec3(0.0, 0.05, 0.05) * (1.0 - water));
+        vec3 mirror = normalize(up + toView * ripple + (jitter - 0.5) * vec3(0.0, 0.016, 0.016) * (1.0 - water));
         vec3 ray = reflect(view, mirror);
         float fresnel = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-view, up)), 4.0);
         float stride = 0.35 + -p.z * 0.025;
         vec3 at = p + up * 0.04;
         float travelled = 0.0;
         for (int i = 0; i < STEPS; i++) {
-            float step = stride * (0.55 + 0.9 * (i == 0 ? jitter : 1.0));
+            float step = stride * (0.75 + 0.35 * (i == 0 ? jitter : 1.0));
             at += ray * step; travelled += step; stride *= 1.17;
             vec4 clip = uProjection * vec4(at, 1.0);
             vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
@@ -105,7 +181,7 @@ const WET = `
 const LENS = `
     varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uTexel; uniform float uAspect;
     uniform mat4 uReproject; uniform mat4 uCameraWorld; uniform float uBlur; uniform float uNear;
-    uniform float uFocus; uniform float uAperture; uniform float uExposure; uniform float uTime; uniform float uRain; uniform float uSpeed;
+    uniform float uFocus; uniform float uAperture; uniform float uExposure; uniform float uTime; uniform float uRain;
     uniform vec3 uLift; uniform vec3 uGain; uniform float uSaturation; uniform float uContrast; uniform float uVignette; uniform float uFade;
     ${DEPTH}
     float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
@@ -158,9 +234,11 @@ const LENS = `
         float defocus = uAperture * clamp(abs(far - uFocus) / max(far, 0.5), 0.0, 1.0);
         float jitter = hash(gl_FragCoord.xy + fract(uTime * 7.0) * 100.0);
         vec3 sum = vec3(0.0); float weight = 0.0;
+        if (speed < 0.0006 && defocus < 0.01) { sum = texture2D(tColor, uv).rgb; weight = 1.0; }
+        else
         for (int i = 0; i < TAPS; i++) {
-            float t = (float(i) + jitter) / float(TAPS);
-            float angle = 2.39996 * float(i) + jitter * 6.2832;
+            float t = (float(i) + 0.3 + 0.4 * jitter) / float(TAPS);
+            float angle = 2.39996 * float(i) + jitter * 1.4;
             vec2 offset = velocity * (t - 0.5) + vec2(cos(angle) / uAspect, sin(angle)) * sqrt(t) * defocus * 0.014;
             vec2 at = uv + offset;
             float there = -viewAt(at).z;
@@ -172,20 +250,17 @@ const LENS = `
             sum += min(c, vec3(40.0)) * w * bright; weight += w * bright;
         }
         vec3 c = sum / weight;
-        // A trace of colour fringing toward the corners at speed.
-        vec2 centre = vUv - 0.5;
-        float edge = dot(centre, centre);
-        float fringe = edge * 0.0035 * (0.5 + uSpeed);
-        c.r = mix(c.r, texture2D(tColor, uv + centre * fringe).r, 0.5);
-        c.b = mix(c.b, texture2D(tColor, uv - centre * fringe).b, 0.5);
+        float edge = dot(vUv - 0.5, vUv - 0.5);
         c = film(c * uExposure);
         c = c * uGain + uLift * (1.0 - c);
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(luma), c, uSaturation);
+        // Dull colours are lifted more than strong ones, so paint and grass come alive and skin,
+        // sky and neon do not clip.
+        float strength = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        c = mix(vec3(luma), c, uSaturation * (1.0 + 0.2 * (1.0 - strength)));
         c = clamp((c - 0.42) * uContrast + 0.42, 0.0, 1.0);
         c *= 1.0 - uVignette * smoothstep(0.12, 0.62, edge);
         c += drops * 0.03;
-        c += (hash(gl_FragCoord.xy + fract(uTime) * 311.0) - 0.5) * 0.016 * (1.0 - luma * 0.6);
         gl_FragColor = vec4(c * uFade, 1.0);
     }`;
 
@@ -193,21 +268,25 @@ const IDENTITY_GRADE = { lift: [0, 0, 0], gain: [1, 1, 1], saturation: 1, contra
 
 // options: { condition (data/conditions.js), quality (state/settings.js), bloom: [strength, radius, threshold] }
 export function createFilm({ renderer, scene, camera, quality, condition, bloom = [0.24, 0.55, 1.0] }) {
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const pixelRatio = renderer.getPixelRatio();
-    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType }));
-    composer.setPixelRatio(pixelRatio);
-    composer.setSize(size.x / pixelRatio, size.y / pixelRatio);
+    // The canvas has every pixel of the screen; the scene is drawn at `scale` pixels per CSS pixel.
+    const css = renderer.getSize(new THREE.Vector2());
+    const size = css.clone().multiplyScalar(quality.pixelRatio).floor();
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false }));
+    composer.setPixelRatio(quality.pixelRatio);
+    composer.setSize(css.x, css.y);
     const previousMapping = renderer.toneMapping;
-    renderer.toneMapping = THREE.NoToneMapping;       // the last pass does it
+    renderer.toneMapping = THREE.NoToneMapping;       // the lens does it
 
-    const base = new N8AOPass(scene, camera, size.x, size.y);
-    base.beautyRenderTarget.samples = quality.antialias ? 4 : 0;
-    base.autoDetectTransparency = false;
-    Object.assign(base.configuration, {
-        gammaCorrection: false, halfRes: !quality.fullAO, aoRadius: 2.4, distanceFalloff: 1, intensity: quality.ao === false ? 0 : 3.1,
-        aoSamples: quality.fullAO ? 16 : 8, denoiseSamples: quality.fullAO ? 8 : 4, denoiseRadius: 10
-    });
+    const occluded = quality.ao !== false;
+    const base = occluded ? new N8AOPass(scene, camera, size.x, size.y) : new ScenePass(scene, camera, size.x, size.y, quality.antialias ? 4 : 0);
+    if (occluded) {
+        base.beautyRenderTarget.samples = quality.antialias ? 4 : 0;
+        base.autoDetectTransparency = false;
+        Object.assign(base.configuration, {
+            gammaCorrection: false, halfRes: !quality.fullAO, aoRadius: 2.4, distanceFalloff: 1, intensity: 3.1,
+            aoSamples: quality.fullAO ? 16 : 8, denoiseSamples: quality.fullAO ? 8 : 4, denoiseRadius: 10
+        });
+    }
     composer.addPass(base);
     const depth = () => base.beautyRenderTarget.depthTexture;
 
@@ -216,18 +295,22 @@ export function createFilm({ renderer, scene, camera, quality, condition, bloom 
         wet = new DepthPass(camera, depth, WET, { uCameraWorld: { value: camera.matrixWorld }, uWet: { value: condition.wet }, uTime: { value: 0 } }, { STEPS: quality.fullAO ? 30 : 16 });
         composer.addPass(wet);
     }
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), ...bloom));
+    composer.addPass(new (occluded ? UnrealBloomPass : SmallBloom)(new THREE.Vector2(size.x / 2, size.y / 2), ...bloom));
 
     const grade = { ...IDENTITY_GRADE, ...condition.grade };
     const lens = new DepthPass(camera, depth, LENS, {
         uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) }, uAspect: { value: size.x / size.y },
         uReproject: { value: new THREE.Matrix4() }, uCameraWorld: { value: camera.matrixWorld },
         uBlur: { value: 0 }, uNear: { value: 13 }, uFocus: { value: 10 }, uAperture: { value: 0 }, uExposure: { value: condition.exposure ?? 1 },
-        uTime: { value: 0 }, uRain: { value: 0 }, uSpeed: { value: 0 }, uFade: { value: 1 },
+        uTime: { value: 0 }, uRain: { value: 0 }, uFade: { value: 1 },
         uLift: { value: new THREE.Vector3(...grade.lift) }, uGain: { value: new THREE.Vector3(...grade.gain) },
         uSaturation: { value: grade.saturation }, uContrast: { value: grade.contrast }, uVignette: { value: grade.vignette }
-    }, { TAPS: quality.fullAO ? 12 : 6 });
+    }, { TAPS: occluded ? 18 : 12 });
     composer.addPass(lens);
+    // Smooths the stair-steps that multisampling leaves on very bright edges.
+    if (quality.smaa !== false) composer.addPass(new SMAAPass(size.x, size.y));
+    const clarity = new PicturePass(CLARITY, { uSharp: { value: quality.sharpness ?? 0.62 }, uTime: { value: 0 } });
+    composer.addPass(clarity);
 
     const u = lens.material.uniforms;
     const current = new THREE.Matrix4();
@@ -236,7 +319,7 @@ export function createFilm({ renderer, scene, camera, quality, condition, bloom 
     let last = 0;
     let cut = true;
     // What the race or the cutscene asks of the lens this frame.
-    const state = { speed: 0, focus: 10, aperture: 0, fade: 1, blur: quality.motionBlur === false ? 0 : 1, near: 13 };
+    const state = { focus: 10, aperture: 0, fade: 1, blur: quality.motionBlur ?? 0.3, near: 13 };
 
     return {
         state,
@@ -255,8 +338,7 @@ export function createFilm({ renderer, scene, camera, quality, condition, bloom 
             previous.copy(current);
             // The same shutter whatever the frame rate: open for about 1/100 s.
             u.uBlur.value = state.blur * Math.min(1, 0.0095 / dt);
-            u.uTime.value = now % 97;
-            u.uSpeed.value = state.speed;
+            u.uTime.value = clarity.material.uniforms.uTime.value = now % 97;
             u.uFocus.value = state.focus;
             u.uAperture.value = state.aperture;
             u.uNear.value = state.near;

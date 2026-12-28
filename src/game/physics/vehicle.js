@@ -371,12 +371,16 @@ export class Vehicle {
 
         // --- engine ------------------------------------------------------------------
         let engineForce = 0;
-        const topSpeed = eng.curveTopSpeed * (this.nitroActive ? eng.nitroTopSpeed : 1);
+        // In another machine's slipstream there is less air to push (systems/racecraft.js), and a
+        // perfect start gives a short extra shove.
+        const draft = this.draft || 0;
+        this.launchTime = Math.max(0, (this.launchTime || 0) - dt);
+        const topSpeed = eng.curveTopSpeed * (this.nitroActive ? eng.nitroTopSpeed : 1) * (1 + 0.075 * draft);
         if (drive > 0) {
             const x = Math.max(0, vf) / topSpeed;
             const curve = x < 1 ? 1 - x ** 2.2 : 0;
             const kick = this.nitroActive ? 1 + 0.35 * Math.exp(-this.nitroTime / 0.45) : 1;
-            engineForce = eng.force * drive * curve * (this.nitroActive ? eng.nitroPower * kick : 1);
+            engineForce = eng.force * drive * curve * (this.nitroActive ? eng.nitroPower * kick : 1) * (1 + 0.16 * draft) * (this.launchTime > 0 ? 1.55 : 1);
         } else if (drive < 0) {
             const x = Math.max(0, -vf) / eng.reverseTopSpeed;
             engineForce = -eng.reverseForce * (-drive) * (x < 1 ? 1 - x * x : 0);
@@ -601,7 +605,7 @@ export class Vehicle {
         const aero = spec.aero;
         const speed = this.speedAbs;
         if (speed > 0.1) {
-            const dragK = aero.drag * speed * dt;
+            const dragK = aero.drag * speed * dt * (1 - 0.22 * (this.draft || 0));
             body.applyImpulse({ x: -vel.x * dragK, y: -vel.y * dragK, z: -vel.z * dragK }, true);
         }
         if (grounded > 0) {

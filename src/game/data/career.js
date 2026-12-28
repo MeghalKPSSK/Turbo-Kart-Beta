@@ -243,7 +243,7 @@ const rival = (entry, tweak = {}, vehicleType = null, index = 0) => {
         ? (signature?.type === vehicleType ? signature.id : classVehicles[index % classVehicles.length].id)
         : entry.vehicleId;
     return {
-        name: entry.name, paint: entry.paint, vehicleId, crew: entry.crew || 'FREE AGENTS', police: Boolean(entry.police),
+        name: entry.name, who: entry.who || null, paint: entry.paint, vehicleId, crew: entry.crew || 'FREE AGENTS', police: Boolean(entry.police),
         power: tweak.power || 1,
         profile: { aggression: style.aggression, skill: style.skill + (tweak.skill || 0), hunter: style.hunter || 0, block: Boolean(style.block), nitroBias: style.nitroBias || 1 }
     };

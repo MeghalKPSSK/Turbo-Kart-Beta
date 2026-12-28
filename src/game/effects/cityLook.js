@@ -81,7 +81,7 @@ const LIT_COLOURS = ['#ffd9a0', '#ffe7c2', '#ffc980', '#e6f0ff', '#fff2d6', '#49
 // Building facade: a wall photograph with a grid of windows painted over it. One canvas
 // covers 8 bays by 8 floors (two of the model's UV tiles each way), which hides the repeat.
 // Returns colour, emissive (lit windows) and roughness (glass is smooth) textures.
-function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ffffff' }) {
+function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ffffff', day = false }) {
     const size = 1024;
     const cells = 8;
     const cell = size / cells;
@@ -131,8 +131,9 @@ function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ff
             if (isLit) {
                 const warmPool = random() < 0.965 ? LIT_COLOURS.slice(0, 5) : LIT_COLOURS.slice(5);
                 const warm = warmPool[Math.floor(random() * warmPool.length)];
-                gradient.addColorStop(0, warm);
-                gradient.addColorStop(1, '#b98a4e');
+                // By day a lit room is only a slightly paler pane, holding a bit of sky.
+                gradient.addColorStop(0, day ? '#7f9cb8' : warm);
+                gradient.addColorStop(1, day ? '#3a4b5e' : '#b98a4e');
                 e.fillStyle = warm;
                 e.globalAlpha = 0.45 + random() * 0.55;
                 e.fillRect(wx, wy, ww, wh);
@@ -143,8 +144,8 @@ function facadeTextures(wallImage, { seed, glass = false, lit = 0.3, tint = '#ff
                     e.fillRect(wx, wy, ww, wh * (0.2 + random() * 0.4));
                 }
             } else {
-                gradient.addColorStop(0, glass ? '#3a4a5c' : '#2b3644');
-                gradient.addColorStop(1, glass ? '#131a22' : '#10151b');
+                gradient.addColorStop(0, day && glass ? '#5f7f9e' : glass ? '#3a4a5c' : '#2b3644');
+                gradient.addColorStop(1, day && glass ? '#2a3b4c' : glass ? '#131a22' : '#10151b');
             }
             c.fillStyle = gradient;
             c.fillRect(wx, wy, ww, wh);
@@ -197,7 +198,7 @@ async function buildMaterials(anisotropy, condition) {
         loadImage('brick_diff'), loadImage('concrete_diff'), loadImage('plaster_diff')
     ]);
     const facade = (wall, options, extra = {}) => {
-        const textures = facadeTextures(wall, options);
+        const textures = facadeTextures(wall, { ...options, day: condition.windows < 0.3 });
         for (const t of Object.values(textures)) t.anisotropy = anisotropy;
         return new THREE.MeshStandardMaterial({ ...textures, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1.25 * condition.windows, ...extra });
     };
@@ -449,7 +450,7 @@ export async function createCityLook({ renderer, scene, camera, trackScene, meta
     // Blade signs on the building fronts along the route.
     const signs = hangSigns(scene, trackScene, meta, { glow: 0.35 + 0.65 * condition.windows });
 
-    const film = quality.bloom !== false && quality.shadows > 0
+    const film = quality.film !== false
         ? createFilm({ renderer, scene, camera, quality, condition, bloom: condition.lamps > 0.9 ? [0.22, 0.45, 1.1] : [0.24, 0.6, 1.0] }) : null;
 
     return {

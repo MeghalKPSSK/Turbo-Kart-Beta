@@ -20,19 +20,30 @@ Open the local address Vite prints.
 
 | Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
-| Accelerate | W or Up | Right trigger | GAS |
+| Accelerate | W or Up | Right trigger | By itself (or a GAS pedal) |
 | Brake, then reverse | S or Down | Left trigger | BRAKE |
-| Steer | A / D or Left / Right | Left stick or d-pad | Arrow buttons |
+| Steer | A / D or Left / Right | Left stick or d-pad | Arrows, a sliding thumb, or tilt |
 | Nitro | Space or Ctrl | A | NITRO |
 | Handbrake drift (while steering) | Shift | X or right bumper | DRIFT |
 | Reset to the track | R | Y | RESET |
 | Pause | Esc | Start | Pause button |
 
-Keys can be rebound under **Settings**, which also holds the volume, the graphics
-quality (low, medium, high) and whether the touch buttons are shown.
+Keys can be rebound under **Settings**, which also holds the volume, the graphics quality and
+the touch options: how to steer, accelerating by itself, and vibration.
 
 Clean driving and clean drifts refill nitro; blue track canisters add 35% and a
-takedown adds 30%. Engine and event sounds start after the first control input.
+takedown adds 30%. Three more ways to go faster (`src/game/systems/racecraft.js`):
+
+- **Slipstream:** close behind a rival there is less air to push. It builds over a second, adds
+  pace and a trickle of nitro, and lasts a moment after you pull out to pass. Rivals get it too.
+- **Near miss:** skim past traffic at speed for nitro and points, more for each one in a row.
+- **Perfect start:** tap nitro within 0.4 seconds of the lights going out.
+
+## On a phone
+
+Open the site and turn the phone sideways. On Android the race fills the screen; on an iPhone,
+use Share > Add to Home Screen for the same. Phones start on their own quality level, "Phone":
+shadows and full colour without the costliest effects. The menus work either way up.
 
 ## Modes
 
@@ -82,16 +93,18 @@ load: vehicles, upgrades, credits, cups and matching stars carry over.
 ## The picture
 
 `src/game/data/conditions.js` lists the times of day and weather. `src/game/effects/film.js` is
-the post pipeline (ambient occlusion with [n8ao](https://github.com/N8python/n8ao), wet-road
-reflections, bloom, motion blur, depth of field, filmic tone curve and grade).
+the post pipeline: ambient occlusion with [n8ao](https://github.com/N8python/n8ao), wet-road
+reflections, bloom, filmic tone curve and grade, edge smoothing, then a sharpened upscale to
+every pixel of the screen. The scene itself is drawn at a size that follows the machine's speed
+(`QUALITY_LEVELS` in `src/state/settings.js`), so the picture stays crisp when that size drops.
 `trackside.js` lays out grandstands, boards, fencing, kerbs and rubber on any circuit;
-`probes.js` gives vehicles reflections of the street around them. **Settings > Quality** has four
-levels, and the game lowers its resolution by itself if the frame rate drops.
+`probes.js` gives vehicles reflections of the street around them.
 
 ```sh
 python3 tools/assets/build_skies.py             # sunset, night and storm skies from the day photo
 blender -b --python tools/blender/build_circuit_kit.py
-python3 tools/blender/build_racer_figure.py     # needs: pip install bpy scikit-image
+python3 tools/blender/build_racer_figure.py     # people; needs: pip install bpy scikit-image
+python3 tools/blender/build_race_cars.py        # race cars, sedan, hatchback, van; same needs
 ```
 
 ## Tests
@@ -107,17 +120,18 @@ checks the source.
 
 ## Blender vehicle assets
 
-- **Street cars:** four cars built by `tools/blender/build_street_cars.py`: the
-  Apex GT (sports coupe), Vector RS (hot hatch), Emberline V8 (muscle car) and
-  Northstar S (mid-engined supercar). Each is a smooth lofted body with cut
-  wheel arches, a glazed cabin, alloy wheels with brake discs, and lamps.
-  Add `-- --preview` to render a picture of each into `assets/previews/`.
-- **Bikes:** four motorcycles with a rider, built by
-  `tools/blender/build_street_bikes.py`: the Nightjar Streetfighter (naked),
-  Vector Trackbike (full fairing, rider tucked), Driftwood Scrambler (high bars,
-  high pipe, block-tread tyres) and Solstice Endurance (tall screen). Each has
-  forks, a twin-spar frame, swingarm, engine, exhaust, disc brakes and lamps.
-- **Traffic:** sedan, hatchback, van, truck and bus from the street-car generator.
+- **Race cars:** the Apex GT, Vector RS, Emberline V8 and Northstar S are sculpted by
+  `tools/blender/build_race_cars.py`, which reads the wheels from the existing model and writes
+  the body, plus two sheets per car in `public/textures/cars/` that say what is paint, glass,
+  trim or lamp. `src/game/effects/carPaint.js` draws the finish from them. The sedan, hatchback
+  and van in traffic come from the same script; the truck and bus from `build_street_cars.py`.
+- **Bikes:** the Nightjar Streetfighter, Vector Trackbike, Driftwood Scrambler and Solstice
+  Endurance come from `tools/blender/build_street_bikes.py`. Run `strip_old_riders.py` after it:
+  the rider is no longer part of the bike.
+- **People:** `build_racer_figure.py` makes one figure on a skeleton, in a detailed version for
+  scenes and a light one for races. `src/game/effects/racerPaint.js` gives everyone their own
+  leathers and helmet; `src/game/systems/bikeRider.js` seats them on a bike, throws them off it
+  and runs them back.
 - Exported models are in `public/models/blender/`.
 
 Paint selection recolours the model; power, grip and armour upgrades change race

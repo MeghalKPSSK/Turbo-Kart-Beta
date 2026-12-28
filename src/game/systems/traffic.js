@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUP, groups } from '../physics/trackWorld.js';
 import { quaternionFromForward } from '../physics/vehicle.js';
 import { contactShadow } from '../effects/contactShadow.js';
+import { carBodyMaterial } from '../effects/carPaint.js';
 
 // Road traffic: the obstacles of a race are other vehicles.
 //
@@ -14,11 +15,11 @@ import { contactShadow } from '../effects/contactShadow.js';
 // `track.traffic` (see ai/driver.js hazardAvoidance).
 
 // Body styles and their sizes in metres. The models are built by
-// tools/blender/build_street_cars.py and exported as models/blender/traffic_<kind>.glb.
+// tools/blender/build_race_cars.py (cars and vans) and build_street_cars.py (truck, bus), and exported as models/blender/traffic_<kind>.glb.
 const KINDS = {
-    hatch: { width: 1.81, length: 4.11, height: 1.5 },
+    hatch: { width: 1.81, length: 4.05, height: 1.5 },
     sedan: { width: 1.83, length: 4.69, height: 1.46 },
-    van: { width: 1.92, length: 5.0, height: 1.97 },
+    van: { width: 1.92, length: 5.1, height: 1.97 },
     truck: { width: 2.4, length: 7.05, height: 3.1 },
     bus: { width: 2.5, length: 10.5, height: 3.02 }
 };
@@ -30,9 +31,10 @@ const LANES = [-9.2, -3.2, 3.2, 9.2];
 export const TRAFFIC_MODELS = Object.keys(KINDS).map((kind) => ({ kind, file: `traffic_${kind}.glb` }));
 
 // A civilian vehicle cloned from its model. Returns the group, its wheels (to spin) and its
-// own tail-lamp material (stalled vehicles flash it as hazard lights).
-function buildVehicle(models, kind, paint, castShadow) {
-    const group = models.get(kind).clone(true);
+// own lamps, as a function of brightness (stalled vehicles flash them as hazard lights).
+function buildVehicle(models, kind, paint, castShadow, simple) {
+    const model = models.get(kind);
+    const group = model.clone(true);
     const colour = new THREE.Color(paint);
     const owned = [];
     let lamps = null;
@@ -43,14 +45,19 @@ function buildVehicle(models, kind, paint, castShadow) {
         child.castShadow = castShadow;
         child.receiveShadow = true;
         const name = child.material.name || '';
-        if (/VehiclePaint/i.test(name)) {
+        if (name === 'CarBody') {
+            child.material = carBodyMaterial(model.userData.sheets, paint, { simple });
+            lamps = (level) => child.material.userData.lamps(0.35, level);
+            owned.push(child.material);
+        } else if (/VehiclePaint/i.test(name)) {
             child.material = child.material.clone();
             child.material.color.copy(colour);
             owned.push(child.material);
         } else if (/Lamp_Tail/.test(name)) {
             child.material = child.material.clone();
-            lamps = child.material;
-            owned.push(child.material);
+            const material = child.material;
+            lamps = (level) => { material.emissiveIntensity = level * 4; };
+            owned.push(material);
         }
     });
     const size = KINDS[kind];
@@ -82,7 +89,7 @@ export function stalledVehicles(hazards = []) {
 export class TrafficSystem {
     // options: models (kind -> loaded scene), count (moving vehicles), seed, shadows,
     // moving (false = stalled vehicles only)
-    constructor(scene, physics, track, { models, count = 8, seed = 1, shadows = true, moving = true } = {}) {
+    constructor(scene, physics, track, { models, count = 8, seed = 1, shadows = true, moving = true, simple = false } = {}) {
         this.scene = scene;
         this.physics = physics;
         this.track = track;
@@ -95,7 +102,7 @@ export class TrafficSystem {
         track.traffic = this.view;
 
         track.hazards.forEach((hazard, index) => {
-            const { group, lamps, owned } = buildVehicle(models, hazard.kind || 'sedan', PAINTS[(index * 3 + 2) % PAINTS.length], shadows);
+            const { group, lamps, owned } = buildVehicle(models, hazard.kind || 'sedan', PAINTS[(index * 3 + 2) % PAINTS.length], shadows, simple);
             group.position.set(hazard.position[0], hazard.position[1], hazard.position[2]);
             group.rotation.y = hazard.yaw;
             scene.add(group);
@@ -108,7 +115,7 @@ export class TrafficSystem {
         for (let index = 0; index < count; index += 1) {
             const kind = KIND_MIX[index % KIND_MIX.length];
             const size = KINDS[kind];
-            const { group, wheels, owned } = buildVehicle(models, kind, PAINTS[Math.floor(this.random() * PAINTS.length)], shadows);
+            const { group, wheels, owned } = buildVehicle(models, kind, PAINTS[Math.floor(this.random() * PAINTS.length)], shadows, simple);
             scene.add(group);
             this.owned.push(...owned);
             const body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setCanSleep(false));
@@ -257,8 +264,8 @@ export class TrafficSystem {
             if (entry.mode === 'driving') for (const wheel of entry.wheels) wheel.rotation.x += (entry.speed / 0.34) * dt;
         }
         // Stalled vehicles flash their tail lamps as hazard lights.
-        const flash = Math.floor(this.time * 2.4) % 2 ? 9 : 0.4;
-        for (const { lamps } of this.stalled) if (lamps) lamps.emissiveIntensity = flash;
+        const flash = Math.floor(this.time * 2.4) % 2 ? 2.2 : 0.1;
+        for (const { lamps } of this.stalled) lamps?.(flash);
     }
 
     // Clears the road for the closing scene.

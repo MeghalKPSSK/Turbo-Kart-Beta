@@ -3,7 +3,7 @@ import { ROAD_TRACKS, ROAD_VEHICLES } from '../game/data/roadRacing';
 import RoadVehiclePreview from '../components/RoadVehiclePreview';
 import { CreditChip } from '../components/Chrome';
 import { pad2 } from '../utils/format';
-import { keyLabel } from '../state/settings';
+import { isTouchDevice, keyLabel } from '../state/settings';
 import { ALL_EVENTS, CUPS, LEAGUES, leagueStars, totalStars } from '../game/data/career';
 
 export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, onCups, onQuickRace, onGarage, onRecords, onSettings }) {
@@ -34,7 +34,12 @@ export default function HomeScreen({ profile, vehicle, paint, keys, onCareer, on
                         <button className="button-secondary" onClick={onCups}>TOURNAMENTS</button>
                     </div>
                     <button className="text-button" onClick={() => setShowTips((current) => !current)}>{showTips ? 'CLOSE RIDER GUIDE' : 'RACE CONTROLS + RULES'} <span>＋</span></button>
-                    {showTips && <div className="home-tips">{key('accelerate')} accelerate · {key('brake')} brake, then reverse · {key('left')}/{key('right')} steer · hold {key('boost')} for blue-flame nitro · {key('drift')} while steering drifts · {key('reset')} resets you to the track. A gamepad works too: left stick steers, triggers are the pedals, A is nitro, X drifts. Drive through blue nitro canisters, collect coins for credits, ram rivals for TAKEDOWNS, and hit ramps with the whole car for air. Going the wrong way triggers a warning.</div>}
+                    {showTips && <div className="home-tips">
+                        {isTouchDevice()
+                            ? 'Your thumbs do it all: steer on the left, nitro, brake and drift on the right. The car accelerates by itself. In Settings you can slide or tilt to steer, or get a gas pedal.'
+                            : `${key('accelerate')} accelerate · ${key('brake')} brake, then reverse · ${key('left')}/${key('right')} steer · hold ${key('boost')} for nitro · ${key('drift')} while steering drifts · ${key('reset')} puts you back on the road. On a gamepad: left stick, triggers, A for nitro, X to drift.`}
+                        <br /><b>Go faster:</b> tap nitro the instant the lights go out for a perfect start. Sit behind a rival for a slipstream, then pull out and pass. Skim past traffic for near-miss nitro. Ram rivals for takedowns.
+                    </div>}
                     <div className="home-stats"><div><b>{pad2(ROAD_TRACKS.length)}</b><span>ROUTES</span></div><i /><div><b>{pad2(ROAD_VEHICLES.length)}</b><span>VEHICLES</span></div><i /><div><b>{pad2(totalStars(profile.stars))}</b><span>CAREER STARS</span></div></div>
                 </div>
                 <div className="home-machine-wrap">

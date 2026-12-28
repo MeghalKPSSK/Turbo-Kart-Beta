@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { SetupHeader } from '../components/Chrome';
-import { ACTIONS, QUALITY_LEVELS, TOUCH_MODES, defaultSettings, keyId, keyLabel, rebindKey } from '../state/settings';
+import { askForTilt } from '../input/usePhoneRace';
+import { ACTIONS, QUALITY_LEVELS, STEERING_MODES, TOUCH_MODES, defaultSettings, keyId, keyLabel, rebindKey } from '../state/settings';
+
+const ON_OFF = { on: { label: 'On' }, off: { label: 'Off' } };
 
 function Choice({ options, value, onChange }) {
     return (
@@ -63,13 +66,25 @@ export default function SettingsScreen({ settings, onChange, onBack }) {
                         <Choice options={TOUCH_MODES} value={settings.touch} onChange={(touch) => onChange({ ...settings, touch })} />
                     </div>
                     <div className="settings-row">
+                        <span>Steering<small>{STEERING_MODES[settings.steering].detail}</small></span>
+                        <Choice options={STEERING_MODES} value={settings.steering} onChange={(steering) => { if (steering === 'tilt') askForTilt(); onChange({ ...settings, steering }); }} />
+                    </div>
+                    <div className="settings-row">
+                        <span>Accelerate for me<small>You steer, brake and boost. Turn it off for a GAS pedal.</small></span>
+                        <Choice options={ON_OFF} value={settings.autoGas ? 'on' : 'off'} onChange={(value) => onChange({ ...settings, autoGas: value === 'on' })} />
+                    </div>
+                    <div className="settings-row">
+                        <span>Vibration<small>Feel hits and landings. iPhones do not offer this to web games.</small></span>
+                        <Choice options={ON_OFF} value={settings.haptics ? 'on' : 'off'} onChange={(value) => onChange({ ...settings, haptics: value === 'on' })} />
+                    </div>
+                    <div className="settings-row">
                         <span>Brake assist<small>Slows you when you arrive far too fast for a corner. Turn it off for full control.</small></span>
                         <Choice options={{ on: { label: 'On' }, off: { label: 'Off' } }} value={settings.assist ? 'on' : 'off'} onChange={(value) => onChange({ ...settings, assist: value === 'on' })} />
                     </div>
                     <div className="section-kicker">04 / GAMEPAD</div>
                     <p className="settings-note">Plug in a controller and press any button. Left stick or d-pad steers, right trigger accelerates, left trigger brakes, A is nitro, X or right bumper drifts, Y resets, Start pauses.</p>
                 </div>
-                <div className="settings-panel">
+                <div className="settings-panel keys-only">
                     <div className="section-kicker">05 / KEYBOARD</div>
                     <p className="settings-note">Select an action, then press the key you want. Esc cancels.</p>
                     <div className="keybind-list">

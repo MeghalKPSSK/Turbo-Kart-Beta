@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { once } from '../effects/cityLook.js';
-import { paintRacer, prepareRacer } from '../effects/racerPaint.js';
+import { lookFor, paintRacer, prepareRacer } from '../effects/racerPaint.js';
 
 // Stages the story in the race scene itself: the grid, the crowd, the machines and the people
 // standing by them. Each spoken line names a shot; the director sets the camera and lens for
@@ -14,7 +14,9 @@ const STAGE_S = 9;              // where the cast stands, metres past the line
 const ease = (t) => t * t * (3 - 2 * t);
 
 const BASE = import.meta.env.BASE_URL || '/';
-export const loadFigure = () => once('figure', () => new GLTFLoader().loadAsync(`${BASE}models/kit/racer.glb`).then((gltf) => prepareRacer(gltf.scene)));
+const load = (key, file) => once(key, () => new GLTFLoader().loadAsync(`${BASE}models/kit/${file}`).then((gltf) => prepareRacer(gltf.scene)));
+export const loadFigure = () => load('figure', 'racer.glb');        // for close-ups in the story
+export const loadRider = () => load('rider', 'rider.glb');          // the same person, lighter, for races
 
 // How each person stands when they are not talking: [upper arm forward, out, forearm bend] for
 // the left and right arm, and how far the weight sits over one leg.
@@ -26,18 +28,24 @@ const STANCES = {
 };
 const MANNER = { juniper: 'hip', rex: 'square', ivy: 'easy', niko: 'proud', mara: 'easy', brass: 'square', sable: 'easy', kade: 'hip' };
 
+const CHIEFS = {
+    dell: { paint: 0xb5531f, stance: 'hip', build: 1.13, height: 0.985 },
+    wren: { paint: 0x1f7a6a, stance: 'easy', build: 0.95, height: 0.955 }
+};
+
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 
 class Actor {
-    constructor(source, paint, scene, { stance = 'easy', build = 1 } = {}) {
+    constructor(source, paint, scene, { who = null, stance = 'easy', build = 1, height = 1, crew = false } = {}) {
         const figure = cloneSkeleton(source);
         this.stance = STANCES[stance];
         this.materials = [];
         const made = new Map();
+        const look = lookFor(who);
         const dress = (material) => {
             if (made.has(material)) return made.get(material);
-            const own = paintRacer(material, paint);
+            const own = paintRacer(material, paint, look);
             this.materials.push(own);
             made.set(material, own);
             return own;
@@ -54,12 +62,14 @@ class Actor {
                 this.bones[child.name] = { bone: child, rest: child.quaternion.clone(), parent, back: parent.clone().invert(), now: new THREE.Vector3() };
             }
             if (!child.isMesh) return;
+            // Two heads: a race helmet, or a crew chief's pit helmet, goggles and radio.
+            if (/^Crew/.test(child.name) !== crew && !/Body/.test(child.name)) { child.visible = false; return; }
             child.castShadow = true;
             child.receiveShadow = true;
             child.frustumCulled = false;
             child.material = Array.isArray(child.material) ? child.material.map(dress) : dress(child.material);
         });
-        figure.scale.set(build, 1, build);
+        figure.scale.set(build, height, build);
         scene.add(this.root);
         this.visible(false);
         this.seed = Math.random() * 100;
@@ -134,11 +144,14 @@ class Actor {
 
 export class Director {
     // cast: [{ who, paint }] in order of importance; the first is the rival, `player` the paint of the player.
-    constructor({ scene, camera, model, figure, player, cast, film, light }) {
-        Object.assign(this, { scene, camera, model, film, light });
+    constructor({ scene, camera, model, figure, player, cast, mentor = 'dell', film, light }) {
+        Object.assign(this, { scene, camera, model, film, light, mentor });
         this.actors = new Map();
-        for (const member of cast) this.actors.set(member.who, new Actor(figure, member.paint, scene, { stance: MANNER[member.who], build: ['brass', 'rex'].includes(member.who) ? 1.1 : 1 }));
+        for (const member of cast) this.actors.set(member.who, new Actor(figure, member.paint, scene, { who: member.who, stance: MANNER[member.who], build: ['brass', 'rex'].includes(member.who) ? 1.1 : 1 }));
         this.playerActor = new Actor(figure, player, scene);
+        // The crew chief, in team overalls and a pit helmet.
+        const chief = CHIEFS[mentor] || CHIEFS.dell;
+        this.chief = new Actor(figure, chief.paint, scene, { who: mentor, crew: true, ...chief });
         this.rivals = cast.map((member) => member.who);
         this.time = 0;
         this.shotTime = 0;
@@ -162,6 +175,14 @@ export class Director {
         this.rivalSpot = stage.at.clone().addScaledVector(stage.left, 0.75);
         this.playerActor.stand(this.playerSpot, stage.left);
         this.lastRival = null;
+        // The chief waits beside the player's machine, just ahead of the front wheel.
+        const ahead = playerRacer.vehicle.forward;
+        this.chiefFacing = new THREE.Vector3(ahead.x, 0, ahead.z).normalize();
+        this.chiefSide = new THREE.Vector3(this.chiefFacing.z, 0, -this.chiefFacing.x);
+        const reach = playerRacer.info.type === 'BIKE' ? 0.95 : 1.55;
+        this.chiefSpot = new THREE.Vector3(playerRacer.pos.x, playerRacer.pos.y, playerRacer.pos.z).addScaledVector(this.chiefSide, reach).addScaledVector(this.chiefFacing, 0.9);
+        const road = this.model.project(this.chiefSpot.x, this.chiefSpot.z, -1, {});
+        if (road) this.chiefSpot.y = road.y;
     }
 
     // Moves to the shot for a line. `who` speaks it.
@@ -178,9 +199,20 @@ export class Director {
             else actor.visible(false);
         }
         const talking = this.actors.has(shown);
+        // The crew chief is there in person until a rival walks up; after that, a voice on the radio.
+        const chief = who === this.mentor && !this.lastRival;
+        if (chief && (shot === 'player' || shot === 'low')) this.shot = 'chief';
+        if (chief && (shot === 'faceplayer' || shot === 'two')) this.shot = shot === 'two' ? 'two' : 'face';
+        shot = this.shot;
+        this.facing = chief && (shot === 'face' || shot === 'two') ? this.chief : this.actors.get(shown);
+        if (chief && this.facing === this.chief) {
+            for (const actor of this.actors.values()) actor.visible(false);
+            this.chief.stand(this.rivalSpot, this.stage.left.clone().negate());
+        } else if (shot === 'chief') this.chief.stand(this.chiefSpot, this.chiefSide.clone().multiplyScalar(0.55).addScaledVector(this.chiefFacing, 0.8));
+        else this.chief.visible(false);
         this.playerActor.visible(['face', 'faceplayer', 'two'].includes(shot));
         // Over-the-shoulder shots need somebody to look at.
-        if (shot === 'face' && !talking) this.shot = 'player';
+        if (shot === 'face' && !talking && !chief) this.shot = 'player';
         if (shot === 'rival' && this.rivalRacer === this.playerRacer) this.shot = talking ? 'two' : 'orbit';
         this.film?.cut();
     }
@@ -202,7 +234,7 @@ export class Director {
         const u = ease(t);
         const { camera, stage, flip } = this;
         const lens = { fov: 38, focus: 10, aperture: 0, blur: 0.35, near: 0 };
-        const shown = this.actors.get(this.lastRival || this.rivals[0]);
+        const shown = this.facing;
         const headOf = (spot) => this.v.copy(spot).setY(spot.y + HEAD);
         const small = this.playerRacer?.info.type === 'BIKE' ? 0.86 : 1;
         switch (this.shot) {
@@ -229,6 +261,13 @@ export class Director {
                 this.around(this.playerRacer, -0.75 + u * 0.5, (5.8 - u * 0.7) * small, 1.1 - u * 0.25, 0.6);
                 Object.assign(lens, { fov: 36, focus: 5.4 * small, aperture: 0.4 });
                 break;
+            case 'chief': {
+                // Beside the machine, with the grid soft behind.
+                camera.position.copy(this.chiefSpot).addScaledVector(this.chiefFacing, 2.75 - u * 0.35).addScaledVector(this.chiefSide, 1.0 - u * 0.5).setY(this.chiefSpot.y + 1.45);
+                this.look.copy(this.chiefSpot).addScaledVector(this.chiefSide, -0.35).setY(this.chiefSpot.y + 1.28);
+                Object.assign(lens, { fov: 38, focus: 2.7, aperture: 0.6 });
+                break;
+            }
             case 'low':
                 this.around(this.playerRacer, 0.42 - u * 0.2, (4.0 - u * 0.5) * small, 0.36, 0.62);
                 Object.assign(lens, { fov: 44, focus: 3.4 * small, aperture: 0.5 });
@@ -277,22 +316,24 @@ export class Director {
         camera.up.set(0, 1, 0);
         camera.lookAt(this.look);
         if (Math.abs(camera.fov - lens.fov) > 0.01) { camera.fov = lens.fov; camera.updateProjectionMatrix(); }
-        if (this.film) Object.assign(this.film.state, { focus: lens.focus, aperture: lens.aperture, blur: lens.blur * this.film.motion, near: lens.near, speed: 0 });
+        if (this.film) Object.assign(this.film.state, { focus: lens.focus, aperture: lens.aperture, blur: lens.blur * this.film.motion, near: lens.near });
         if (this.light) {
-            const close = ['face', 'faceplayer', 'two'].includes(this.shot);
-            const target = close ? stage.at : this.look;
+            const close = ['face', 'faceplayer', 'two', 'chief'].includes(this.shot);
+            const target = this.shot === 'chief' ? this.chiefSpot : close ? stage.at : this.look;
             this.light.position.copy(target).addScaledVector(stage.forward, 5.5).addScaledVector(stage.left, 2.5 * flip).setY(target.y + 5);
             this.light.target.position.copy(target).setY(target.y + 1.1);
             this.light.target.updateMatrixWorld();
             this.light.intensity = this.light.userData.level;
         }
         this.playerActor.update(dt, this.time, false, this.rivalSpot);
+        if (this.chief.root.visible) this.chief.update(dt, this.time, this.who === this.mentor, this.shot === 'chief' ? this.camera.position : this.playerSpot);
         for (const [who, actor] of this.actors) if (actor.root.visible) actor.update(dt, this.time, who === this.who, shown === actor ? this.playerSpot : null);
     }
 
     end() {
         this.active = false;
         this.playerActor.visible(false);
+        this.chief.visible(false);
         for (const actor of this.actors.values()) actor.visible(false);
         if (this.light) this.light.intensity = 0;
         if (this.film) { Object.assign(this.film.state, { aperture: 0, blur: this.film.motion, near: 13 }); this.film.cut(); }
@@ -300,6 +341,7 @@ export class Director {
 
     dispose() {
         this.playerActor.dispose(this.scene);
+        this.chief.dispose(this.scene);
         for (const actor of this.actors.values()) actor.dispose(this.scene);
     }
 }

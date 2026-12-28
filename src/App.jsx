@@ -7,8 +7,9 @@ import { RoadRaceGame, preloadRace } from './game/systems/RoadRaceGame';
 import { preloadCityLook } from './game/effects/cityLook';
 import { preloadTrackside } from './game/effects/trackside';
 import { abandonCup, applyRaceResult, buyUpgrade, buyVehicle, loadProfile, ownsVehicle, saveProfile, startCup } from './state/profile';
-import { QUALITY_LEVELS, loadSettings, saveSettings, wantsTouchControls } from './state/settings';
+import { QUALITY_LEVELS, isTouchDevice, loadSettings, saveSettings, wantsTouchControls } from './state/settings';
 import { useRaceInput } from './input/useRaceInput';
+import { fillPhone, usePhoneRace } from './input/usePhoneRace';
 import { uiAudio } from './state/uiAudio';
 import HomeScreen from './screens/HomeScreen';
 import CareerScreen from './screens/CareerScreen';
@@ -21,6 +22,7 @@ import RecordsScreen from './screens/RecordsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import StoryScreen from './screens/StoryScreen';
 import './App.css';
+import './mobile.css';
 
 // Race phases in which the player's inputs are tracked (see useRaceInput).
 const INPUT_PHASES = ['loading', 'countdown', 'running', 'paused'];
@@ -172,7 +174,7 @@ export default function App() {
 
     const launch = () => {
         const next = buildSetup();
-        if (next) startRace(next);
+        if (next) { fillPhone(); startRace(next); }
     };
 
     useEffect(() => {
@@ -184,9 +186,10 @@ export default function App() {
             paint: setup.paint,
             upgrades: setup.upgrades,
             event: setup.rules,
-            quality: QUALITY_LEVELS[settingsRef.current.quality],
+            quality: { ...QUALITY_LEVELS[settingsRef.current.quality] },
             volume: settingsRef.current.volume,
             assist: settingsRef.current.assist,
+            haptics: settingsRef.current.haptics && isTouchDevice(),
             story: setup.story,
             mentor: setup.mentor,
             onReady: async (info) => {
@@ -279,8 +282,10 @@ export default function App() {
         running: screen === 'race' && racePhase === 'running',
         gameRef,
         keys: settings.keys,
-        onPause: togglePause
+        onPause: togglePause,
+        autoGas: touch && settings.autoGas
     });
+    usePhoneRace(screen === 'race');
 
     // Pause when the tab is hidden so the race does not run on unseen.
     useEffect(() => {
@@ -427,7 +432,7 @@ export default function App() {
             )}
             {screen === 'race' && setup && (
                 <RaceScreen hostRef={gameHostRef} phase={racePhase} countdown={countdown} hud={hud} vehicle={setup.vehicle} track={setup.track}
-                    label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} press={press}
+                    label={setup.label} title={setup.title} rule={setup.rule} progress={loadFraction} minimapPath={minimapPath} error={gameError} keys={settings.keys} touch={touch} steering={settings.steering} autoGas={settings.autoGas} press={press}
                     line={sceneLine} sceneTitle={sceneTitle} subtitles={settings.subtitles} onAdvance={advanceScene} onSkip={skipScene}
                     onPause={pauseRace} onResume={resumeRace} onRestart={() => startRace(setup && { ...setup, scenes: false })} onQuit={() => exitRace('home')} onBackToRoutes={() => exitRace(lobby)} />
             )}

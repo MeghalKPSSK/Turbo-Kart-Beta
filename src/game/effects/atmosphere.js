@@ -38,7 +38,7 @@ export function applyAtmosphere({ renderer, scene, sun, hemisphere, fill, enviro
     scene.environmentIntensity = condition.environment;
     scene.background = background;
     scene.backgroundIntensity = condition.background;
-    const thin = condition.fogScale ?? 1;
+    const thin = condition.fogScale ?? 1.45;
     scene.fog = new THREE.Fog(condition.fog ?? mist ?? 0xa9bccd, fog[0] * thin, fog[1] * thin);
     renderer.toneMappingExposure = condition.exposure;
     hemisphere.color.set(condition.hemisphere[0]);

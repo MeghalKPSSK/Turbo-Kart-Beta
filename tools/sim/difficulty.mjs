@@ -1,6 +1,7 @@
 // How hard each career race is: a steady bot in the league's starter machine, with the
 // upgrades a player has by that chapter, races the event's real field a few times.
 //   node tools/sim/difficulty.mjs [runs] [skill]
+import { updateDraft } from '../../src/game/systems/racecraft.js';
 import { loadWorld, spawn, FIXED_DT } from './harness.mjs';
 import { ProgressTracker } from '../../src/game/physics/progress.js';
 import { AIDriver } from '../../src/game/ai/driver.js';
@@ -39,6 +40,7 @@ for (const event of ALL_EVENTS.filter((item) => ['race', 'duel'].includes(item.t
         for (let step = 0; time < 300 && player.done === null; step += 1) {
             if (step % 2 === 0) {
                 for (const racer of racers) racer.tracker.update(FIXED_DT * 2);
+                updateDraft(racers, track.length, FIXED_DT * 2);
                 for (const racer of racers) {
                     racer.driver.update(FIXED_DT * 2, { started: true, elapsed: time, racers, me: racer, player });
                     if (racer.driver.needsRespawn) { racer.driver.needsRespawn = false; placeOnRoad(track, racer.vehicle, racer.tracker.s + 6, 0, 18); racer.tracker.relocate(); }

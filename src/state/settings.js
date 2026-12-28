@@ -32,11 +32,25 @@ export const DEFAULT_KEYS = {
 };
 
 // What each graphics level costs the renderer.
+// pixelRatio is where the scene starts, in pixels per CSS pixel; it moves between minRatio and
+// maxRatio with the machine's speed. The finished picture is always sharpened up to the screen.
 export const QUALITY_LEVELS = {
-    low: { label: 'Low', detail: 'No shadows, lower resolution. For phones and older laptops.', pixelRatio: 1, antialias: false, shadows: 0, particles: 0.5, bloom: false, probes: 0 },
-    medium: { label: 'Medium', detail: 'Soft shadows, ambient occlusion and film grading.', pixelRatio: 1.25, antialias: true, shadows: 1024, particles: 0.8, bloom: true, probes: 6 },
-    high: { label: 'High', detail: 'Sharp shadows, wet-road reflections, motion blur.', pixelRatio: 1.5, antialias: true, shadows: 2048, particles: 1, bloom: true, probes: 10 },
-    ultra: { label: 'Ultra', detail: 'Everything at full resolution. For a strong graphics card.', pixelRatio: 2, antialias: true, shadows: 4096, particles: 1.3, bloom: true, probes: 16, fullAO: true }
+    low: { label: 'Low', detail: 'The lightest picture, for older phones and laptops. No shadows.', pixelRatio: 1, minRatio: 0.7, maxRatio: 1, antialias: false, shadows: 0, particles: 0.4, film: false, ao: false, reflections: false, motionBlur: 0, probes: 0, simpleMaterials: true },
+    mobile: { label: 'Phone', detail: 'Made for phones: sharp, with shadows and full colour, easy on the battery.', pixelRatio: 1.25, minRatio: 0.85, maxRatio: 1.6, antialias: true, shadows: 1024, particles: 0.5, ao: false, reflections: false, motionBlur: 0, probes: 3, simpleMaterials: true, sharpness: 0.7, smaa: false },
+    medium: { label: 'Medium', detail: 'Soft shadows, ambient occlusion and film grading.', pixelRatio: 1.25, minRatio: 0.8, maxRatio: 1.5, antialias: true, shadows: 1024, particles: 0.8, motionBlur: 0, probes: 6 },
+    high: { label: 'High', detail: 'Sharp shadows and wet-road reflections, close to full resolution.', pixelRatio: 1.6, minRatio: 1, maxRatio: 2, antialias: true, shadows: 2048, particles: 1, motionBlur: 0.12, probes: 10 },
+    ultra: { label: 'Ultra', detail: 'Everything at full resolution. For a strong graphics card.', pixelRatio: 2, minRatio: 1.25, maxRatio: 2, antialias: true, shadows: 4096, particles: 1.3, motionBlur: 0.15, probes: 16, fullAO: true }
+};
+
+// Phones and tablets: a touch screen is the main pointer.
+export const isTouchDevice = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches) && (navigator.maxTouchPoints || 0) > 0;
+export const defaultQuality = () => (isTouchDevice() ? 'mobile' : 'high');
+
+// How a phone steers.
+export const STEERING_MODES = {
+    buttons: { label: 'Buttons', detail: 'Two big arrows under your left thumb.' },
+    slide: { label: 'Slide', detail: 'Rest your left thumb anywhere on the left and slide it. Steers as gently as you move.' },
+    tilt: { label: 'Tilt', detail: 'Turn the phone like a steering wheel. Your phone may ask for permission.' }
 };
 
 export const TOUCH_MODES = {
@@ -47,7 +61,7 @@ export const TOUCH_MODES = {
 
 const cloneKeys = (keys) => Object.fromEntries(ACTIONS.map(({ id }) => [id, [...(keys?.[id] || DEFAULT_KEYS[id])]]));
 
-export const defaultSettings = () => ({ volume: 0.8, voice: 0.9, music: 0.55, subtitles: true, quality: 'high', touch: 'auto', assist: true, keys: cloneKeys(DEFAULT_KEYS) });
+export const defaultSettings = () => ({ volume: 0.8, voice: 0.9, music: 0.55, subtitles: true, quality: defaultQuality(), phoneTier: true, touch: 'auto', steering: 'buttons', autoGas: true, haptics: true, assist: true, keys: cloneKeys(DEFAULT_KEYS) });
 
 // Version 1 defaults were Shift = nitro and Space = drift. A save that still has exactly those
 // moves to the new defaults; anything the player rebound is left alone.
@@ -70,8 +84,13 @@ export function loadSettings() {
                 voice: Number.isFinite(stored.voice) ? Math.min(1, Math.max(0, stored.voice)) : base.voice,
                 music: Number.isFinite(stored.music) ? Math.min(1, Math.max(0, stored.music)) : base.music,
                 subtitles: stored.subtitles !== false,
-                quality: QUALITY_LEVELS[stored.quality] ? stored.quality : base.quality,
+                // Phones used to start on the desktop picture; move those to the one made for them.
+                quality: !QUALITY_LEVELS[stored.quality] || (isTouchDevice() && !stored.phoneTier && stored.quality === 'high') ? base.quality : stored.quality,
+                phoneTier: true,
                 touch: TOUCH_MODES[stored.touch] ? stored.touch : base.touch,
+                steering: STEERING_MODES[stored.steering] ? stored.steering : base.steering,
+                autoGas: stored.autoGas !== false,
+                haptics: stored.haptics !== false,
                 assist: stored.assist !== false,
                 keys: migrateKeys(stored)
             };
@@ -124,5 +143,5 @@ export function rebindKey(keys, action, key) {
 export function wantsTouchControls(mode) {
     if (mode === 'on') return true;
     if (mode === 'off' || typeof window === 'undefined') return false;
-    return window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    return isTouchDevice();
 }

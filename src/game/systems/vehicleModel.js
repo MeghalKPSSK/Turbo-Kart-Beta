@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { carBodyMaterial } from '../effects/carPaint.js';
+import { BikeRider } from './bikeRider.js';
 
 // Builds a renderable vehicle from a Blender GLB.
 //
@@ -21,7 +23,8 @@ function springTo(visual, key, target, dt, stiffness = 42, damping = 13) {
     return state.value;
 }
 
-function paintMaterial(source, color) {
+function paintMaterial(source, color, sheets, simple) {
+    if (source.name === 'CarBody' && sheets) return carBodyMaterial(sheets, color, { simple });
     const material = source.clone();
     if ((material.name || '').toLowerCase().includes('vehiclepaint')) {
         material.color.copy(color);
@@ -40,7 +43,8 @@ function paintMaterial(source, color) {
     return material;
 }
 
-export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null, castShadow = true } = {}) {
+export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null, castShadow = true, simple = false, figure = null, who = null, vehicleId = null } = {}) {
+    const sheets = sourceScene.userData.sheets;
     const color = new THREE.Color(paint);
     const clone = sourceScene.clone(true);
     clone.updateMatrixWorld(true);
@@ -53,8 +57,8 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
         child.castShadow = castShadow;
         child.receiveShadow = true;
         child.material = Array.isArray(child.material)
-            ? child.material.map((m) => paintMaterial(m, color))
-            : paintMaterial(child.material, color);
+            ? child.material.map((m) => paintMaterial(m, color, sheets, simple))
+            : paintMaterial(child.material, color, sheets, simple);
         (Array.isArray(child.material) ? child.material : [child.material]).forEach((m) => materials.push(m));
     });
 
@@ -72,39 +76,12 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
     const riderGroup = isBike ? new THREE.Group() : null;
     if (riderGroup) {
         riderGroup.name = 'RiderMotion';
-        riderGroup.scale.copy(rootScale);
     }
-    let rider = null;
-    let riderHead = null;
-    const riderArms = [];
-    const riderLegs = [];
-    for (const child of [...modelRoot.children]) {
-        if (pivots.includes(child)) continue;
-        if (riderGroup && child.name === 'RiderRig') {
-            rider = child;
-            riderGroup.add(child);
-        } else {
-            bodyGroup.add(child);
-        }
-    }
+    for (const child of [...modelRoot.children]) if (!pivots.includes(child)) bodyGroup.add(child);
     // Wheel pivots nested deeper than the root (not expected) are detached the same way.
     for (const pivot of pivots) if (pivot.parent && pivot.parent !== modelRoot) pivot.parent.remove(pivot);
-    // The rig holds the rider twice: seated on the bike (Rider*) and standing (Stand*), shown
-    // when the rider is off it after a crash (see setRiderPose).
-    const stand = { core: null, head: null, arms: [], legs: [], parts: [] };
-    const seated = [];
-    if (rider) rider.traverse((child) => {
-        if (child.name.startsWith('RiderArm_')) riderArms.push(child);
-        if (child.name.startsWith('RiderLeg_')) riderLegs.push(child);
-        if (child.name === 'RiderHead') riderHead = child;
-        if (/^Rider(Core|Head|Arm_|Leg_)/.test(child.name)) seated.push(child);
-        if (child.name.startsWith('StandArm_')) stand.arms.push(child);
-        if (child.name.startsWith('StandLeg_')) stand.legs.push(child);
-        if (child.name === 'StandHead') stand.head = child;
-        if (child.name === 'StandCore') stand.core = child;
-        if (/^Stand(Core|Head|Arm_|Leg_)/.test(child.name)) stand.parts.push(child);
-    });
-    for (const part of stand.parts) part.visible = false;
+    const rider = riderGroup && figure ? new BikeRider(figure, { paint, who, vehicleId, castShadow, simple }) : null;
+    if (rider) riderGroup.add(rider.root);
 
     const root = new THREE.Group();
     root.name = 'VehicleVisual';
@@ -146,9 +123,9 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
         }
     }
 
-    const dispose = () => materials.forEach((m) => m.dispose());
+    const dispose = () => { materials.forEach((m) => m.dispose()); rider?.dispose(); };
     return {
-        root, lean, bodyGroup, riderGroup, rider, riderHead, riderArms, riderLegs, stand, seated, wheels, isBike: bikeModel, materials, dispose,
+        root, lean, bodyGroup, riderGroup, rider, wheels, isBike: bikeModel, materials, dispose,
         riderHomePosition: riderGroup?.position.clone() || null,
         riderHomeQuaternion: riderGroup?.quaternion.clone() || null,
         riderHomeScale: riderGroup?.scale.clone() || null,
@@ -159,15 +136,6 @@ export function createVehicleVisual(sourceScene, { paint = 0xe83e2d, spec = null
 
 // Applies the live physics state to the visual: wheel spin, steering, suspension travel,
 // body roll/pitch (cars) and lean (bikes).
-// Shows the rider seated on the bike or standing (off it). A model without a standing rider
-// keeps the seated one.
-export function setRiderPose(visual, pose) {
-    if (!visual.stand?.parts.length) return;
-    const standing = pose === 'stand';
-    for (const part of visual.stand.parts) part.visible = standing;
-    for (const part of visual.seated) part.visible = !standing;
-}
-
 export function updateVehicleVisual(visual, vehicle, dt) {
     const spec = vehicle.spec;
     const sus = spec.suspension;
@@ -202,34 +170,14 @@ export function updateVehicleVisual(visual, vehicle, dt) {
         const bank = springTo(visual, 'bikeBank', -target, dt, 38, 12.3);
         visual.lean.rotation.z = bank;
         visual.lean.rotation.x = springTo(visual, 'bikePitch', THREE.MathUtils.clamp(-vehicle.longAccel * 0.003, -0.05, 0.05), dt, 34, 11.7);
-        if (visual.riderGroup && !visual.riderDetached) {
-            const amount = Math.min(1, Math.abs(target) / 0.65);
-            visual.riderGroup.position.x = springTo(visual, 'riderShift', Math.sign(target) * 0.055 * amount, dt, 28, 10.6);
-        }
         if (visual.rider && !visual.riderDetached) {
-            // Anticipate steering, then let the hips and shoulders follow the bike with lag.
-            const torsoTarget = THREE.MathUtils.clamp(target * 0.18 + steer * 0.035, -0.2, 0.2);
-            visual.rider.rotation.z = springTo(visual, 'riderTorso', torsoTarget, dt, 27, 10.4);
-            visual.rider.rotation.x = springTo(visual, 'riderPitch', THREE.MathUtils.clamp(vehicle.longAccel * 0.0018, -0.08, 0.08), dt, 24, 9.8);
-        }
-        if (visual.riderHead && !visual.riderDetached) {
-            const headLevel = THREE.MathUtils.clamp(target * 0.67, -0.48, 0.48);
-            visual.riderHead.rotation.z = springTo(visual, 'riderHeadRoll', headLevel, dt, 31, 11.1);
-            visual.riderHead.rotation.y = springTo(visual, 'riderHeadYaw', THREE.MathUtils.clamp(steer * 0.12, -0.12, 0.12), dt, 25, 10);
-            visual.riderHead.rotation.x = springTo(visual, 'riderHeadPitch', THREE.MathUtils.clamp(vehicle.longAccel * 0.0023, -0.1, 0.1), dt, 24, 9.8);
-        }
-        if (!visual.riderDetached) {
-            const armX = THREE.MathUtils.clamp(-vehicle.longAccel * 0.002, -0.08, 0.08);
-            for (let i = 0; i < visual.riderArms.length; i += 1) {
-                const side = i === 0 ? 1 : -1;
-                visual.riderArms[i].rotation.x = springTo(visual, `riderArm${i}`, armX + steer * side * 0.018, dt, 24, 9.8);
-                visual.riderArms[i].rotation.z = springTo(visual, `riderArmSide${i}`, -target * 0.045, dt, 24, 9.8);
-            }
-            for (let i = 0; i < visual.riderLegs.length; i += 1) {
-                const side = i === 0 ? 1 : -1;
-                visual.riderLegs[i].rotation.x = springTo(visual, `riderLeg${i}`, THREE.MathUtils.clamp(vehicle.longAccel * 0.0012, -0.05, 0.05), dt, 22, 9.4);
-                visual.riderLegs[i].rotation.z = springTo(visual, `riderLegSide${i}`, Math.sign(target) * side * Math.min(0.07, Math.abs(target) * 0.09), dt, 22, 9.4);
-            }
+            // The rider anticipates the steering; hips and shoulders follow the bike with lag.
+            visual.rider.sit({
+                bank: springTo(visual, 'riderBank', target * 0.95 + steer * 0.08, dt, 27, 10.4),
+                steer: springTo(visual, 'riderSteer', steer, dt, 25, 10),
+                accel: springTo(visual, 'riderAccel', THREE.MathUtils.clamp(vehicle.longAccel, -20, 12), dt, 24, 9.8),
+                tuck: springTo(visual, 'riderTuck', THREE.MathUtils.clamp((speed - 38) / 22, 0, 1) * (1 - Math.min(1, Math.abs(target) * 2)), dt, 12, 7)
+            }, dt);
         }
     } else {
         const roll = THREE.MathUtils.clamp(-vehicle.lateralAccel * 0.0036, -0.08, 0.08);

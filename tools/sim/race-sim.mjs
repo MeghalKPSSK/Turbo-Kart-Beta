@@ -1,4 +1,5 @@
 // Headless race: 1 "player" bot + 8 AI rivals on a real circuit, using the game's physics + AI.
+import { updateDraft } from '../../src/game/systems/racecraft.js';
 import { loadWorld, spawn, FIXED_DT, ROAD_VEHICLES, kmh } from './harness.mjs';
 import { ProgressTracker } from '../../src/game/physics/progress.js';
 import { AIDriver, wrapDelta } from '../../src/game/ai/driver.js';
@@ -50,6 +51,7 @@ while (t < maxSeconds && finish.length < racers.length) {
     if (!started && t >= 1) started = true;
     if (step % 2 === 0) {
         for (const r of racers) r.tracker.update(FIXED_DT * 2);
+        updateDraft(racers, track.length, FIXED_DT * 2);
         for (const r of racers) {
             r.driver.update(FIXED_DT * 2, { started, elapsed: t - 1, racers, me: r, player });
             if (r.driver.needsRespawn) {

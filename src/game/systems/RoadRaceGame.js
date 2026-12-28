@@ -11,7 +11,10 @@ import { AIDriver } from '../ai/driver.js';
 import { CollisionSystem } from './collisions.js';
 import { gridSlot, placeOnRoad, recoverVehicle, needsRecovery } from './raceRules.js';
 import { contactShadow } from '../effects/contactShadow.js';
-import { createVehicleVisual, updateVehicleVisual, setRiderPose } from './vehicleModel.js';
+import { loadVehicle } from './vehicleAssets.js';
+import { createVehicleVisual, updateVehicleVisual } from './vehicleModel.js';
+import { strideOf } from './bikeRider.js';
+import { NearMisses, PERFECT_START, updateDraft } from './racecraft.js';
 import { CoinField, NitroPickups } from './pickups.js';
 import { CameraRig } from './cameraRig.js';
 import { ParticlePool } from '../effects/particles.js';
@@ -26,7 +29,7 @@ import { conditionFor } from '../data/conditions.js';
 import { clearForCrowd, createTrackside } from '../effects/trackside.js';
 import { createRain } from '../effects/rain.js';
 import { createProbes } from '../effects/probes.js';
-import { Director, loadFigure } from './director.js';
+import { Director, loadFigure, loadRider } from './director.js';
 import { RaceRadio } from '../audio/raceRadio.js';
 import { voice } from '../audio/voice.js';
 import { buildAssist } from '../physics/assist.js';
@@ -48,14 +51,14 @@ const HEADLIGHT = 95;
 const RIDER_SLIDE_FRICTION = 15;   // m/s² a tumbling, rolling, sliding rider loses on the road
 const RIDER_LYING_HEIGHT = 0.3;    // the rider node's height above the road when lying down (half the body's depth, plus camber)
 const RIDER_STANDING_HEIGHT = 0;   // ... and when standing (the node sits at the hips' seated height)
-const RIDER_WINDED = 0.7;          // how long the rider lies still before moving
+const RIDER_WINDED = 0.55;         // how long the rider lies still before moving
 const RIDER_GET_UP = 0.9;
 const RIDER_RUN_SPEED = 6.8;       // a hard sprint in boots and leathers
-const RIDER_STRIDE_RATE = 1.45;    // gait cycles per metre run, times 2π
-const RIDER_REACH = 1.0;           // close enough to grab the bars
+const RIDER_REACH = 0.12;          // close enough to grab the bars
 const RIDER_RUN_LIMIT = 9;         // a racer is never left running for longer than this
 const RIDER_MAX_GAP = 26;          // furthest a thrown rider ends up from the bike
-const RIDER_MOUNT = 0.75;
+const RIDER_LIFT = 0.7;            // hauling the bike upright
+const RIDER_MOUNT = 0.75;          // ... and a leg over
 const BIKE_LYING_ANGLE = 1.38;     // a bike on its side rests on the bars and footpeg, not flat
 const _riderSpin = new THREE.Quaternion();
 const _riderEuler = new THREE.Euler();
@@ -79,6 +82,7 @@ const _riderEdge = {};        // candela of the player's headlight beam
 const MAX_STEPS_PER_FRAME = Math.ceil(MAX_FRAME_TIME / FIXED_DT);
 
 function loadAsset(filename) {
+    if (/^(car_|bike_|traffic_)/.test(filename)) return loadVehicle(filename);
     if (!modelCache.has(filename)) {
         const pending = loader.loadAsync(`${modelBase}${filename}`).then((result) => result.scene);
         // A failed download must not be remembered, or every later race would fail the same way.
@@ -144,7 +148,7 @@ export function preloadRace({ trackId = null, vehicles = false } = {}) {
 }
 
 export class RoadRaceGame {
-    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError }) {
+    constructor(container, { track, vehicle, paint, upgrades, event = null, condition = null, quality, volume = 1, assist = true, haptics = false, story = null, mentor = 'dell', onReady, onProgress, onHUD, onFinish, onError }) {
         this.container = container;
         this.trackInfo = track;
         this.vehicleInfo = vehicle;
@@ -203,7 +207,10 @@ export class RoadRaceGame {
         this.damageFlash = 0;
         this.autopilot = null;
         this.eventLog = [];
-        this.audio = new GameAudio(volume, { bike: vehicle.type === 'BIKE', city: Boolean(track.city) });
+        this.nearMisses = new NearMisses();
+        this.missChain = 0;
+        this.missTime = 0;
+        this.audio = new GameAudio(volume, { bike: vehicle.type === 'BIKE', city: Boolean(track.city), haptics });
         this.frame = this.frame.bind(this);
         this.resize = this.resize.bind(this);
         this.init().catch((error) => {
@@ -221,7 +228,7 @@ export class RoadRaceGame {
         const needed = ROAD_VEHICLES.filter((v) => this.vehiclesInRace().has(v.id));
         // Traffic models, unless this event promises an empty road.
         const trafficFiles = this.event?.type === 'timeTrial' ? [] : TRAFFIC_MODELS;
-        const [meta, trackScene, RAPIER, vehicleAssets, trafficAssets] = await Promise.all([
+        const [meta, trackScene, RAPIER, vehicleAssets, trafficAssets, riderFigure] = await Promise.all([
             wait(fetch(`${modelBase}${info.id}.track.json`).then((response) => {
                 if (!response.ok) throw new Error(`Track data unavailable for ${info.name}.`);
                 return response.json();
@@ -229,11 +236,13 @@ export class RoadRaceGame {
             wait(loadAsset(`${info.id}.glb`)),
             wait(loadRapier()),
             Promise.all(needed.map(async (v) => [v.id, await wait(loadAsset(v.model))])),
-            Promise.all(trafficFiles.map(async (item) => [item.kind, await wait(loadAsset(item.file))]))
+            Promise.all(trafficFiles.map(async (item) => [item.kind, await wait(loadAsset(item.file))])),
+            needed.some((v) => v.type === 'BIKE') ? wait(loadRider()) : null
         ]);
         if (this.disposed) return;
         if (!meta.route || meta.version < 2) throw new Error(`${info.name} needs its Blender track data rebuilt.`);
 
+        this.riderFigure = riderFigure;
         this.vehicleAssets = new Map(vehicleAssets);
         this.trafficAssets = new Map(trafficAssets);
         // The obstacles are vehicles: the track's fixed hazards become stalled cars (none in a
@@ -302,6 +311,7 @@ export class RoadRaceGame {
         this.cameraRig = new CameraRig(this.camera);
 
         this.traffic = new TrafficSystem(this.scene, this.physics, this.model, {
+            simple: this.quality.simpleMaterials,
             count: emptyRoad ? 0 : Math.max(4, Math.min(16, Math.round(this.model.length / 150 * this.quality.particles))),
             models: this.trafficAssets, seed: this.model.count, shadows, moving: !emptyRoad
         });
@@ -320,7 +330,7 @@ export class RoadRaceGame {
             if (this.disposed) return;
             this.director = new Director({
                 scene: this.scene, camera: this.camera, model: this.model, figure,
-                player: this.paint, cast: this.story.cast, film: this.look?.film, light: this.sceneLight
+                player: this.paint, cast: this.story.cast, mentor: this.mentor, film: this.look?.film, light: this.sceneLight
             });
         }
         this.radio = new RaceRadio(this.mentor);
@@ -360,7 +370,11 @@ export class RoadRaceGame {
         const width = Math.max(1, this.container.clientWidth);
         const height = Math.max(1, this.container.clientHeight);
         this.renderer = new THREE.WebGLRenderer({ antialias: this.quality.antialias, powerPreference: 'high-performance' });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio));
+        // The canvas always has the screen's own pixels; what adapts to the machine is how large
+        // the scene is drawn before the last pass sharpens it up to them (effects/film.js).
+        const device = window.devicePixelRatio || 1;
+        this.renderScale = this.quality.pixelRatio = Math.min(device, this.quality.pixelRatio);
+        this.renderer.setPixelRatio(this.quality.film === false ? this.renderScale : Math.min(device, this.quality.canvas || 2));
         this.renderer.setSize(width, height);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         // Neutral tone mapping keeps saturated paint its own colour; the filmic curve turned
@@ -446,7 +460,8 @@ export class RoadRaceGame {
             vehicle.hold = true;
             vehicle.nitro = isPlayer ? 0.3 : 0.2;
             this.physics.addVehicle(vehicle);
-            const visual = createVehicleVisual(this.vehicleAssets.get(vehicleInfo.id), { paint: isPlayer ? this.paint : rival.paint, spec, castShadow: this.quality.shadows > 0 });
+            const visual = createVehicleVisual(this.vehicleAssets.get(vehicleInfo.id), { paint: isPlayer ? this.paint : rival.paint, spec, castShadow: this.quality.shadows > 0, simple: this.quality.simpleMaterials,
+                figure: this.riderFigure, who: isPlayer ? null : (rival.who || rival.name), vehicleId: vehicleInfo.id });
             this.scene.add(visual.root);
             const ground = contactShadow(vehicleInfo.type === 'BIKE' ? 0.75 : vehicleInfo.dims.width, vehicleInfo.dims.length || 2.4);
             visual.root.add(ground);
@@ -463,6 +478,7 @@ export class RoadRaceGame {
             };
             if (racer.police) racer.beacon = this.addBeacon(visual, vehicleInfo);
             if (this.condition.headlights) racer.lights = this.addLights(visual, vehicleInfo, isPlayer);
+            racer.body = visual.materials.find((material) => material.userData.lamps)?.userData.lamps || null;
             this.racers.push(racer);
             if (isPlayer) this.player = racer;
             else aiIndex += 1;
@@ -486,7 +502,8 @@ export class RoadRaceGame {
         };
         // A model with its own lamps (the street cars) lights those; the rest get lamp bars.
         let tail = visual.materials.filter((material) => /Lamp_Tail/.test(material.name)).map((material) => ({ material }));
-        if (!tail.length) {
+        if (visual.materials.some((material) => material.userData.lamps)) tail = [];
+        else if (!tail.length) {
             if (bike) lamp(0xfff1d6, 3.5, 0, height, front, 0.2);
             else for (const side of [0.5, -0.5]) lamp(0xfff1d6, 3.5, side, height, front, 0.26);
             tail = bike ? [lamp(0xff2418, 3, 0, 0.98, rear, 0.18)] : [lamp(0xff2418, 3, 0, 0.72, rear, 0.9)];
@@ -554,6 +571,17 @@ export class RoadRaceGame {
             return;
         }
         if (!(name in this.input)) return;
+        // A tap of nitro just as the lights go out. Holding it down beforehand does not count.
+        if (name === 'boost' && pressed && this.started && !this.launchTried && this.elapsed > 0 && this.elapsed < 1.5) {
+            this.launchTried = true;
+            if (this.elapsed <= PERFECT_START) {
+                this.player.vehicle.launchTime = 1.1;
+                this.player.vehicle.nitro = Math.min(1, this.player.vehicle.nitro + 0.12);
+                this.score += 250;
+                this.showToast('PERFECT START', 'nitro', 1.5);
+                this.audio.nitroPickup();
+            }
+        }
         this.input[name] = pressed;
     }
 
@@ -725,22 +753,24 @@ export class RoadRaceGame {
         const fps = perf.frames / perf.time;
         perf.time = 0;
         perf.frames = 0;
-        const highest = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
-        const lowest = Math.min(highest, 0.75);
-        const current = this.renderer.getPixelRatio();
+        const highest = Math.min(window.devicePixelRatio || 1, this.quality.maxRatio || this.quality.pixelRatio, perf.ceiling || 9);
+        const lowest = Math.min(highest, this.quality.minRatio || 0.8);
+        const current = this.renderScale;
         let next = current;
-        if (fps < 47) {
-            next = Math.max(lowest, current - (fps < 34 ? 0.3 : 0.15));
-            perf.hold = 20;              // do not creep straight back up
+        if (fps < 50) {
+            // Remember what was too much, so the picture does not keep hunting up and down.
+            perf.ceiling = Math.max(lowest, current - 0.05);
+            next = Math.max(lowest, current - (fps < 36 ? 0.3 : 0.15));
+            perf.hold = 12;
             perf.good = 0;
         } else if (fps > 57 && perf.hold === 0) {
             perf.good += 1;
-            if (perf.good >= 4) { next = Math.min(highest, current + 0.1); perf.good = 0; perf.hold = 6; }
+            if (perf.good >= 3) { next = Math.min(highest, current + 0.15); perf.good = 0; perf.hold = 5; }
         } else perf.good = 0;
         if (Math.abs(next - current) < 0.01) return;
-        this.renderer.setPixelRatio(next);
-        this.look?.setPixelRatio?.(next);
-        this.resize();
+        this.renderScale = next;
+        if (this.look?.film) this.look.film.setPixelRatio(next);
+        else { this.renderer.setPixelRatio(next); this.resize(); }
     }
 
     tick(delta) {
@@ -779,6 +809,7 @@ export class RoadRaceGame {
     updateControllers(dt) {
         const ctx = { started: this.started, elapsed: this.elapsed, racers: this.racers, me: null, player: this.player };
         for (const racer of this.racers) racer.tracker.update(dt);
+        if (this.started) updateDraft(this.racers, this.model.length, dt);
         for (const racer of this.racers) {
             if (racer.isPlayer && this.autopilot) {
                 ctx.me = racer;
@@ -931,6 +962,7 @@ export class RoadRaceGame {
                     if (this.eventLog.length > 300) this.eventLog.shift();
                 }
             }
+            if (ev.vehicle === this.player.vehicle || ev.a === this.player.vehicle || ev.b === this.player.vehicle) { this.nearMisses.contact(); this.missChain = 0; }
             if (ev.type === 'wall' || ev.type === 'hazard') {
                 const racer = this.racers.find((r) => r.vehicle === ev.vehicle);
                 if (!racer) continue;
@@ -1115,6 +1147,19 @@ export class RoadRaceGame {
         const landed = v.landed;
         v.landed = false;
         if (!this.started || this.finished) return;
+        // Threading past traffic at speed: nitro and points, more for each one in a row.
+        this.missTime = Math.max(0, this.missTime - dt);
+        if (!this.missTime) this.missChain = 0;
+        for (const miss of this.nearMisses.update(dt, racer, [...this.model.hazards, ...(this.model.traffic || [])], this.model.length)) {
+            this.missChain = Math.min(5, this.missChain + 1);
+            this.missTime = 6;
+            v.nitro = Math.min(1, v.nitro + 0.05 + 0.015 * this.missChain);
+            this.score += 100 * this.missChain;
+            this.audio.buzz(18);
+            this.showToast(`${miss.gap < 0.45 ? 'PAINT-SCRAPER' : 'NEAR MISS'}${this.missChain > 1 ? `  ×${this.missChain}` : ''}`, 'nitro', 1.1);
+        }
+        // A tow also trickles nitro, so sitting in it sets up the pass.
+        if (v.draft > 0.35 && !v.nitroActive) v.nitro = Math.min(1, v.nitro + dt * 0.035 * v.draft);
         // Distance score and clean-driving nitro.
         this.score += Math.max(0, v.speed) * dt * 0.9;
         if (v.speed > 25 && !v.nitroActive) v.nitro = Math.min(1, v.nitro + dt * 0.006);
@@ -1207,6 +1252,8 @@ export class RoadRaceGame {
             this.updateWreck(racer, dt);
             racer.ground.visible = !vehicle.airborne && vehicle.mode === 'ok';
             visual.root.visible = !racer.offStage && !racer.eliminated && !racer.shattered && (vehicle.ghostTimer <= 0 || Math.floor(time * 12) % 2 === 0);
+            // Sculpted cars light their own lamps, day and night; brakes always show.
+            if (racer.body) racer.body(this.condition.headlights ? 1 : 0.35, (this.condition.headlights ? 1 : 0.3) + (vehicle.braking ? 3 : 0));
             if (racer.lights) {
                 const glow = vehicle.braking ? 14 : 3;
                 for (const light of racer.lights.tail) light.material.emissiveIntensity = glow;
@@ -1246,7 +1293,6 @@ export class RoadRaceGame {
         this.rain?.update(this.cinematic ? this.frameTime || 0.016 : dt, this.camera);
         this.trackside?.update(this.camera);
         if (this.probes) for (const racer of this.racers) this.probes.apply(racer, 1);
-        if (this.look?.film && !this.cinematic) this.look.film.state.speed = speedRatio;
         this.traffic.update(dt);
         this.wreckFx.update(dt);
         if (dt > 0) {
@@ -1275,7 +1321,6 @@ export class RoadRaceGame {
         this.scene.attach(group);
         visual.riderDetached = true;
         racer.riderBack = false;
-        setRiderPose(visual, 'stand');
         const v = vehicle.velocity;
         const forward = new THREE.Vector3(vehicle.forward.x, 0, vehicle.forward.z).normalize();
         const sideSign = Math.random() < 0.5 ? -1 : 1;
@@ -1370,35 +1415,42 @@ export class RoadRaceGame {
             if (state.phaseTime >= RIDER_GET_UP) next('running');
         } else if (state.phase === 'running') {
             // A real run: accelerate over a few strides, ease off before reaching the bike.
-            const target = this.bikeGrip(racer);
+            const target = this.bikeGrip(racer, 1.5);
             const dx = target.x - p.x;
             const dz = target.z - p.z;
             const distance = Math.hypot(dx, dz);
-            const pace = Math.min(RIDER_RUN_SPEED, 2.5 + state.phaseTime * 6, 1.2 + distance * 2.2);
+            const pace = Math.min(RIDER_RUN_SPEED, 1.6 + state.phaseTime * 6.5, 1.1 + distance * 2.4);
             if (distance > 0.05) {
                 const step = Math.min(distance, pace * dt);
                 p.x += (dx / distance) * step;
                 p.z += (dz / distance) * step;
             }
-            state.gaitPhase += dt * pace * RIDER_STRIDE_RATE;
-            const heading = Math.atan2(dx, dz);
+            state.gaitPhase += (dt * pace * Math.PI * 2) / strideOf(Math.min(1, pace / RIDER_RUN_SPEED));
+            const heading = distance > 0.3 ? Math.atan2(dx, dz) : this.headingToBike(racer, p);
             _riderTarget.setFromAxisAngle(_worldUpRider, heading);
             group.quaternion.slerp(_riderTarget, Math.min(1, dt * 9));
-            // The body rises and falls twice a stride, and leans into the run.
-            p.y = ground + RIDER_STANDING_HEIGHT + Math.abs(Math.sin(state.gaitPhase)) * 0.06;
+            p.y = ground + RIDER_STANDING_HEIGHT;
             state.pace = pace;
             if (distance < RIDER_REACH) next('lifting');
             if (state.phaseTime > RIDER_RUN_LIMIT) next('lifting');          // never strand a racer
         } else if (state.phase === 'lifting') {
-            // Haul the bike upright, then swing a leg over.
-            const t = THREE.MathUtils.smoothstep(state.phaseTime / RIDER_MOUNT, 0, 1);
+            // Haul the bike upright, stepping in as it rises, then swing a leg over.
+            const lift = THREE.MathUtils.smoothstep(state.phaseTime / RIDER_LIFT, 0, 1);
+            const mount = THREE.MathUtils.clamp((state.phaseTime - RIDER_LIFT) / RIDER_MOUNT, 0, 1);
+            const seated = THREE.MathUtils.smoothstep(mount, 0.35, 1);
+            const beside = this.bikeGrip(racer, 1.5 - lift * 0.87);
+            beside.y = ground;
             const seat = _riderSeat.copy(racer.visual.riderHomePosition || _riderSeat.set(0, 0, 0)).applyMatrix4(racer.visual.lean.matrixWorld);
-            p.lerp(seat, Math.min(1, dt * 7));
-            group.quaternion.slerp(racer.quat, Math.min(1, dt * 7));
-            if (racer.bikeDown) racer.bikeDown.lift = t;
-            if (state.phaseTime >= RIDER_MOUNT) racer.riderBack = true;
+            p.lerp(beside.lerp(seat, seated), Math.min(1, dt * 14));
+            _riderTarget.setFromAxisAngle(_worldUpRider, this.headingToBike(racer, p)).slerp(racer.quat, THREE.MathUtils.smoothstep(mount, 0.05, 0.6));
+            group.quaternion.slerp(_riderTarget, Math.min(1, dt * 10));
+            if (racer.bikeDown) racer.bikeDown.lift = lift;
+            if (mount >= 1) racer.riderBack = true;
+            racer.visual.rider?.climb({ lift, mount, bike: racer.visual.lean, side: -(racer.bikeDown?.side || state.mountSide || 1) }, dt);
+            state.mountSide = racer.bikeDown?.side || state.mountSide;
+            return;
         }
-        if (racer.riderAnimation) this.poseFallenRider(racer, state, dt);
+        if (racer.riderAnimation) racer.visual.rider?.fall(state, dt, { getUp: RIDER_GET_UP, runSpeed: RIDER_RUN_SPEED });
     }
 
     // A thrown rider stays on the road (the barriers stop them) and within sight of the bike,
@@ -1424,63 +1476,14 @@ export class RoadRaceGame {
         }
     }
 
-    // Where the rider runs to: beside the fallen bike, at the handlebars.
-    bikeGrip(racer) {
-        return _riderGrip.set(-(racer.bikeDown?.side || 1) * 0.6, 0, 0.4).applyQuaternion(racer.quat).add(racer.pos);
+    // Where the rider goes: beside the bike on the side it fell to, `out` metres from its middle.
+    bikeGrip(racer, out = 0) {
+        return _riderGrip.set(-(racer.bikeDown?.side || racer.riderAnimation?.mountSide || 1) * out, 0, out ? -0.02 : 0.05).applyQuaternion(racer.quat).add(racer.pos);
     }
 
     headingToBike(racer, from) {
         const target = this.bikeGrip(racer);
         return Math.atan2(target.x - from.x, target.z - from.z);
-    }
-
-    // Limbs, body and head for each phase of the fall.
-    poseFallenRider(racer, state, dt) {
-        const visual = racer.visual;
-        const k = (rate) => Math.min(1, dt * rate);
-        const swing = Math.sin(state.gaitPhase);
-        const running = state.phase === 'running';
-        const pace = running ? Math.min(1, (state.pace || 0) / RIDER_RUN_SPEED) : 0;
-        const arms = visual.stand?.arms.length ? visual.stand.arms : visual.riderArms;
-        const legs = visual.stand?.legs.length ? visual.stand.legs : visual.riderLegs;
-        const head = visual.stand?.head || visual.riderHead;
-        for (const arm of arms) {
-            const side = arm.name.endsWith('_L') ? 1 : -1;
-            let x = 0;
-            let z = side * 0.05;
-            if (state.phase === 'thrown') { x = -1.3; z = side * 0.9; }                       // arms flung up
-            else if (state.phase === 'sliding') { x = -0.6 + Math.sin(state.elapsed * 9 + side) * 0.4; z = side * 0.7; }
-            else if (state.phase === 'lying') { x = -0.2; z = side * 0.5; }
-            else if (state.phase === 'rising') {                                                  // hands push off the road, then hang
-                const up = THREE.MathUtils.smoothstep(state.phaseTime / RIDER_GET_UP, 0.3, 0.9);
-                x = 0.9 * (1 - up); z = side * 0.25 * (1 - up) + side * 0.04 * up;
-            }
-            else if (running) { x = swing * side * (0.35 + 0.55 * pace); z = side * 0.04; }      // pumping, close to the body
-            else if (state.phase === 'lifting') { x = -0.9; z = side * 0.2; }                    // reaching for the bars
-            arm.rotation.x += (x - arm.rotation.x) * k(running ? 14 : 7);
-            arm.rotation.z += (z - arm.rotation.z) * k(7);
-        }
-        for (const leg of legs) {
-            const side = leg.name.endsWith('_L') ? 1 : -1;
-            let x = 0;
-            if (state.phase === 'thrown') x = side * 0.5;
-            else if (state.phase === 'sliding') x = Math.sin(state.elapsed * 7 - side) * 0.35;
-            else if (state.phase === 'lying') x = side * 0.15;
-            else if (state.phase === 'rising') x = -1.1 + THREE.MathUtils.smoothstep(state.phaseTime / RIDER_GET_UP, 0, 1) * 1.1;   // knee down, then up
-            else if (running) x = -swing * side * (0.45 + 0.6 * pace);
-            leg.rotation.x += (x - leg.rotation.x) * k(running ? 14 : 7);
-        }
-        if (visual.rider) {
-            // Lean into the run; hunch while getting up.
-            const pitch = running ? 0.12 + 0.16 * pace : state.phase === 'rising' ? 0.35 : state.phase === 'lifting' ? 0.4 : 0;
-            visual.rider.rotation.x += (pitch - visual.rider.rotation.x) * k(6);
-            visual.rider.rotation.z += (0 - visual.rider.rotation.z) * k(6);
-        }
-        if (head) {
-            const look = state.phase === 'lying' ? 0.25 : running ? -0.1 : 0;     // lifts to find the bike
-            head.rotation.x += (look - head.rotation.x) * k(5);
-            head.rotation.y += (0 - head.rotation.y) * k(5);
-        }
     }
 
     // The fallen bike lies on its side until the rider hauls it up.
@@ -1502,12 +1505,6 @@ export class RoadRaceGame {
         group.quaternion.copy(racer.visual.riderHomeQuaternion || new THREE.Quaternion());
         group.scale.copy(racer.visual.riderHomeScale || new THREE.Vector3(1, 1, 1));
         racer.visual.motion = {};
-        racer.visual.rider?.rotation.set(0, 0, 0);
-        racer.visual.riderHead?.rotation.set(0, 0, 0);
-        for (const limb of [...racer.visual.riderArms, ...racer.visual.riderLegs]) limb.rotation.set(0, 0, 0);
-        for (const limb of [...(racer.visual.stand?.arms || []), ...(racer.visual.stand?.legs || [])]) limb.rotation.set(0, 0, 0);
-        racer.visual.stand?.head?.rotation.set(0, 0, 0);
-        setRiderPose(racer.visual, 'seated');
         racer.visual.riderDetached = false;
         racer.riderAnimation = null;
         racer.riderBack = false;
@@ -1623,6 +1620,7 @@ export class RoadRaceGame {
             takedowns: this.takedowns,
             drifting: v.drifting,
             driftCharge: v.driftCharge,
+            draft: Math.round((v.draft || 0) * 10) / 10,
             airtime: v.airborne && v.airTime > 0.25,
             airTime: v.airborne ? v.airTime : 0,
             recovering: v.mode === 'wrecked',

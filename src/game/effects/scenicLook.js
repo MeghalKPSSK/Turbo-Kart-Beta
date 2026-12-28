@@ -279,7 +279,7 @@ export async function createScenicLook({ renderer, scene, camera, trackScene, me
         tint: (tree, index) => palette[Math.abs(index * 13 + Math.floor(tree.position[2])) % palette.length]
     });
 
-    const film = quality.bloom !== false && quality.shadows > 0
+    const film = quality.film !== false
         ? createFilm({ renderer, scene, camera, quality, condition, bloom: [0.22, 0.6, 1.0] }) : null;
 
     return {

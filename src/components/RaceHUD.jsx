@@ -48,15 +48,17 @@ function Radio({ line }) {
     return <div className={`hud-radio ${line.who === 'police' ? 'police' : ''}`} aria-live="polite"><i><u /><u /><u /><u /></i><div><b>{who.name}</b><span>{line.text}</span></div></div>;
 }
 
-function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minimapPath, keys, showKeys = true, onPause }) {
+function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minimapPath, keys, showKeys = true, compact = false, onPause }) {
     const rows = hud.leaderboard || [];
     const playerIndex = rows.findIndex((row) => row.isPlayer);
-    const visible = rows.slice(0, 5);
-    if (playerIndex >= 5) visible.push(rows[playerIndex]);
+    // Phones show the leader and the two around the player.
+    const visible = compact ? rows.filter((row, index) => index === 0 || Math.abs(index - Math.max(1, playerIndex)) <= 1).slice(0, 4) : rows.slice(0, 5);
+    if (!compact && playerIndex >= 5) visible.push(rows[playerIndex]);
     const speedClass = hud.nitroActive ? 'nitro' : hud.speed > 220 ? 'fast' : '';
     return (
         <>
             <div className={`fx-nitro-lines ${hud.nitroActive ? 'on' : ''}`} />
+            <div className={`fx-slipstream ${hud.draft > 0.35 && !hud.nitroActive ? 'on' : ''}`} />
             <div className={`fx-nitro-vignette ${hud.nitroActive ? 'on' : ''}`} />
             <div className="fx-damage" style={{ opacity: Math.min(0.85, hud.damageFlash || 0) }} />
             {hud.wrongWay && <div className="fx-wrong-way" />}
@@ -116,6 +118,7 @@ function RaceHUD({ hud, vehicle, subtitles = true, eventLabel, eventTitle, minim
             <div className={`hud-dash ${speedClass}`}>
                 <div className="hud-speed"><strong>{hud.speed}</strong><span>KM/H</span><em className="hud-gear">{hud.gear}</em></div>
                 <div className="hud-rpm"><i style={{ width: `${Math.round((hud.rpm || 0) * 100)}%` }} /></div>
+                {hud.draft > 0.2 && <div className="hud-draft"><span>SLIPSTREAM</span><i style={{ width: `${Math.round(hud.draft * 100)}%` }} /></div>}
                 <NitroBar value={hud.boost} active={hud.nitroActive} />
                 {hud.drifting && <div className="hud-drift"><span>DRIFT</span><i style={{ width: `${Math.round((hud.driftCharge || 0) * 100)}%` }} /></div>}
             </div>

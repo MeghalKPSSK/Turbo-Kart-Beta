@@ -456,6 +456,8 @@ button:focus-visible { outline: 2px solid #ffe28e; outline-offset: 3px; }
 
 /* ------------------------------------------------------------------ leagues, story, scenes */
 .league-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; max-width: 640px; }
+.league-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 12, 15, .15), rgba(8, 12, 15, .82) 62%); }
+.league-card > * { position: relative; }
 .league-card { position: relative; min-height: 276px; padding: 16px; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; text-align: left; color: #f4efe4; background-color: #131b20; background-size: cover; background-position: center top; border: 1px solid rgba(255, 255, 255, .12); border-bottom: 3px solid var(--league); cursor: pointer; transition: transform .18s, border-color .18s; }
 .league-card:hover, .league-card:focus-visible { transform: translateY(-3px); border-color: var(--league); }
 .league-card small { color: var(--league); font: 700 10px 'DM Sans', sans-serif; letter-spacing: .1em; }

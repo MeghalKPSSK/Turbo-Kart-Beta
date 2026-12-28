@@ -1,6 +1,6 @@
 // Interface sounds: button ticks, purchases and the result sting. Synthesised with Web Audio
-// like the race sounds, on its own context so they keep playing between screens. Browsers only
-// allow audio after a user gesture, so the context is created on the first click.
+// like the race sounds.
+import { audioContext } from '../game/audio/context.js';
 
 let context = null;
 let master = null;
@@ -9,17 +9,11 @@ let volume = 0.8;
 function ready() {
     if (typeof window === 'undefined') return false;
     if (!context) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return false;
-        try {
-            context = new AudioContextClass();
-            master = context.createGain();
-            master.gain.value = volume * 0.5;
-            master.connect(context.destination);
-        } catch {
-            context = null;
-            return false;
-        }
+        context = audioContext();
+        if (!context) return false;
+        master = context.createGain();
+        master.gain.value = volume * 0.5;
+        master.connect(context.destination);
     }
     if (context.state === 'suspended') context.resume().catch(() => {});
     return true;

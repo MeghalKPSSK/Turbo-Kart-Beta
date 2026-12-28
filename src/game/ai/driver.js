@@ -36,7 +36,7 @@ export class AIDriver {
         this.avoidSide = new Map();
         this.nitroTimer = 0;
         this.engage = 0;
-        this.engageCooldown = 3 + this.rng() * 6;
+        this.engageCooldown = 9 + this.rng() * 7;       // no attacks in the crush of the start
         this.bumpCooldown = 0;
         this.stuckTime = 0;
         this.stallMemory = 0;
@@ -137,6 +137,24 @@ export class AIDriver {
             }
         }
 
+        // Two rivals side by side give each other room rather than grinding along together, and
+        // one of them lifts a touch if it goes on.
+        this.yielding = false;
+        if (this.engage <= 0) {
+            for (const other of ctx.racers) {
+                if (other === me || other.vehicle.mode !== 'ok') continue;
+                const along = wrapDelta(other.tracker.total - t.total, track.length);
+                const apart = other.tracker.lane - t.lane;
+                if (Math.abs(along) > 5.2 || Math.abs(apart) > 3) continue;
+                const away = apart > 0 || (apart === 0 && this.rng() < 0.5) ? -1 : 1;
+                override = clamp(t.lane + away * (3.4 - Math.abs(apart)), -this.laneLimit, this.laneLimit);
+                this.beside = (this.beside || 0) + dt;
+                if (this.beside > 1.1 && along > 0) this.yielding = true;
+                break;
+            }
+            if (override === null) this.beside = Math.max(0, (this.beside || 0) - dt);
+        }
+
         // Hazards take priority over everything else; ramps are taken square on.
         const dodge = this.hazardAvoidance(s, override ?? this.laneCmd, speed);
         if (dodge) override = dodge.lane;
@@ -190,6 +208,7 @@ export class AIDriver {
                 target_v = Math.min(target_v, Math.max(9, (dodge.ahead - 4) / needed));
             }
         }
+        if (this.yielding) target_v = Math.min(target_v, speed - 1.2);
         const error = target_v - speed;
         input.throttle = error > 0 ? clamp(error * 0.45, 0, 1) : 0;
         input.brake = error < -3 ? clamp((-error - 3) * 0.2, 0, 1) : 0;

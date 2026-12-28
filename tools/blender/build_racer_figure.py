@@ -5,7 +5,9 @@ Used for everyone who appears in the story scenes (src/game/systems/director.js)
 
 The body is sculpted as a signed distance field (tapered limbs blended into each other, with
 seams, pads and creases pressed into the surface), so there are no joints to see, then
-meshed, weighted to the skeleton and exported to public/models/kit/racer.glb.
+meshed, weighted to the skeleton and exported twice: public/models/kit/racer.glb for the story
+scenes, with a second head for the crew chiefs (pit helmet, goggles, balaclava, radio), and
+rider.glb, the same person in far fewer triangles, for everyone riding in a race.
 Working axes: +Y up, +Z forward, +X the figure's left, metres.
 """
 from pathlib import Path
@@ -15,7 +17,7 @@ import numpy as np
 from mathutils import Vector
 from skimage.measure import marching_cubes
 
-OUT = Path(__file__).resolve().parents[2] / "public" / "models" / "kit" / "racer.glb"
+OUT = Path(__file__).resolve().parents[2] / "public" / "models" / "kit"
 V = np.array
 
 # joint positions of the left side; the right mirrors in x
@@ -25,6 +27,27 @@ J = {
     "thigh": V([0.092, 0.92, 0]), "knee": V([0.118, 0.5, 0.012]), "ankle": V([0.128, 0.095, -0.022]), "toe": V([0.152, 0.035, 0.15]),
 }
 mirror = lambda p: p * V([-1, 1, 1])
+
+# The body is sculpted with the arms held out from the sides, so there is real surface under
+# them to stretch when they reach forward; the game lowers them as it loads the figure
+# (prepareRacer in racerPaint.js). Measurements above are for arms down.
+RAISED = np.radians(42)
+
+
+def swing(p, angle):
+    """Turns points about the left shoulder, seen from the front (+ raises the arm)."""
+    q = p - J["shoulder"]
+    c, s = np.cos(angle), np.sin(angle)
+    return np.stack([q[..., 0] * c - q[..., 1] * s, q[..., 0] * s + q[..., 1] * c, q[..., 2]], -1) + J["shoulder"]
+
+
+def arm_share(m):
+    """How far a point of the raised figure belongs to the arm, 0..1."""
+    down = swing(m, -RAISED)
+    path = np.minimum(round_cone(down, J["shoulder"], J["elbow"], 0, 0), round_cone(down, J["elbow"], J["tips"], 0, 0))
+    along = (down - J["shoulder"]) @ (J["elbow"] - J["shoulder"]) / np.linalg.norm(J["elbow"] - J["shoulder"])
+    t = np.clip((along + 0.05) / 0.12, 0, 1) * np.clip((0.115 - path) / 0.035, 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def round_cone(p, a, b, ra, rb, squash=(1, 1, 1)):
@@ -73,25 +96,26 @@ def body(p):
     d = blend(d, round_cone(p, V([0, 1.40, -0.02]), V([0, 1.53, -0.008]), 0.068, 0.06), 0.035)
     d = blend(d, ellipsoid(p, V([0, 1.335, -0.115]), (0.085, 0.13, 0.05)), 0.05)           # aero hump
     # arms
-    arm = ellipsoid(m, J["shoulder"] + V([0.012, -0.004, 0]), (0.069, 0.074, 0.07))
-    arm = blend(arm, round_cone(m, J["shoulder"], J["elbow"], 0.058, 0.046), 0.03)
-    arm = blend(arm, ellipsoid(m, J["shoulder"] * 0.5 + J["elbow"] * 0.5 + V([0.004, 0, 0.014]), (0.05, 0.095, 0.05)), 0.03)
-    fore = round_cone(m, J["elbow"], J["wrist"], 0.0475, 0.0345)
-    fore = blend(fore, ellipsoid(m, J["elbow"] * 0.7 + J["wrist"] * 0.3, (0.05, 0.085, 0.05)), 0.02)
+    a_ = swing(m, -RAISED)
+    arm = ellipsoid(a_, J["shoulder"] + V([0.012, -0.004, 0]), (0.069, 0.074, 0.07))
+    arm = blend(arm, round_cone(a_, J["shoulder"], J["elbow"], 0.058, 0.046), 0.03)
+    arm = blend(arm, ellipsoid(a_, J["shoulder"] * 0.5 + J["elbow"] * 0.5 + V([0.004, 0, 0.014]), (0.05, 0.095, 0.05)), 0.03)
+    fore = round_cone(a_, J["elbow"], J["wrist"], 0.0475, 0.0345)
+    fore = blend(fore, ellipsoid(a_, J["elbow"] * 0.7 + J["wrist"] * 0.3, (0.05, 0.085, 0.05)), 0.02)
     arm = blend(arm, fore, 0.012)
     d = blend(d, arm, 0.034)
     # glove: gauntlet cuff, palm, four curled fingers and a thumb
-    cuff = round_cone(m, J["wrist"] + V([-0.004, 0.075, -0.018]), J["wrist"] + V([0, 0.0, 0]), 0.05, 0.041)
-    hand = ellipsoid(m, J["wrist"] + V([0.004, -0.055, 0.012]), (0.026, 0.056, 0.044))
+    cuff = round_cone(a_, J["wrist"] + V([-0.004, 0.075, -0.018]), J["wrist"] + V([0, 0.0, 0]), 0.05, 0.041)
+    hand = ellipsoid(a_, J["wrist"] + V([0.004, -0.055, 0.012]), (0.026, 0.056, 0.044))
     for i in range(4):
         z = 0.043 - i * 0.021
         a = J["wrist"] + V([0.006, -0.092 + abs(i - 1.3) * 0.004, z + 0.004])
         b = a + V([-0.004, -0.04, 0.007])
         c = b + V([-0.024, -0.026, 0.004])
-        hand = blend(hand, np.minimum(round_cone(m, a, b, 0.0125, 0.0115), round_cone(m, b, c, 0.0115, 0.0098)), 0.007)
+        hand = blend(hand, np.minimum(round_cone(a_, a, b, 0.0125, 0.0115), round_cone(a_, b, c, 0.0115, 0.0098)), 0.007)
     t0 = J["wrist"] + V([-0.006, -0.032, 0.046])
-    hand = blend(hand, np.minimum(round_cone(m, t0, t0 + V([-0.008, -0.032, 0.02]), 0.0155, 0.013), round_cone(m, t0 + V([-0.008, -0.032, 0.02]), t0 + V([-0.014, -0.062, 0.014]), 0.013, 0.0108)), 0.012)
-    knuckle = ellipsoid(m, J["wrist"] + V([0.028, -0.072, 0.014]), (0.013, 0.022, 0.036))
+    hand = blend(hand, np.minimum(round_cone(a_, t0, t0 + V([-0.008, -0.032, 0.02]), 0.0155, 0.013), round_cone(a_, t0 + V([-0.008, -0.032, 0.02]), t0 + V([-0.014, -0.062, 0.014]), 0.013, 0.0108)), 0.012)
+    knuckle = ellipsoid(a_, J["wrist"] + V([0.028, -0.072, 0.014]), (0.013, 0.022, 0.036))
     hand = blend(hand, knuckle, 0.006)
     d = blend(d, np.minimum(cuff, blend(cuff, hand, 0.02)), 0.004)
     # legs
@@ -112,14 +136,15 @@ def body(p):
     # protectors standing out of the suit: shoulders, elbows, knees, shins
     pads = [(J["shoulder"] + V([0.052, 0.012, 0]), (0.03, 0.05, 0.05)), (J["elbow"] + V([0.026, 0.0, -0.03]), (0.03, 0.055, 0.032)),
             (J["knee"] + V([0.008, 0.01, 0.052]), (0.046, 0.066, 0.03)), (J["knee"] * 0.6 + J["ankle"] * 0.4 + V([0.0, 0, 0.038]), (0.034, 0.1, 0.026))]
-    for c, r in pads:
-        d = blend(d, ellipsoid(m, c, r), 0.007)
+    for i, (c, r) in enumerate(pads):
+        d = blend(d, ellipsoid(a_ if i < 2 else m, c, r), 0.007)
     # creases: folds across the inside of joints and at the waist, faint ones everywhere
     fold = 0
     for c, reach, axis, f in ((J["elbow"], 0.085, V([0.15, 1, 0.3]), 190), (J["knee"] + V([0, 0, -0.04]), 0.11, V([0, 1, 0.25]), 150), (V([0.05, 1.05, 0.03]), 0.12, V([0.25, 1, 0]), 135),
                               (J["shoulder"] + V([-0.05, -0.06, 0.03]), 0.09, V([1, 0.75, 0]), 150), (J["thigh"] + V([-0.01, 0.0, 0.06]), 0.1, V([0.6, 1, 0]), 130)):
-        w = np.exp(-(np.linalg.norm(m - c, axis=-1) / reach) ** 2)
-        fold = fold + w * np.sin((m @ (axis / np.linalg.norm(axis))) * f + 2.2 * noise(m, 28, 3))
+        at = a_ if axis[0] == 0.15 or axis[1] == 0.75 else m
+        w = np.exp(-(np.linalg.norm(at - c, axis=-1) / reach) ** 2)
+        fold = fold + w * np.sin((at @ (axis / np.linalg.norm(axis))) * f + 2.2 * noise(m, 28, 3))
     hard = np.clip((0.33 - p[..., 1]) / 0.03, 0, 1) + np.clip((0.03 - np.abs(d - 0)) * 0, 0, 1)
     d = d + (0.0021 * fold + 0.0012 * noise(p, 60, 11)) * (1 - np.clip(hard, 0, 1))
     # seams
@@ -142,7 +167,8 @@ def material(name):
     if name in MATS:
         return MATS[name]
     # The game paints the suit and the helmet itself, panel by panel (see racerPaint.js).
-    look = {"Racer_Suit": ((0.05, 0.05, 0.055), 0.5, 0.0), "Racer_Helmet": ((0.8, 0.1, 0.05), 0.14, 0.05), "Racer_Visor": ((0.004, 0.005, 0.008), 0.035, 0.35)}[name]
+    look = {"Racer_Suit": ((0.05, 0.05, 0.055), 0.5, 0.0), "Racer_Helmet": ((0.8, 0.1, 0.05), 0.14, 0.05), "Racer_Visor": ((0.004, 0.005, 0.008), 0.035, 0.35),
+            "Crew_Helmet": ((0.8, 0.1, 0.05), 0.2, 0.05), "Crew_Cloth": ((0.03, 0.032, 0.037), 0.85, 0.0), "Crew_Gear": ((0.012, 0.012, 0.014), 0.45, 0.1), "Crew_Lens": ((0.25, 0.09, 0.015), 0.05, 0.8)}[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -183,13 +209,20 @@ def to_object(name, verts, faces, look, ratio):
     mesh.materials.append(material(look))
     # The rest position of every point travels in two UV sets, so the shader can draw the
     # panels of the suit exactly, however the body moves. (The exporter flips V.)
+    rest = np.array([(v.co.x, v.co.z, -v.co.y) for v in mesh.vertices])
+    if name == "RacerBody":
+        side = np.where(rest[:, :1] >= 0, 1.0, -1.0) * V([[1, 0, 0]]) + V([[0, 1, 1]])
+        m = rest * side
+        q, lower = m - J["shoulder"], -RAISED * arm_share(m)
+        c, s = np.cos(lower), np.sin(lower)
+        rest = (np.stack([q[:, 0] * c - q[:, 1] * s, q[:, 0] * s + q[:, 1] * c, q[:, 2]], 1) + J["shoulder"]) * side
     first, second = mesh.uv_layers.new(name="RestXY"), mesh.uv_layers.new(name="RestZ")
     for poly in mesh.polygons:
         poly.use_smooth = True
         for loop in poly.loop_indices:
-            co = mesh.vertices[mesh.loops[loop].vertex_index].co
-            first.data[loop].uv = (co.x, 1 - co.z)
-            second.data[loop].uv = (-co.y, 1)
+            x, y, z = rest[mesh.loops[loop].vertex_index]
+            first.data[loop].uv = (x, 1 - y)
+            second.data[loop].uv = (z, 1)
     print(name, len(mesh.polygons), "triangles")
     return node
 
@@ -227,6 +260,57 @@ def visor(p):
     return np.maximum(np.maximum(d + 0.0015, -(d + 0.012)), band)
 
 
+# ------------------------------------------------------------------ the crew chiefs' head
+def crew_face(p):
+    q = p - HC
+    m = q * V([1, 1, 1])
+    m[..., 0] = np.abs(m[..., 0])
+    d = ellipsoid(q, V([0, 0.02, -0.012]), (0.079, 0.098, 0.099))
+    d = blend(d, ellipsoid(q, V([0, -0.055, 0.028]), (0.056, 0.06, 0.066)), 0.04)          # jaw
+    d = blend(d, round_cone(q, V([0, 0.012, 0.082]), V([0, -0.018, 0.103]), 0.009, 0.0135), 0.016)  # nose
+    d = blend(d, ellipsoid(m, V([0.034, -0.022, 0.066]), (0.024, 0.02, 0.02)), 0.02)      # cheeks
+    d = blend(d, ellipsoid(q, V([0, -0.05, 0.088]), (0.024, 0.011, 0.012)), 0.012)         # mouth
+    d = blend(d, round_cone(q, V([0, -0.06, -0.015]), V([0, -0.17, -0.02]), 0.056, 0.066), 0.03)
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    return d + 0.0016 * np.exp(-(np.abs(y + 0.1) / 0.05) ** 2) * np.sin(y * 300 + 2 * np.sin(x * 40))
+
+
+def crew_shell(p):
+    q = p - HC
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    d = ellipsoid(q, V([0, 0.03, -0.014]), (0.112, 0.118, 0.132))
+    d = np.maximum(d, -ellipsoid(q, V([0, 0.022, -0.012]), (0.099, 0.106, 0.118)))
+    front = np.maximum(y - 0.058, 0.03 - z)                                                 # open at the face
+    d = np.maximum(d, -front)
+    d = np.maximum(d, -(y + 0.045 + 0.35 * np.clip(z, -0.05, 0.05)))
+    d = blend(d, ellipsoid(q, V([0, 0.066, 0.118]), (0.07, 0.01, 0.034)), 0.012)            # brow
+    return d - 0.002 * np.exp(-((np.abs(x) - 0.03) / 0.004) ** 2) * (y > 0.06)
+
+
+def crew_gear(p):
+    q = p - HC
+    m = q * V([1, 1, 1])
+    m[..., 0] = np.abs(m[..., 0])
+    d = ellipsoid(m, V([0.104, -0.012, -0.008]), (0.021, 0.041, 0.034))                     # ear cups
+    boom = np.minimum(round_cone(q, V([0.112, -0.03, 0.01]), V([0.088, -0.062, 0.078]), 0.0036, 0.0032), round_cone(q, V([0.088, -0.062, 0.078]), V([0.03, -0.058, 0.118]), 0.0032, 0.0032))
+    d = np.minimum(d, np.minimum(boom, ellipsoid(q, V([0.024, -0.057, 0.12]), (0.014, 0.0085, 0.0085))))
+    # goggle frame and strap
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    curve = ellipsoid(q, V([0, 0.022, -0.002]), (0.09, 0.11, 0.112))
+    eye = np.abs(y - 0.022) - (0.034 - 0.9 * np.clip(0.03 - np.abs(x), 0, 1) * (y < 0.022) * 0.45)
+    frame = np.maximum(np.maximum(np.abs(curve) - 0.0085, eye), 0.026 - z)
+    strap = np.maximum(np.maximum(np.abs(ellipsoid(q, V([0, 0.022, -0.008]), (0.093, 0.11, 0.11))) - 0.004, np.abs(y - 0.022) - 0.013), z - 0.04)
+    return np.minimum(d, np.minimum(frame, strap))
+
+
+def crew_lens(p):
+    q = p - HC
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    curve = ellipsoid(q, V([0, 0.022, -0.002]), (0.09, 0.11, 0.112))
+    eye = np.abs(y - 0.022) - (0.027 - 0.9 * np.clip(0.03 - np.abs(x), 0, 1) * (y < 0.022) * 0.45)
+    return np.maximum(np.maximum(np.abs(curve - 0.0085) - 0.0025, eye), 0.034 - z)
+
+
 # ------------------------------------------------------------------ skeleton
 def rig():
     data = bpy.data.armatures.new("Racer")
@@ -249,9 +333,10 @@ def rig():
     bone("Neck", J["neck"], J["head"], "Chest")
     bone("Head", J["head"], J["top"], "Neck")
     for s, f in (("L", lambda p: p), ("R", mirror)):
-        bone(f"UpperArm_{s}", f(J["shoulder"]), f(J["elbow"]), "Chest")
-        bone(f"ForeArm_{s}", f(J["elbow"]), f(J["wrist"]), f"UpperArm_{s}")
-        bone(f"Hand_{s}", f(J["wrist"]), f(J["tips"]), f"ForeArm_{s}")
+        up = lambda name: f(swing(J[name], RAISED))
+        bone(f"UpperArm_{s}", up("shoulder"), up("elbow"), "Chest")
+        bone(f"ForeArm_{s}", up("elbow"), up("wrist"), f"UpperArm_{s}")
+        bone(f"Hand_{s}", up("wrist"), up("tips"), f"ForeArm_{s}")
         bone(f"Thigh_{s}", f(J["thigh"]), f(J["knee"]), "Hips")
         bone(f"Shin_{s}", f(J["knee"]), f(J["ankle"]), f"Thigh_{s}")
         bone(f"Foot_{s}", f(J["ankle"]), f(J["toe"]), f"Shin_{s}")
@@ -269,8 +354,9 @@ def weigh(node, armature):
            "Thigh": ("thigh", "knee", 0.09), "Shin": ("knee", "ankle", 0.058), "Foot": ("ankle", "toe", 0.05)}
     score = {}
     for name, (a, b, r) in seg.items():
-        score[name] = np.exp(-5.5 * np.clip(round_cone(m, J[a], J[b], 0, 0) / r, 0, 9) ** 1.25)
-    arm = np.clip((m[:, 0] - 0.15) / 0.055, 0, 1) * np.clip((m[:, 0] - 0.205) / 0.03 + (m[:, 1] > 1.2), 0, 1)
+        at = swing(m, -RAISED) if name in ("UpperArm", "ForeArm", "Hand") else m
+        score[name] = np.exp(-5.5 * np.clip(round_cone(at, J[a], J[b], 0, 0) / r, 0, 9) ** 1.25)
+    arm = arm_share(m)
     for name in ("UpperArm", "ForeArm", "Hand"):
         score[name] *= arm
     for name in ("Hips", "Spine", "Chest"):
@@ -296,23 +382,35 @@ def bind(node, armature):
     node.modifiers.new("Armature", "ARMATURE").object = armature
 
 
-def main():
+HEADS = [("RacerHelmet", shell, "Racer_Helmet", (-0.15, 1.5, -0.2), (0.15, 1.85, 0.21), 0.0026, 0.13, 0.022),
+         ("RacerVisor", visor, "Racer_Visor", (-0.15, 1.55, -0.02), (0.15, 1.8, 0.21), 0.0024, 0.16, 0.025)]
+CREW = [("CrewFace", crew_face, "Crew_Cloth", (-0.12, 1.49, -0.13), (0.12, 1.8, 0.14), 0.0028, 0.2),
+        ("CrewHelmet", crew_shell, "Crew_Helmet", (-0.14, 1.56, -0.17), (0.14, 1.83, 0.18), 0.0026, 0.14),
+        ("CrewGear", crew_gear, "Crew_Gear", (-0.14, 1.55, -0.14), (0.14, 1.76, 0.15), 0.0022, 0.16),
+        ("CrewLens", crew_lens, "Crew_Lens", (-0.12, 1.62, 0.0), (0.12, 1.75, 0.15), 0.0022, 0.14)]
+
+
+def build(filename, light):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    verts, faces = mesh_field(body, (-0.42, -0.02, -0.26), (0.42, 1.62, 0.28), 0.0052)
-    figure = to_object("RacerBody", verts, faces, "Racer_Suit", 0.13)
-    verts, faces = mesh_field(shell, (-0.15, 1.5, -0.2), (0.15, 1.85, 0.21), 0.0026)
-    helmet = to_object("RacerHelmet", verts, faces, "Racer_Helmet", 0.13)
-    verts, faces = mesh_field(visor, (-0.15, 1.55, -0.02), (0.15, 1.8, 0.21), 0.0024)
-    glass = to_object("RacerVisor", verts, faces, "Racer_Visor", 0.16)
+    MATS.clear()
+    parts = []
+    verts, faces = mesh_field(body, (-0.72, -0.02, -0.26), (0.72, 1.62, 0.28), 0.0062 if light else 0.0052)
+    figure = to_object("RacerBody", verts, faces, "Racer_Suit", 0.05 if light else 0.13)
+    for name, field, look, low, high, step, ratio, few in HEADS:
+        parts.append(to_object(name, *mesh_field(field, low, high, step), look, few if light else ratio))
+    if not light:
+        for name, field, look, low, high, step, ratio in CREW:
+            parts.append(to_object(name, *mesh_field(field, low, high, step), look, ratio))
     armature = rig()
     weigh(figure, armature)
-    for node in (helmet, glass):
+    for node in parts:
         node.vertex_groups.new(name="Head").add(range(len(node.data.vertices)), 1.0, "REPLACE")
         bind(node, armature)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_yup=True, export_skins=True, export_animations=False)
-    print("wrote", OUT, OUT.stat().st_size // 1024, "KB")
+    OUT.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=str(OUT / filename), export_format="GLB", export_yup=True, export_skins=True, export_animations=False)
+    print("wrote", filename, (OUT / filename).stat().st_size // 1024, "KB")
 
 
 if __name__ == "__main__":
-    main()
+    build("racer.glb", False)
+    build("rider.glb", True)

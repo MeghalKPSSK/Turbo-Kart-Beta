@@ -16,7 +16,8 @@ const pressed = (button) => Boolean(button && (button.pressed || button.value > 
 // button that is already held when the race starts or resumes therefore takes effect at once.
 // `onPause` is called for the pause key or button in any phase; the caller decides whether
 // that pauses or resumes. Returns `press(action, down)` for the on-screen touch buttons.
-export function useRaceInput({ active, running, gameRef, keys, onPause }) {
+// With `autoGas` (touch screens) the throttle is open whenever the brake is not pressed.
+export function useRaceInput({ active, running, gameRef, keys, onPause, autoGas = false }) {
     // "source:action" for everything currently held, e.g. "key:accelerate", "touch:left".
     const heldRef = useRef(new Set());
     const runningRef = useRef(running);
@@ -41,8 +42,9 @@ export function useRaceInput({ active, running, gameRef, keys, onPause }) {
     // Hand everything that is held to the game the moment it starts running.
     useEffect(() => {
         runningRef.current = running;
+        if (running && autoGas) { if (!heldRef.current.has('touch:brake')) heldRef.current.add('touch:accelerate'); }
         if (running) for (const action of HELD_ACTIONS) gameRef.current?.setInput(action, anyHeld(heldRef.current, action));
-    }, [running, gameRef]);
+    }, [running, gameRef, autoGas]);
 
     useEffect(() => {
         const held = heldRef.current;
@@ -73,7 +75,10 @@ export function useRaceInput({ active, running, gameRef, keys, onPause }) {
         };
         window.addEventListener('keydown', handleDown);
         window.addEventListener('keyup', handleUp);
+        // A notification or a call takes the focus: open the throttle again when it comes back.
+        const regain = () => { if (autoGas && runningRef.current) setHeld('touch', 'accelerate', true); };
         window.addEventListener('blur', releaseAll);
+        window.addEventListener('focus', regain);
 
         // Gamepad (standard mapping): left stick or d-pad steers, RT/LT are the pedals,
         // A = nitro, X or RB = drift, Y = reset, Start = pause.
@@ -112,14 +117,18 @@ export function useRaceInput({ active, running, gameRef, keys, onPause }) {
             window.removeEventListener('keydown', handleDown);
             window.removeEventListener('keyup', handleUp);
             window.removeEventListener('blur', releaseAll);
+            window.removeEventListener('focus', regain);
             cancelAnimationFrame(frame);
         };
-    }, [active, keys, gameRef, setHeld, trigger]);
+    }, [active, keys, gameRef, setHeld, trigger, autoGas]);
 
     const press = useCallback((action, down) => {
+        // A thumb or a tilt steers by degrees.
+        if (action === 'steer') { if (runningRef.current) gameRef.current?.setAnalog({ steer: down }); return; }
         if (HELD_ACTIONS.includes(action)) setHeld('touch', action, down);
         else if (down) trigger(action);
-    }, [setHeld, trigger]);
+        if (autoGas) setHeld('touch', 'accelerate', !heldRef.current.has('touch:brake'));
+    }, [setHeld, trigger, gameRef, autoGas]);
 
     return press;
 }
