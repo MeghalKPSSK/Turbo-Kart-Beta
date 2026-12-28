@@ -39,7 +39,7 @@ namespace PMW
             var data = Resources.Load<TextAsset>("Models/" + id).bytes; var cut = Array.IndexOf(data, (byte)'\n'); var head = JsonUtility.FromJson<Header>(Encoding.UTF8.GetString(data, 0, cut)); var at = cut + 1; model = new Model();
             foreach (var p in head.parts)
             {
-                var f = new float[p.verts * 10]; Buffer.BlockCopy(data, at, f, 0, f.Length * 4); at += f.Length * 4; var ix = new int[p.indices]; Buffer.BlockCopy(data, at, ix, 0, ix.Length * 4); at += ix.Length * 4;
+                var f = new float[p.verts * 10]; Buffer.BlockCopy(data, at, f, 0, f.Length * 4); at += f.Length * 4; var ix = new int[p.indices]; Buffer.BlockCopy(data, at, ix, 0, ix.Length * 4); at += ix.Length * 4; for (var i = 0; i < ix.Length; i += 3) (ix[i + 1], ix[i + 2]) = (ix[i + 2], ix[i + 1]); // Unity's front faces turn the other way
                 Vector3[] v = new Vector3[p.verts], n = new Vector3[p.verts]; Vector2[] a = new Vector2[p.verts], b = new Vector2[p.verts];
                 for (int i = 0, k = 0; i < p.verts; i++, k += 10) { v[i] = new Vector3(f[k], f[k + 1], f[k + 2]); n[i] = new Vector3(f[k + 3], f[k + 4], f[k + 5]); a[i] = new Vector2(f[k + 6], f[k + 7]); b[i] = new Vector2(f[k + 8], f[k + 9]); }
                 var mesh = new Mesh { name = id + "/" + p.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = v, normals = n, uv = a, uv2 = b, subMeshCount = p.subs.Length / 2 }; var mats = new Material[p.subs.Length / 2]; var start = 0;
