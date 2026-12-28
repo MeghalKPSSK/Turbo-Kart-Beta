@@ -16,7 +16,7 @@ namespace PMW
             // Speed, bottom right
             Img("Back", disc, new Color(.03f, .04f, .06f, .62f), new(1, 0), new(-190, 190), new(330, 330)); var dim = Img("RevBack", arc, new Color(1, 1, 1, .14f), new(1, 0), new(-190, 190), new(330, 330)); Fill(dim, .75f); revs = Img("Revs", arc, new Color(1, .62f, .2f), new(1, 0), new(-190, 190), new(330, 330)); Fill(revs, 0); nitro = Img("Nitro", arc, new Color(.3f, .75f, 1), new(1, 0), new(-190, 190), new(262, 262)); Fill(nitro, 0);
             speed = Label("0", 92, new(1, 0), new(-190, 200), TextAnchor.MiddleCenter, FontStyle.BoldAndItalic); unit = Label("KM/H", 20, new(1, 0), new(-190, 142), TextAnchor.MiddleCenter); gear = Label("1", 40, new(1, 0), new(-190, 98), TextAnchor.MiddleCenter, FontStyle.Bold); gear.color = new Color(1, .62f, .2f);
-            title = Label("", 64, new(.5f, 0), new(0, 130), TextAnchor.MiddleCenter, FontStyle.BoldAndItalic); help = Label("W A S D  drive     SPACE  handbrake drift     SHIFT  nitro     R  back on the road     C  next car", 22, new(.5f, 0), new(0, 46), TextAnchor.MiddleCenter);
+            title = Label("", 64, new(.5f, 0), new(0, 130), TextAnchor.MiddleCenter, FontStyle.BoldAndItalic); help = Label("W A S D  drive     SPACE  handbrake drift     SHIFT  nitro     R  back on the road     C  next car     B  next bike", 22, new(.5f, 0), new(0, 46), TextAnchor.MiddleCenter);
         }
         public void Say(string t) { title.text = t.ToUpperInvariant(); titleAt = Time.time; }
         static void Fill(Image i, float v) { i.type = Image.Type.Filled; i.fillMethod = Image.FillMethod.Radial360; i.fillOrigin = (int)Image.Origin360.Bottom; i.fillClockwise = true; i.rectTransform.localRotation = Quaternion.Euler(0, 0, -45); i.fillAmount = v; }
