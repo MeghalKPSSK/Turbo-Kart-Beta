@@ -10,7 +10,7 @@ namespace PMW
 
         void Awake()
         {
-            I = this; Intro.Play(); Title.Show(); Options.Apply(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look();
+            I = this; Intro.Play(); Title.Show(); Application.runInBackground = true; Application.targetFrameRate = 60; Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look(); Options.Apply();
             city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); Drive("car_apex_gp", at, turn); new GameObject("Traffic").AddComponent<Traffic>();
             hud = new GameObject("HUD").AddComponent<Hud>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
         }
