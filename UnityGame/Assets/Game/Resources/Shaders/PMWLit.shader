@@ -48,9 +48,9 @@ Shader "PMW/Lit"
             // Parallax occlusion: walks the view ray down into the wall's relief, so windows sit back in it.
             float2 relief(V i, float3 n, out float shade)
             {
-                shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 80) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
-                float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((80 - away) / 25); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
-                const int steps = 12; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .62, saturate(t * 1.2) * saturate(last - h + .4)); return uv;
+                shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 48) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
+                float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((48 - away) / 16); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
+                const int steps = 8; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .62, saturate(t * 1.2) * saturate(last - h + .4)); return uv;
             }
             float3 bump(V i, float3 n)
             {

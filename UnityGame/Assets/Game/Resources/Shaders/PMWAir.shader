@@ -21,15 +21,15 @@ Shader "PMW/Air"
                 if (!open(raw))
                 {
                     float3 w = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP); float away = distance(w, _WorldSpaceCameraPos);
-                    if (away < 40)
+                    if (away < 28)
                     {
-                        float hidden = 0; const int n = 10; float reach = .5 + away * .012; [loop] for (int k = 0; k < n; k++) { float3 q = w + _SunDir.xyz * (reach * (k + .3 + dither) / n + .025 + away * .0016); float4 h = mul(UNITY_MATRIX_VP, float4(q, 1)); float2 s = ComputeNormalizedDeviceCoordinates(q, UNITY_MATRIX_VP); float gap = h.w - LinearEyeDepth(SampleSceneDepth(s), _ZBufferParams); if (gap > .015 + away * .001 && gap < .3) { hidden = 1 - k / (float)n * .6; break; } }
-                        c *= 1 - hidden * .42 * saturate((40 - away) / 15);
+                        float hidden = 0; const int n = 6; float reach = .5 + away * .012; [loop] for (int k = 0; k < n; k++) { float3 q = w + _SunDir.xyz * (reach * (k + .3 + dither) / n + .025 + away * .0016); float4 h = mul(UNITY_MATRIX_VP, float4(q, 1)); float2 s = ComputeNormalizedDeviceCoordinates(q, UNITY_MATRIX_VP); float gap = h.w - LinearEyeDepth(SampleSceneDepth(s), _ZBufferParams); if (gap > .015 + away * .001 && gap < .3) { hidden = 1 - k / (float)n * .6; break; } }
+                        c *= 1 - hidden * .42 * saturate((28 - away) / 10);
                     }
                 }
-                if (_SunAt.z > .01)
+                if (_SunAt.z > .06)
                 {
-                    float2 to = _SunAt.xy - uv; float lit = 0, weight = 1, total = 0; const int n = 26; [loop] for (int k = 0; k < n; k++) { float2 s = uv + to * ((k + dither) / n) * .92; lit += weight * (all(s == saturate(s)) && open(SampleSceneDepth(s)) ? 1 : 0); total += weight; weight *= .97; }
+                    float2 to = _SunAt.xy - uv; float lit = 0, weight = 1, total = 0; const int n = 12; [loop] for (int k = 0; k < n; k++) { float2 s = uv + to * ((k + dither) / n) * .92; lit += weight * (all(s == saturate(s)) && open(SampleSceneDepth(s)) ? 1 : 0); total += weight; weight *= .94; }
                     float near = saturate(1 - length(to * float2(_ScreenParams.x / _ScreenParams.y, 1)) * .75); c += _SunTint.rgb * (lit / total) * near * near * _SunAt.z * .2;
                 }
                 return half4(c, 1);
