@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -20,9 +20,9 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2; float _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST; float _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
         CBUFFER_END
-        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump);
+        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area);
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); return o; }
@@ -73,6 +73,11 @@ Shader "PMW/Lit"
                 else
                 {
                     s.albedo = m.rgb * _Color.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    if (_Land > .5)     // the island: colour from its map, grain from the texture, bare rock where it is steep
+                    {
+                        float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb; float mean = max(SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, i.uv, 9).g, .02), away = saturate(distance(i.ws, _WorldSpaceCameraPos) / 220);
+                        float grain = lerp(m.g, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv * .11).g, .4) / mean; float rock = smoothstep(.86, .7, n.y); s.albedo = lerp(g * .82, float3(.2, .185, .17), rock) * lerp(clamp(grain, .4, 1.7), 1, away * .8); s.smoothness = .08;
+                    }
                     if (_BumpAmount > 0) n = bump(i, n);
                     if (_Macro > 0)
                     {

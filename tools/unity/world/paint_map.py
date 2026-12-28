@@ -56,6 +56,9 @@ img = mix(img, c3(206, 164, 104), desert); img = mix(img, c3(176, 128, 78), dese
 rock = np.clip((height - 150) / 90 + (ridge - .6), 0, 1) * (height > 105); img = mix(img, c3(112, 108, 104), rock); img = mix(img, c3(240, 244, 250), np.clip((height - 265) / 55 + (ridge - .72) * 1.6, 0, 1) * (height > 200))
 img = mix(img, c3(116, 116, 118), np.clip(metro * .95 + harbor * 1.1 + velo * .55 + fort * .65 + village * .5, 0, 1)); img = mix(img, c3(150, 142, 122), palm * .75)
 beach = np.clip(1.25 - inland / 5.5, 0, 1) * (1 - np.clip(harbor * 2, 0, 1)) * np.clip(noise(70, 2) * 3 - .55, .25, 1); img = mix(img, c3(228, 206, 156), beach)
+bare = mix(np.where(mask[..., None] > 0, img, c3(150, 140, 108)[None, None]), c3(40, 70, 74), np.clip((off - 3) / 14, 0, 1)) * (.9 + .2 * grain[..., None])      # the ground itself, for driving on: no roads, houses or shadows
+cv2.imwrite(str(OUT / 'ground.jpg'), np.clip(bare, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
+z = lambda a: cv2.resize(a.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA); np.savez_compressed(HERE / 'fields.npz', height=z(height), wood=z(wood), metro=z(metro), palm=z(palm), harbor=z(harbor), fort=z(fort), velo=z(velo), raven=z(raven), village=z(village), desert=z(desert), water=z(mask == 0), inland=z(inland))
 img *= light[..., None] * (.93 + .14 * grain[..., None])
 deep = np.clip(off / 34, 0, 1) ** .6; water = mix(np.broadcast_to(c3(70, 176, 180), (BH, BW, 3)).astype(np.float32).copy(), c3(14, 62, 92), deep); water = mix(water, c3(8, 40, 66), np.clip(off / 170, 0, 1)); water *= (.94 + .12 * noise(9, 3))[..., None]; foam = np.clip(1 - np.abs(off - 1.6 - 1.6 * mid) / .9, 0, 1) * (lake == 0); water = mix(water, c3(235, 246, 246), foam * .75)
 img = np.where(mask[..., None] > 0, img, water)

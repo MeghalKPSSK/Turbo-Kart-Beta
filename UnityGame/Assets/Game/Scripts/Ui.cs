@@ -23,6 +23,13 @@ namespace PMW
         public static void Refit(Text t, string words, float min = 0) { if (t.text == words) return; t.text = words; var r = (RectTransform)t.transform.parent; r.sizeDelta = new(Mathf.Max(min, Width(words, t.font, t.fontSize) + t.fontSize * 1.5f), r.sizeDelta.y); }
     }
 
+    /// Many short lines at once, each with its own width and colour: the roads on the mini map.
+    [RequireComponent(typeof(CanvasRenderer))] public class Net : MaskableGraphic
+    {
+        public readonly List<(Vector2 a, Vector2 b, float width, Color colour)> lines = new();
+        protected override void OnPopulateMesh(VertexHelper h) { h.Clear(); foreach (var (a, b, w, c) in lines) { if (h.currentVertCount > 60000) break; Vector2 d = (b - a).normalized * w / 2, o = new(-d.y, d.x), p = a - d * .4f, q = b + d * .4f; var n = h.currentVertCount; h.AddVert(p - o, c, Vector2.zero); h.AddVert(p + o, c, Vector2.zero); h.AddVert(q + o, c, Vector2.zero); h.AddVert(q - o, c, Vector2.zero); h.AddTriangle(n, n + 1, n + 2); h.AddTriangle(n, n + 2, n + 3); } }
+    }
+
     /// A line through points, for routes on the map.
     [RequireComponent(typeof(CanvasRenderer))] public class Line : MaskableGraphic
     {

@@ -9,45 +9,36 @@ namespace PMW
         static readonly float[] BlockX = { 91, 77, 105, 84, 126, 84, 98, 77 }, BlockZ = { 84, 112, 77, 98, 84, 119, 84 };
         static readonly float[] RoadX = { 22, 15, 15, 22, 15, 15, 22, 15, 22 }, RoadZ = { 22, 15, 22, 15, 15, 22, 15, 22 };
         public float[] rx, rz; public int NX => rx.Length; public int NZ => rz.Length; public Rect Bounds; System.Random random;
-        Material asphalt, pavement, kerb, roof, grass, white, yellow, trim, pole, lamp, metal, red; readonly Material[] stop = new Material[2], go = new Material[2]; Material[] shops; readonly Dictionary<string, Material> fronts = new();
+        internal Material red0, asphalt, pavement, kerb, roof, grass, white, yellow, trim, pole, lamp, metal, red; readonly Material[] stop = new Material[2], go = new Material[2]; internal Material[] shops; internal readonly Dictionary<string, Material> fronts = new();
         public readonly List<Vector3> Lamps = new(); public readonly List<(string kind, string name, Vector3 at)> Sites = new(); public Texture2D Plain, Map; public Material PoleMat => pole;
 
-        public static float Height(float x, float z) => 4.2f * Mathf.Sin(x / 165f + 1) * Mathf.Cos(z / 190f) + 2.4f * Mathf.Sin((x + z * .6f) / 118f) + 1.4f * Mathf.Cos((x - z) / 74f);
+        /// Level with the hills in town and just round it, then the island's own land.
+        public static float Height(float x, float z) => Island.Out(x, z) < 74 ? Hills(x, z) : Island.Height(x, z);
+        public static float Hills(float x, float z) => 9 + 4.2f * Mathf.Sin(x / 165f + 1) * Mathf.Cos(z / 190f) + 2.4f * Mathf.Sin((x + z * .6f) / 118f) + 1.4f * Mathf.Cos((x - z) / 74f);
         public static Vector3 On(float x, float z, float up = 0) => new(x, Height(x, z) + up, z);
         public float WidthX(int i) => RoadX[i]; public float WidthZ(int j) => RoadZ[j];
+        readonly HashSet<(int side, int line)> open = new();
         public Vector3 Clamp(Vector3 p) => new(Mathf.Clamp(p.x, Bounds.xMin, Bounds.xMax), 0, Mathf.Clamp(p.z, Bounds.yMin, Bounds.yMax));
         static int Near(float[] lines, float v) { var best = 0; for (var i = 1; i < lines.Length; i++) if (Mathf.Abs(lines[i] - v) < Mathf.Abs(lines[best] - v)) best = i; return best; }
         static int Below(float[] lines, float v) { var k = 0; while (k + 2 < lines.Length && lines[k + 1] <= v) k++; return k; }
         /// The nearest point on a street, and the two crossings that street runs between.
-        (Vector3 at, bool north, int line, Vector2Int a, Vector2Int b) Street(Vector3 p)
+        internal (Vector3 at, bool north, int line, Vector2Int a, Vector2Int b) Street(Vector3 p)
         {
             p = Clamp(p); int i = Near(rx, p.x), j = Near(rz, p.z); if (Mathf.Abs(rx[i] - p.x) < Mathf.Abs(rz[j] - p.z)) { var k = Below(rz, p.z); return (new(rx[i], 0, p.z), true, i, new(i, k), new(i, k + 1)); } var m = Below(rx, p.x); return (new(p.x, 0, rz[j]), false, j, new(m, j), new(m + 1, j));
-        }
-        /// The shortest way along the streets, with as few turns as it can and not starting with a U-turn if there is a choice.
-        public void Way(Vector3 from, Vector3 to, Vector3 facing, List<Vector3> way)
-        {
-            way.Clear(); var s = Street(from); var e = Street(to); Vector3 P(int i, int j) => new(rx[i], 0, rz[j]); float Back(Vector3 n) { var d = n - s.at; return d.magnitude > 12 && d.x * facing.x + d.z * facing.z < -.3f * d.magnitude ? 70 : 0; }
-            way.Add(s.at); if (s.north == e.north && s.line == e.line) { way.Add(e.at); return; }
-            var best = 1e9f; Vector2Int u = default, v = default; foreach (var a in new[] { s.a, s.b }) foreach (var b in new[] { e.a, e.b }) { Vector3 pa = P(a.x, a.y), pb = P(b.x, b.y); var cost = (pa - s.at).magnitude + Mathf.Abs(pa.x - pb.x) + Mathf.Abs(pa.z - pb.z) + (pb - e.at).magnitude + Back(pa) + (a.x != b.x && a.y != b.y ? 5 : 0); if (cost < best) { best = cost; u = a; v = b; } }
-            way.Add(P(u.x, u.y)); way.Add(s.north ? P(u.x, v.y) : P(v.x, u.y)); way.Add(P(v.x, v.y)); way.Add(e.at);
-            for (var k = way.Count - 1; k > 0; k--) if ((way[k] - way[k - 1]).magnitude < .5f) way.RemoveAt(k); for (var k = way.Count - 2; k > 0; k--) { var a = (way[k] - way[k - 1]).normalized; var b = (way[k + 1] - way[k]).normalized; if (Vector3.Dot(a, b) > .99f) way.RemoveAt(k); }
         }
         public Vector3 Node(int i, int j) => On(rx[i], rz[j]);
         public float R(float a, float b) => a + (float)random.NextDouble() * (b - a); int R(int n) => random.Next(n);
 
         public void Generate(bool night)
         {
-            I = this; random = new System.Random(2005); Lay(RoadX, BlockX, out rx); Lay(RoadZ, BlockZ, out rz); Bounds = Rect.MinMaxRect(rx[0], rz[0], rx[^1], rz[^1]);
+            I = this; random = new System.Random(2005); Lay(RoadX, BlockX, out rx); Lay(RoadZ, BlockZ, out rz); Bounds = Rect.MinMaxRect(rx[0], rz[0], rx[^1], rz[^1]); Island.Load(Bounds); open.Clear(); foreach (var g in Island.Gates) open.Add((g.side, g.line)); red0 = Art.Plain("kerbred", new Color(.75f, .07f, .05f), .3f); red0.SetFloat("_Bias", -2);
             asphalt = Art.Surface("asphalt", new Color(.52f, .53f, .56f), .24f, .3f, .8f, .8f, .9f); pavement = Art.Surface("pavement", new Color(.86f, .83f, .8f), .3f, .22f, 1, .4f); kerb = Art.Surface("concrete", new Color(.8f, .78f, .74f), .5f, .2f, .5f); roof = Art.Surface("concrete", new Color(.4f, .39f, .38f), .2f, .1f, .6f); grass = Art.Surface("grass", new Color(.78f, .74f, .48f), .3f, .08f, 1, .6f);
             white = Art.Plain("white", new Color(.8f, .79f, .75f), .3f); yellow = Art.Plain("yellow", new Color(.85f, .6f, .14f), .3f); foreach (var m in new[] { white, yellow }) m.SetFloat("_Bias", -2);
             trim = Art.Plain("trim", new Color(.72f, .68f, .6f), .2f); pole = Art.Plain("pole", new Color(.09f, .1f, .11f), .5f, .6f); metal = Art.Plain("metal", new Color(.55f, .56f, .58f), .6f, .8f); lamp = Art.Plain("lamp", new Color(1, .84f, .6f), .5f, 0, night ? 9 : .4f); red = Art.Plain("sigred", new Color(1, .08f, .04f), .5f, 0, 5); for (var k = 0; k < 2; k++) { stop[k] = Art.Plain("stop" + k, new Color(1, .08f, .04f), .5f, 0, 5); go[k] = Art.Plain("go" + k, new Color(.1f, 1, .45f), .5f, 0, 4); }
             shops = new[] { Art.Front("shops0", night ? 2.4f : .42f), Art.Front("shops1", night ? 2.4f : .42f) }; foreach (var f in new[] { "f_brick", "f_brown", "f_stone", "f_plaster", "f_office", "f_glass" }) fronts[f] = Art.Front(f, night ? 1.7f : .1f);
             for (var i = -1; i < NX; i++) for (var j = -1; j < NZ; j++) Block(i, j);
             for (var i = 0; i < NX; i++) for (var j = 0; j < NZ; j++) Crossing(i, j);
-            // Nobody leaves town: an unseen wall behind the outer pavements, for the gaps between the buildings.
-            var edge = new GameObject("Edge") { isStatic = true }; edge.transform.SetParent(transform, false); float ex = Bounds.width / 2 + RoadX[0] / 2 + 7, ez = Bounds.height / 2 + RoadZ[0] / 2 + 7; var mid = Bounds.center;
-            foreach (var (c, size) in new[] { (new Vector3(mid.x - ex - 5, 0, mid.y), new Vector3(10, 400, ez * 2 + 40)), (new Vector3(mid.x + ex + 5, 0, mid.y), new Vector3(10, 400, ez * 2 + 40)), (new Vector3(mid.x, 0, mid.y - ez - 5), new Vector3(ex * 2 + 40, 400, 10)), (new Vector3(mid.x, 0, mid.y + ez + 5), new Vector3(ex * 2 + 40, 400, 10)) }) { var wall = edge.AddComponent<BoxCollider>(); wall.center = c; wall.size = size; }
-            Skyline(); DrawMap();
+            DrawMap(); new GameObject("Island").AddComponent<Island>().Generate(this);
         }
         static void Lay(float[] roads, float[] blocks, out float[] at) { at = new float[roads.Length]; for (var i = 1; i < roads.Length; i++) at[i] = at[i - 1] + roads[i - 1] / 2 + blocks[i - 1] + roads[i] / 2; var mid = at[^1] / 2; for (var i = 0; i < at.Length; i++) at[i] -= mid; }
 
@@ -58,7 +49,8 @@ namespace PMW
             float x0 = i < 0 ? rx[0] - RoadX[0] / 2 - deep : rx[i] + RoadX[i] / 2, x1 = i < 0 ? rx[0] - RoadX[0] / 2 : i >= NX - 1 ? x0 + deep : rx[i + 1] - RoadX[i + 1] / 2;
             float z0 = j < 0 ? rz[0] - RoadZ[0] / 2 - deep : rz[j] + RoadZ[j] / 2, z1 = j < 0 ? rz[0] - RoadZ[0] / 2 : j >= NZ - 1 ? z0 + deep : rz[j + 1] - RoadZ[j + 1] / 2;
             // Edge blocks close the city off, so they run through where a side street would have left it.
-            if (outZ && !outX) { x0 = rx[i]; x1 = rx[i + 1]; } if (outX && !outZ) { z0 = rz[j]; z1 = rz[j + 1]; }
+            // Streets with a road waiting outside stay open.
+            if (outZ && !outX) { var side = j < 0 ? 1 : 0; x0 = rx[i] + (open.Contains((side, i)) ? RoadX[i] / 2 : 0); x1 = rx[i + 1] - (open.Contains((side, i + 1)) ? RoadX[i + 1] / 2 : 0); } if (outX && !outZ) { var side = i < 0 ? 3 : 2; z0 = rz[j] + (open.Contains((side, j)) ? RoadZ[j] / 2 : 0); z1 = rz[j + 1] - (open.Contains((side, j + 1)) ? RoadZ[j + 1] / 2 : 0); }
             if (outX && outZ) { x0 = i < 0 ? rx[0] - RoadX[0] / 2 - deep : rx[^1]; x1 = i < 0 ? rx[0] : rx[^1] + RoadX[^1] / 2 + deep; }
             var area = Rect.MinMaxRect(x0, z0, x1, z1); var root = new GameObject($"Block {i},{j}").transform; root.SetParent(transform, false);
             var ground = new Sheet(); if (!outX && !outZ) Road(ground, i, j);
@@ -180,7 +172,7 @@ namespace PMW
         static Rect Mid(Rect r, float w, float h, float dx = 0, float dz = 0) => new(r.center.x - w / 2 + dx, r.center.y - h / 2 + dz, w, h);
         void Board(Sheet s, Material face, Vector3 at, float w, float h) { s.Box(pole, at + new Vector3(-w / 2 + .2f, 0, -.08f), at + new Vector3(-w / 2 + .4f, 1.4f, .08f)); s.Box(pole, at + new Vector3(w / 2 - .4f, 0, -.08f), at + new Vector3(w / 2 - .2f, 1.4f, .08f)); s.Box(face, at + new Vector3(-w / 2, 1.3f, -.12f), at + new Vector3(w / 2, 1.3f + h, .12f)); }
 
-        void Hospital(Sheet s, Rect r, Transform root)
+        internal void Hospital(Sheet s, Rect r, Transform root)
         {
             var white = Flat("hospital", .9f, .92f, .93f); var cross = Art.Plain("cross", new Color(.9f, .04f, .07f), .4f, 0, 1.2f); var y = Height(r.center.x, r.center.y) + Kerb + .4f; var plaster = fronts["f_plaster"]; float w = r.width - 26, d = r.height - 34; House(s, root, Mid(r, w * .62f, d * .55f, 0, d * .18f), 26, plaster, y); House(s, root, Mid(r, w * .24f, d * .8f, -w * .38f, d * .05f), 15, plaster, y); House(s, root, Mid(r, w * .24f, d * .8f, w * .38f, d * .05f), 15, plaster, y);
             var front = r.center.y + d * .18f - d * .275f; foreach (var (cx, cy, k) in new[] { (r.center.x, y + 21, 2.6f), (r.center.x, y + 6, 1f) }) { var z = front - (k > 2 ? .35f : 6.3f); s.Box(white, new(cx - 1.7f * k, cy - 1.7f * k, z), new(cx + 1.7f * k, cy + 1.7f * k, z + .3f)); s.Box(cross, new(cx - .42f * k, cy - 1.3f * k, z - .12f), new(cx + .42f * k, cy + 1.3f * k, z)); s.Box(cross, new(cx - 1.3f * k, cy - .42f * k, z - .12f), new(cx + 1.3f * k, cy + .42f * k, z)); }
@@ -188,14 +180,14 @@ namespace PMW
             var pad = new Vector3(r.center.x, y + 26.8f, r.center.y + d * .18f); s.Box(asphalt, pad - new Vector3(8, 0, 8), pad + new Vector3(8, .35f, 8)); foreach (var q in new[] { -2.4f, 1.8f }) s.Box(this.white, pad + new Vector3(q, .35f, -3), pad + new Vector3(q + .6f, .39f, 3)); s.Box(this.white, pad + new Vector3(-2, .35f, -.3f), pad + new Vector3(2, .39f, .3f));
             Lay(s, asphalt, Rect.MinMaxRect(r.xMin + Walk, r.yMin + Walk, r.xMax - Walk, front - 1), Kerb + .03f); for (var x = r.xMin + 12; x < r.xMax - 12; x += 3.2f) if (Mathf.Abs(x - r.center.x) > 11) s.Quad(this.white, On(x, r.yMin + 8, Kerb + .05f), On(x, r.yMin + 13, Kerb + .05f), On(x + .14f, r.yMin + 13, Kerb + .05f), On(x + .14f, r.yMin + 8, Kerb + .05f)); Sites.Add(("hospital", "Elmwood Hospital", On(r.center.x, r.yMin - 4)));
         }
-        void School(Sheet s, Rect r, Transform root)
+        internal void School(Sheet s, Rect r, Transform root)
         {
             var y = Height(r.center.x, r.center.y) + Kerb + .4f; float w = r.width - 24, d = r.height - 24; var brick = fronts["f_brick"]; House(s, root, Mid(r, w * .9f, 15, 0, d / 2 - 9), 12, brick, y); House(s, root, Mid(r, 15, d * .55f, -w / 2 + 12, d * .08f), 12, brick, y); House(s, root, Mid(r, 11, 11, 0, d / 2 - 14), 18, brick, y);
             var face = Flat("clock", .95f, .94f, .88f); var z = r.center.y + d / 2 - 14 - 5.5f; s.Box(face, new(r.center.x - 1.6f, y + 13.6f, z - .15f), new(r.center.x + 1.6f, y + 16.8f, z)); s.Box(pole, new(r.center.x - .1f, y + 15.2f, z - .22f), new(r.center.x + .1f, y + 16.5f, z - .15f)); s.Box(pole, new(r.center.x - .1f, y + 15.1f, z - .22f), new(r.center.x + .9f, y + 15.3f, z - .15f));
             Lay(s, Flat("yard", .42f, .36f, .33f, .15f), Rect.MinMaxRect(r.xMin + Walk + 2, r.yMin + Walk + 2, r.xMax - Walk - 2, r.yMax - Walk - 2), Kerb + .03f); var court = Mid(r, 26, 15, w * .16f, -d * .12f); Lay(s, Flat("court", .1f, .32f, .42f, .25f), court, Kerb + .05f); foreach (var sx in new[] { -1, 1 }) { var at = On(court.center.x + sx * 13.5f, court.center.y, Kerb); s.Box(pole, at - new Vector3(.08f, 0, .08f), at + new Vector3(.08f, 3.4f, .08f)); s.Box(face, at + new Vector3(-sx * .5f - .05f, 2.7f, -.9f), at + new Vector3(-sx * .5f + .05f, 3.9f, .9f)); s.Box(Flat("hoop", 1, .35f, .1f), at + new Vector3(-sx * .8f - .25f, 3, -.25f), at + new Vector3(-sx * .8f + .25f, 3.05f, .25f)); }
             Fence(s, root, Rect.MinMaxRect(r.xMin + Walk, r.yMin + Walk, r.xMax - Walk, r.yMax - Walk), 5); Board(s, Art.Plain("schoolsign", new Color(.95f, .75f, .1f), .4f), On(r.center.x + 11, r.yMin + 3.4f, Kerb), 5, 1.5f); var bus = Art.Build("traffic_bus", root, null, Art.Body("traffic_bus", new Color(.98f, .68f, .06f))); bus.transform.SetPositionAndRotation(On(r.center.x + w * .3f, r.yMin + Walk + 7, Kerb), Quaternion.Euler(0, 90, 0)); Solid(root, bus.transform.position + Vector3.up * 1.5f, new(9, 3, 2.6f)); Sites.Add(("school", "Meridian High School", On(r.center.x, r.yMin - 4)));
         }
-        void Ground(Sheet s, Rect r, Transform root)
+        internal void Ground(Sheet s, Rect r, Transform root)
         {
             var turf = new[] { Flat("turf0", .16f, .42f, .13f, .1f), Flat("turf1", .2f, .5f, .16f, .1f) }; float w = Mathf.Min(r.width, r.height) - 44, l = Mathf.Max(r.width, r.height) - 40; var tall = r.height > r.width; if (!tall) (w, l) = (r.height - 44, r.width - 40); Rect At(float a, float b, float c, float d) => tall ? Rect.MinMaxRect(r.center.x + a, r.center.y + b, r.center.x + c, r.center.y + d) : Rect.MinMaxRect(r.center.x + b, r.center.y + a, r.center.x + d, r.center.y + c);
             Lay(s, Flat("track", .55f, .2f, .14f, .12f), At(-w / 2 - 6, -l / 2 - 6, w / 2 + 6, l / 2 + 6), Kerb + .04f); for (var k = 0; k < 10; k++) Lay(s, turf[k % 2], At(-w / 2, -l / 2 + l * k / 10, w / 2, -l / 2 + l * (k + 1) / 10), Kerb + .07f);
@@ -220,18 +212,13 @@ namespace PMW
         }
         /// Lights the lamps that north and south traffic sees, for even and odd junctions.
         public void Signals(bool even, bool odd) { for (var k = 0; k < 2; k++) { var on = k == 0 ? even : odd; stop[k].SetColor("_Emit", new Color(1, .08f, .04f, on ? -.02f : -5)); go[k].SetColor("_Emit", new Color(.1f, 1, .45f, on ? -4 : -.02f)); } }
-        void Skyline()
-        {
-            var s = new Sheet(); for (var k = 0; k < 150; k++) { float a = R(0f, 6.283f), q = R(80f, 420), x = Mathf.Cos(a) * (Bounds.width / 2 + q), z = Mathf.Sin(a) * (Bounds.height / 2 + q); if (Mathf.Abs(x) < Bounds.width / 2 + 78 && Mathf.Abs(z) < Bounds.height / 2 + 78) continue; float w = R(18f, 40), h = R(30f, 130); s.Box(fronts[new[] { "f_office", "f_glass", "f_stone", "f_plaster" }[R(4)]], new(x - w / 2, -20, z - w / 2), new(x + w / 2, h, z + w / 2), Bay); }
-            s.Build("Skyline", transform, false); var g = new Sheet(); g.Quad(asphalt, new(-1500, -9, -1500), new(-1500, -9, 1500), new(1500, -9, 1500), new(1500, -9, -1500), new(-1500, -1500), new(-1500, 1500), new(1500, 1500), new(1500, -1500)); g.Build("Beyond", transform, false);
-        }
         // A plan of the streets for the mini map: one pixel is half a metre.
         void DrawMap() { Map = Draw(new(238, 231, 214, 255), new(38, 34, 46, 255), new(12, 11, 16, 255), new(255, 212, 64, 255)); Plain = Draw(new(205, 210, 216, 255), new(38, 43, 51, 255), new(24, 28, 34, 255), new(250, 205, 90, 255)); }
         Texture2D Draw(Color32 road, Color32 block, Color32 rim, Color32 wide)
         {
             int w = Mathf.CeilToInt(Bounds.width + 40) * 2, h = Mathf.CeilToInt(Bounds.height + 40) * 2; var map = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 }; var px = new Color32[w * h];
             var ix = new byte[w]; var iz = new byte[h]; for (var a = 0; a < w; a++) for (var i = 0; i < NX; i++) { var d = Mathf.Abs(Bounds.xMin - 20 + a * .5f - rx[i]) - RoadX[i] / 2; if (d < 0) ix[a] = (byte)(RoadX[i] > 20 ? 3 : 2); else if (d < 1.5f && ix[a] == 0) ix[a] = 1; } for (var b = 0; b < h; b++) for (var j = 0; j < NZ; j++) { var d = Mathf.Abs(Bounds.yMin - 20 + b * .5f - rz[j]) - RoadZ[j] / 2; if (d < 0) iz[b] = (byte)(RoadZ[j] > 20 ? 3 : 2); else if (d < 1.5f && iz[b] == 0) iz[b] = 1; }
-            for (var b = 0; b < h; b++) for (var a = 0; a < w; a++) { float x = Bounds.xMin - 20 + a * .5f, z = Bounds.yMin - 20 + b * .5f; var inside = x > Bounds.xMin - 11 && x < Bounds.xMax + 11 && z > Bounds.yMin - 11 && z < Bounds.yMax + 11; var v = Mathf.Max(ix[a], iz[b]); px[b * w + a] = !inside || v == 0 ? block : v == 3 ? wide : v == 2 ? road : rim; } map.SetPixels32(px); map.Apply(); return map;
+            for (var b = 0; b < h; b++) for (var a = 0; a < w; a++) { float x = Bounds.xMin - 20 + a * .5f, z = Bounds.yMin - 20 + b * .5f; var inside = x > Bounds.xMin - 11 && x < Bounds.xMax + 11 && z > Bounds.yMin - 11 && z < Bounds.yMax + 11; var v = Mathf.Max(ix[a], iz[b]); px[b * w + a] = !inside ? new Color32(0, 0, 0, 0) : v == 0 ? block : v == 3 ? wide : v == 2 ? road : rim; } map.SetPixels32(px); map.Apply(); return map;
         }
         public Vector2 MapUV(Vector3 p) => new((p.x - Bounds.xMin + 20) / (Map.width * .5f), (p.z - Bounds.yMin + 20) / (Map.height * .5f));
     }

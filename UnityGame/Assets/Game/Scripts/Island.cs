@@ -1,0 +1,225 @@
+using System; using System.Collections; using System.Collections.Generic; using System.Text; using UnityEngine;
+namespace PMW
+{
+    /// The island round the city, baked by tools/unity/world/bake_island.py. Land, roads and houses go up tile by tile;
+    /// only the tiles round the player are solid.
+    public class Island : MonoBehaviour
+    {
+        [Serializable] public class Road { public int kind, start, count; public string name; public float width; [NonSerialized] public float step; }   // 0 trail, 1 street, 2 coast, 3 mountain, 4 highway, 5 circuit
+        [Serializable] public class Gate { public int side, line, road; } [Serializable] public class Site { public string kind, name; public float x, y, z, turn, size; public int road; }
+        [Serializable] class Head { public int width, height, points, joins, buildings, trees; public float x0, z0, step; public Road[] roads; public Gate[] gates; public Site[] sites; }
+        public static Island I; static Head head; static ushort[] land; public static Vector3[] P; static int[] joins; static float[] houses, trees; static byte[] flag; static int[] owner; static float halfX, halfZ;
+        public static Road[] Roads => head.roads; public static Gate[] Gates => head.gates; public static Site[] Sites => head.sites; public static int Owner(int k) => owner[k];
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; head = null; land = null; }
+
+        public static void Load(Rect city)
+        {
+            halfX = city.width / 2; halfZ = city.height / 2; if (head != null) return; var d = Resources.Load<TextAsset>("World/island").bytes; var cut = Array.IndexOf(d, (byte)'\n'); head = JsonUtility.FromJson<Head>(Encoding.UTF8.GetString(d, 0, cut)); var at = cut + 1;
+            var n = head.width * head.height; land = new ushort[n]; Buffer.BlockCopy(d, at, land, 0, n * 2); at += (n + n % 2) * 2; float[] F(int c) { var f = new float[c]; Buffer.BlockCopy(d, at, f, 0, c * 4); at += c * 4; return f; }
+            var p = F(head.points * 3); P = new Vector3[head.points]; for (var i = 0; i < P.Length; i++) P[i] = new(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); joins = new int[head.joins * 2]; Buffer.BlockCopy(d, at, joins, 0, joins.Length * 4); at += joins.Length * 4; houses = F(head.buildings * 10); trees = F(head.trees * 4); flag = new byte[head.points]; Buffer.BlockCopy(d, at, flag, 0, flag.Length);
+            owner = new int[P.Length]; for (var r = 0; r < Roads.Length; r++) { var q = Roads[r]; var len = 0f; for (var k = q.start; k < q.start + q.count; k++) { owner[k] = r; if (k > q.start) len += Vector3.Distance(P[k], P[k - 1]); } q.step = len / Mathf.Max(1, q.count - 1); }
+        }
+        /// How far outside the city's streets a place is.
+        public static float Out(float x, float z) { float a = Mathf.Max(Mathf.Abs(x) - halfX, 0), b = Mathf.Max(Mathf.Abs(z) - halfZ, 0); return a == 0 ? b : b == 0 ? a : Mathf.Sqrt(a * a + b * b); }
+        static float Cell(int i, int j) => land[Mathf.Clamp(j, 0, head.height - 1) * head.width + Mathf.Clamp(i, 0, head.width - 1)] * .01f - 60;
+        public static float Height(float x, float z) { float u = (x - head.x0) / head.step, v = (z - head.z0) / head.step; int i = Mathf.FloorToInt(u), j = Mathf.FloorToInt(v); u -= i; v -= j; return Mathf.Lerp(Mathf.Lerp(Cell(i, j), Cell(i + 1, j), u), Mathf.Lerp(Cell(i, j + 1), Cell(i + 1, j + 1), u), v); }
+        public static int Nearest(Vector3 p) { var best = 0; var near = 1e18f; for (var i = 0; i < P.Length; i++) { float x = P[i].x - p.x, z = P[i].z - p.z, d = x * x + z * z; if (d < near) { near = d; best = i; } } return best; }
+        /// Which way the road runs at one of its points.
+        public static Vector3 Along(int k) { var r = Roads[owner[k]]; int a = Mathf.Max(k - 1, r.start), b = Mathf.Min(k + 1, r.start + r.count - 1); return (P[b] - P[a]).normalized; }
+
+        // ------------------------------------------------------------------ tiles
+        const int Cells = 50; class Tile { public int i, j; public Vector3 mid; public GameObject far, near, hard, wood; public bool built, wet; public readonly List<int> roads = new(), houses = new(), trees = new(), sites = new(); }
+        Tile[,] tiles; int TX, TZ; float Size => Cells * head.step; Material ground, sea, dirt, gravel, asphalt, tile, wall; Material[] cards, paints, tins; City city; static readonly string[] Kinds = { "tree_round", "tree_tall", "tree_island" }; static readonly float[] Tall = { 4.19f, 7.45f, 4.07f }, Grow = { 1.9f, 1.6f, 1.9f };
+        readonly List<CapsuleCollider> trunks = new(); readonly List<(Transform t, int kind)> real = new(); float lookAt; readonly List<(float d, int k)> close = new();
+
+        public void Generate(City c)
+        {
+            I = this; city = c; asphalt = c.asphalt; ground = new Material(Art.Surface("grass", Color.white, .3f, .08f, 1)) { name = "land" }; ground.SetFloat("_Land", 1); ground.SetTexture("_Area", Resources.Load<Texture2D>("World/ground")); float w = World.Size.x, h = World.Size.y, m = World.Metres; ground.SetVector("_AreaST", new Vector4(1 / (m * w), 1 / (m * h), World.CityAt.x / w, 1 - World.CityAt.y / h));
+            sea = new Material(Art.Plain("sea0", new Color(.05f, .2f, .27f), .93f)); sea.SetTexture("_Bump", Art.Tex("concrete_nor_gl")); sea.SetFloat("_BumpAmount", .3f); sea.SetFloat("_Scale", .035f); dirt = Art.Surface("concrete", new Color(.62f, .47f, .32f), .3f, .1f, 1, .6f); gravel = Art.Surface("concrete", new Color(.5f, .47f, .42f), .5f, .1f, 1, .3f); tile = Art.Surface("concrete", new Color(.62f, .27f, .18f), .5f, .2f, .6f); wall = Art.Surface("plaster", new Color(.92f, .88f, .8f), .25f, .2f, .5f);
+            paints = new Material[5]; tins = new Material[6]; for (var k = 0; k < 6; k++) tins[k] = Art.Plain("tin" + k, new[] { new Color(.62f, .16f, .1f), new(.1f, .3f, .5f), new(.72f, .6f, .16f), new(.16f, .4f, .27f), new(.8f, .8f, .78f), new(.75f, .36f, .1f) }[k], .45f, .2f); for (var k = 0; k < 5; k++) paints[k] = Art.Surface("plaster", new[] { new Color(.95f, .9f, .8f), new(.9f, .72f, .58f), new(.72f, .8f, .84f), new(.94f, .84f, .6f), new(.8f, .55f, .45f) }[k], .25f, .2f, .5f);
+            cards = new Material[3]; for (var k = 0; k < 3; k++) { cards[k] = new Material(Art.Lit) { name = "card" + k }; cards[k].SetTexture("_MainTex", Art.Tex("card_" + Kinds[k])); cards[k].SetFloat("_Cut", .4f); cards[k].SetFloat("_Smooth", .1f); cards[k].SetColor("_Color", new Color(1.05f, 1, .82f)); }
+            TX = Mathf.CeilToInt((head.width - 1f) / Cells); TZ = Mathf.CeilToInt((head.height - 1f) / Cells); tiles = new Tile[TX, TZ]; for (var i = 0; i < TX; i++) for (var j = 0; j < TZ; j++) { var t = tiles[i, j] = new Tile { i = i, j = j, mid = new(head.x0 + (i + .5f) * Size, 0, head.z0 + (j + .5f) * Size), wet = true }; for (var a = 0; a <= Cells && t.wet; a += 2) for (var b = 0; b <= Cells; b += 2) if (Cell(i * Cells + a, j * Cells + b) > -3) { t.wet = false; break; } }
+            foreach (var r in Roads) for (var k = r.start; k < r.start + r.count - 1; k++) At((P[k] + P[k + 1]) / 2).roads.Add(k); for (var k = 0; k < head.buildings; k++) At(new(houses[k * 10], 0, houses[k * 10 + 1])).houses.Add(k); for (var k = 0; k < head.trees; k++) At(new(trees[k * 4], 0, trees[k * 4 + 2])).trees.Add(k); for (var k = 0; k < Sites.Length; k++) At(new(Sites[k].x, 0, Sites[k].z)).sites.Add(k);
+            var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
+        }
+        Tile At(Vector3 p) => tiles[Mathf.Clamp(Mathf.FloorToInt((p.x - head.x0) / Size), 0, TX - 1), Mathf.Clamp(Mathf.FloorToInt((p.z - head.z0) / Size), 0, TZ - 1)];
+        IEnumerable<Tile> Round(Vector3 p, int n) { var c = At(p); for (var r = 0; r <= n; r++) for (var i = c.i - r; i <= c.i + r; i++) for (var j = c.j - r; j <= c.j + r; j++) if (Mathf.Max(Mathf.Abs(i - c.i), Mathf.Abs(j - c.j)) == r && i >= 0 && j >= 0 && i < TX && j < TZ) yield return tiles[i, j]; }
+        /// The rest of the island goes up a little every frame, nearest first, while the intro and the title play.
+        IEnumerator Rest()
+        {
+            yield return null; var all = new List<Tile>(); foreach (var t in tiles) if (!t.built) all.Add(t); var clock = new System.Diagnostics.Stopwatch();
+            while (all.Count > 0) { clock.Restart(); var me = Game.I && Game.I.player ? Game.I.player.transform.position : Vector3.zero; all.Sort((a, b) => (b.mid - me).sqrMagnitude.CompareTo((a.mid - me).sqrMagnitude)); var most = Intro.Playing || Title.Open || Menu.Open ? 14 : 4; while (all.Count > 0 && clock.ElapsedMilliseconds < most) { var t = all[^1]; all.RemoveAt(all.Count - 1); if (!t.built) Raise(t); } yield return null; }
+            Debug.Log($"[pmw] island up in {Time.realtimeSinceStartup:0.0}s");
+        }
+        void Update()
+        {
+            if (!Game.I || !Game.I.player) return; var me = Game.I.player.transform.position; var mine = At(me); if (!mine.hard) { Raise(mine); Firm(mine); } if (Time.unscaledTime < lookAt) return; lookAt = Time.unscaledTime + .15f;
+            foreach (var t in Round(me + Game.I.player.rb.linearVelocity * 2, 1)) if (!t.hard) { Raise(t); Firm(t); break; }
+            foreach (var t in tiles) { var d = Mathf.Max(Mathf.Abs(t.mid.x - me.x), Mathf.Abs(t.mid.z - me.z)) / Size; if (d > 2.6f && t.hard) { Destroy(t.near.GetComponent<MeshFilter>().sharedMesh); Destroy(t.near); Destroy(t.hard); t.near = t.hard = null; if (t.far) t.far.SetActive(true); } if (t.wood) { var on = d < 4; if (t.wood.activeSelf != on) t.wood.SetActive(on); } }
+            Trunks(me);
+        }
+        /// The trees you could hit are solid, and the closest few are the real thing rather than a picture.
+        void Trunks(Vector3 me)
+        {
+            close.Clear(); if (Out(me.x, me.z) > 20) foreach (var t in Round(me, 1)) if (Mathf.Abs(t.mid.x - me.x) < Size / 2 + 70 && Mathf.Abs(t.mid.z - me.z) < Size / 2 + 70) foreach (var k in t.trees) { float x = trees[k * 4] - me.x, z = trees[k * 4 + 2] - me.z, d = x * x + z * z; if (d < 4900) close.Add((d, k)); } close.Sort((a, b) => a.d.CompareTo(b.d));
+            while (trunks.Count < 40) { var g = new GameObject("trunk"); g.transform.SetParent(transform, false); var c = g.AddComponent<CapsuleCollider>(); c.radius = .32f; c.height = 6; c.center = new(0, 2, 0); trunks.Add(c); }
+            for (var n = 0; n < trunks.Count; n++) { var on = n < close.Count; if (trunks[n].gameObject.activeSelf != on) trunks[n].gameObject.SetActive(on); if (on) { var p = Tree(close[n].k); if (trunks[n].transform.position != p) trunks[n].transform.position = p; } }
+            if (real.Count == 0) for (var n = 0; n < 24; n++) { var g = Art.Build(Kinds[n % 3] + "_far", transform, null, null, 6); g.SetActive(false); real.Add((g.transform, n % 3)); }
+            var used = new int[3]; for (var n = 0; n < Mathf.Min(close.Count, 40); n++) { var k = close[n].k; Shape(k, out var kind, out var size, out var turn); if (used[kind] >= 8) continue; var g = real[used[kind]++ * 3 + kind].t; g.gameObject.SetActive(true); g.SetPositionAndRotation(Tree(k), Quaternion.Euler(0, turn, 0)); g.localScale = Vector3.one * size; } for (var kind = 0; kind < 3; kind++) for (var n = used[kind]; n < 8; n++) real[n * 3 + kind].t.gameObject.SetActive(false);
+        }
+        static Vector3 Tree(int k) => new(trees[k * 4], trees[k * 4 + 1] - .1f, trees[k * 4 + 2]);
+        static void Shape(int k, out int kind, out float size, out float turn) { var v = trees[k * 4 + 3]; kind = Mathf.Clamp((int)v, 0, 2); var f = v - kind; size = Grow[kind] * (.75f + f * .6f); turn = f * 3600 % 360; }
+
+        // ------------------------------------------------------------------ land
+        Mesh Land(Tile t, int step)
+        {
+            int n = Cells / step + 1; var v = new List<Vector3>(n * n + n * 4); var nor = new List<Vector3>(v.Capacity); var uv = new List<Vector2>(v.Capacity); var ix = new List<int>(n * n * 6); int i0 = t.i * Cells, j0 = t.j * Cells; var g = head.step;
+            float Y(int i, int j, float x, float z) { var o = Out(x, z); return Cell(i, j) - (o < 60 ? 1.4f : o < 80 ? .12f : 0); }
+            for (var a = 0; a < n; a++) for (var b = 0; b < n; b++) { int i = i0 + a * step, j = j0 + b * step; float x = head.x0 + i * g, z = head.z0 + j * g; v.Add(new(x, Y(i, j, x, z), z)); nor.Add(new Vector3(Cell(i - step, j) - Cell(i + step, j), 2 * g * step, Cell(i, j - step) - Cell(i, j + step)).normalized); uv.Add(new(x, z)); }
+            for (var a = 0; a < n - 1; a++) for (var b = 0; b < n - 1; b++) { int p = a * n + b, q = p + n; ix.Add(p); ix.Add(p + 1); ix.Add(q + 1); ix.Add(p); ix.Add(q + 1); ix.Add(q); }
+            void Hem(int from, int by) { for (var k = 0; k < n; k++) { var s = from + k * by; v.Add(v[s] + Vector3.down * 9); nor.Add(nor[s]); uv.Add(uv[s]); if (k == 0) continue; int c = v.Count - 1, d = c - 1, e = s - by; ix.Add(e); ix.Add(s); ix.Add(c); ix.Add(e); ix.Add(c); ix.Add(d); ix.Add(e); ix.Add(c); ix.Add(s); ix.Add(e); ix.Add(d); ix.Add(c); } } Hem(0, 1); Hem((n - 1) * n, 1); Hem(0, n); Hem(n - 1, n);
+            var m = new Mesh { name = $"land {t.i},{t.j}" }; m.SetVertices(v); m.SetNormals(nor); m.SetUVs(0, uv); m.SetTriangles(ix, 0); m.RecalculateBounds(); return m;
+        }
+        GameObject Show(string name, Mesh m, Material mat, bool shadows) { var g = new GameObject(name); g.transform.SetParent(transform, false); g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; if (!shadows) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return g; }
+
+        /// Everything there is to see on a tile, once.
+        void Raise(Tile t)
+        {
+            if (t.built) return; t.built = true; if (!t.wet) t.far = Show($"Far {t.i},{t.j}", Land(t, 2), ground, false);
+            if (t.roads.Count > 0) { var s = new Sheet(); foreach (var k in t.roads) Stretch(s, k); s.Build($"Roads {t.i},{t.j}", transform); }
+            if (t.houses.Count > 0) { var s = new Sheet(); foreach (var k in t.houses) House(s, k); s.Build($"Houses {t.i},{t.j}", transform); }
+            foreach (var k in t.sites) Place(Sites[k]);
+            if (t.trees.Count > 0) { var s = new Sheet(); foreach (var k in t.trees) Card(s, k); t.wood = s.Build($"Trees {t.i},{t.j}", transform); }
+        }
+        /// Makes a tile solid, and its land fine.
+        void Firm(Tile t)
+        {
+            var m = Land(t, 1); t.near = Show($"Near {t.i},{t.j}", m, ground, true); t.near.AddComponent<MeshCollider>().sharedMesh = m; if (t.far) t.far.SetActive(false); t.hard = new GameObject($"Solid {t.i},{t.j}"); t.hard.transform.SetParent(transform, false);
+            if (t.roads.Count > 0) { var s = new Sheet(); foreach (var k in t.roads) Bed(s, k); var q = s.Mesh(out _); t.hard.AddComponent<MeshCollider>().sharedMesh = q; }
+            foreach (var k in t.houses) { var o = k * 10; var kind = (int)houses[o + 6]; var h = kind == 3 ? 5 : houses[o + 5]; var g = new GameObject("house"); g.transform.SetParent(t.hard.transform, false); g.transform.SetPositionAndRotation(new(houses[o], houses[o + 8] + h / 2, houses[o + 1]), Quaternion.Euler(0, houses[o + 2] * Mathf.Rad2Deg, 0)); g.AddComponent<BoxCollider>().size = new(houses[o + 3], h + 4, houses[o + 4]); }
+        }
+        void Card(Sheet s, int k)
+        {
+            Shape(k, out var kind, out var size, out var turn); var p = Tree(k); var h = Tall[kind] * size; for (var q = 0; q < 2; q++) { var d = Quaternion.Euler(0, turn + q * 90, 0) * Vector3.right * (h / 2); var u = Vector3.up * h; for (var back = 0; back < 2; back++) { if (back == 1) d = -d; int a = s.Vertex(p - d, Vector3.up, new(0, 0)), b = s.Vertex(p - d + u, Vector3.up, new(0, 1)), c = s.Vertex(p + d + u, Vector3.up, new(1, 1)), e = s.Vertex(p + d, Vector3.up, new(1, 0)); s.Tri(cards[kind], a, b, c); s.Tri(cards[kind], a, c, e); } }
+        }
+
+        // ------------------------------------------------------------------ roads
+        static float Lift(int kind) => .02f + kind * .018f;
+        /// A point across the road at one of its points. Where it meets the city it takes on the city's own slope.
+        Vector3 Edge(int k, float across, float up = 0) { var f = Along(k); var p = P[k] + new Vector3(f.z, 0, -f.x).normalized * across; var o = Out(p.x, p.z); var w = Mathf.Clamp01((230 - o) / 156); if (w > 0) p.y = Mathf.Lerp(p.y, City.Hills(p.x, p.z), w * w * (3 - 2 * w)); p.y += up + Lift(Roads[owner[k]].kind); return p; }
+        static void Strip(Sheet s, Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => s.Quad(m, a, b, c, d, new(a.x, a.z), new(b.x, b.z), new(c.x, c.z), new(d.x, d.z));
+        void Bed(Sheet s, int k)
+        {
+            var r = Roads[owner[k]]; var w = r.width / 2; var j = k + 1; Strip(s, asphalt, Edge(k, -w), Edge(j, -w), Edge(j, w), Edge(k, w)); if ((flag[k] & 2) == 0) { Strip(s, asphalt, Edge(k, -w - 4, -1.5f), Edge(j, -w - 4, -1.5f), Edge(j, -w), Edge(k, -w)); Strip(s, asphalt, Edge(k, w), Edge(j, w), Edge(j, w + 4, -1.5f), Edge(k, w + 4, -1.5f)); }
+            for (var q = 0; q < 2; q++) if ((flag[k] & flag[j] & (q == 0 ? 4 : 8)) != 0) { var e = (q == 0 ? -1 : 1) * (w + .3f); Vector3 a = Edge(k, e, -.5f), b = Edge(j, e, -.5f), u = Vector3.up * 1.7f; s.Quad(asphalt, a, a + u, b + u, b); s.Quad(asphalt, b, b + u, a + u, a); }
+        }
+        void Stretch(Sheet s, int k)
+        {
+            var r = Roads[owner[k]]; var w = r.width / 2; var j = k + 1; var top = r.kind == 0 ? dirt : asphalt; Vector3 a = Edge(k, -w), b = Edge(j, -w), c = Edge(j, w), d = Edge(k, w), up = Vector3.Cross(b - a, d - a).normalized; Smooth(top, a, b, c, d, Rise(k), Rise(j)); var bridge = (flag[k] & 2) != 0; var side = r.kind == 0 ? dirt : gravel;
+            void Smooth(Material m, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 n0, Vector3 n1) { int q0 = s.Vertex(p0, n0, new(p0.x, p0.z)), q1 = s.Vertex(p1, n1, new(p1.x, p1.z)), q2 = s.Vertex(p2, n1, new(p2.x, p2.z)), q3 = s.Vertex(p3, n0, new(p3.x, p3.z)); s.Tri(m, q0, q1, q2); s.Tri(m, q0, q2, q3); }
+            if (bridge) { var u = Vector3.down * 1.3f; s.Quad(city.kerb, a + u, b + u, b, a); s.Quad(city.kerb, d, c, c + u, d + u); s.Quad(city.kerb, d + u, c + u, b + u, a + u); s.Quad(city.kerb, a, b, b + u, a + u); s.Quad(city.kerb, d + u, c + u, c, d); if ((k - r.start) % 5 == 0) { var g = Height(P[k].x, P[k].z); Block(s, city.kerb, new(P[k].x, 0, P[k].z), Along(k), w * .7f, .9f, Mathf.Min(g, 0) - 3, P[k].y - 1); } }
+            else { Strip(s, side, Edge(k, -w - 4, -1.5f), Edge(j, -w - 4, -1.5f), b, a); Strip(s, side, d, c, Edge(j, w + 4, -1.5f), Edge(k, w + 4, -1.5f)); }
+            var paint = (flag[k] & flag[j] & 1) != 0; void Line(Material m, float x, float wide, float t0 = 0, float t1 = 1) { Vector3 p = Edge(k, x - wide / 2, .012f), q = Edge(j, x - wide / 2, .012f), e = Edge(j, x + wide / 2, .012f), f = Edge(k, x + wide / 2, .012f); s.Quad(m, Vector3.Lerp(p, q, t0), Vector3.Lerp(p, q, t1), Vector3.Lerp(f, e, t1), Vector3.Lerp(f, e, t0)); }
+            if (paint && r.kind > 0)
+            {
+                if (r.kind == 5) { for (var q = -1; q <= 1; q += 2) for (var n = 0; n < 4; n++) Line((k * 4 + n) % 2 == 0 ? city.red0 : city.white, q * (w - .5f), 1, n / 4f, (n + 1) / 4f); if (k % 2 == 0) Line(city.white, 0, .14f, 0, .5f); }
+                else { Line(city.white, -w + .45f, .15f); Line(city.white, w - .45f, .15f); if (r.kind == 1) Line(city.yellow, 0, .16f, 0, .45f); else { Line(city.yellow, -.16f, .13f); Line(city.yellow, .16f, .13f); } if (r.kind == 4) { Line(city.white, -w / 2, .14f, 0, .4f); Line(city.white, w / 2, .14f, 0, .4f); } }
+            }
+            for (var q = 0; q < 2; q++) if ((flag[k] & flag[j] & (q == 0 ? 4 : 8)) != 0) { var e = (q == 0 ? -1 : 1) * (w + .3f); Vector3 p = Edge(k, e), n = Edge(j, e), lo = Vector3.up * .42f, hi = Vector3.up * .82f; s.Quad(city.metal, p + lo, p + hi, n + hi, n + lo); s.Quad(city.metal, n + lo, n + hi, p + hi, p + lo); for (var t = 0; t < 2; t++) { var o = Vector3.Lerp(p, n, t * .5f); s.Box(city.pole, o - new Vector3(.06f, .3f, .06f), o + new Vector3(.06f, .84f, .06f)); } }
+        }
+        Vector3 Rise(int k) { var f = Along(k); return Vector3.Cross(f, new Vector3(f.z, 0, -f.x)).normalized; }
+
+        // ------------------------------------------------------------------ buildings
+        /// A box turned to face any way: half its width, half its depth, bottom and top.
+        void Block(Sheet s, Material m, Vector3 at, Vector3 face, float hw, float hd, float y0, float y1, float scale = .25f, bool lid = true, float u0 = 0)
+        {
+            face.y = 0; face.Normalize(); var r = new Vector3(face.z, 0, -face.x); Vector3 C(float a, float b, float y) => new(at.x + r.x * a * hw + face.x * b * hd, y, at.z + r.z * a * hw + face.z * b * hd); var h = (y1 - y0) * scale;
+            void Side(float a0, float b0, float a1, float b1, float len) { len *= scale; s.Quad(m, C(a0, b0, y0), C(a0, b0, y1), C(a1, b1, y1), C(a1, b1, y0), new(u0, 0), new(u0, h), new(u0 + len, h), new(u0 + len, 0)); } Side(1, 1, -1, 1, hw * 2); Side(-1, 1, -1, -1, hd * 2); Side(-1, -1, 1, -1, hw * 2); Side(1, -1, 1, 1, hd * 2);
+            if (lid) s.Quad(m, C(-1, -1, y1), C(-1, 1, y1), C(1, 1, y1), C(1, -1, y1), new(0, 0), new(0, hd * 2 * scale), new(hw * 2 * scale, hd * 2 * scale), new(hw * 2 * scale, 0));
+        }
+        /// The shop windows along the bottom of a building.
+        void Shops(Sheet s, Material m, Vector3 at, Vector3 face, float hw, float hd, float y0, float y1, float u) { face.y = 0; face.Normalize(); var r = new Vector3(face.z, 0, -face.x); Vector3 C(float a, float b, float y) => new(at.x + r.x * a * hw + face.x * b * hd, y, at.z + r.z * a * hw + face.z * b * hd); void Side(float a0, float b0, float a1, float b1, float len) => s.Quad(m, C(a0, b0, y0), C(a0, b0, y1), C(a1, b1, y1), C(a1, b1, y0), new(u, .004f), new(u, 1), new(u + len / 56, 1), new(u + len / 56, .004f)); Side(1, 1, -1, 1, hw * 2); Side(-1, 1, -1, -1, hd * 2); Side(-1, -1, 1, -1, hw * 2); Side(1, -1, 1, 1, hd * 2); }
+        void Gable(Sheet s, Material m, Material end, Vector3 at, Vector3 face, float hw, float hd, float y, float rise)
+        {
+            face.y = 0; face.Normalize(); var r = new Vector3(face.z, 0, -face.x); Vector3 C(float a, float b, float yy) => new(at.x + r.x * a * hw + face.x * b * hd, yy, at.z + r.z * a * hw + face.z * b * hd); const float o = 1.08f; var low = y - .15f; float len = hw * 2, up = Mathf.Sqrt(hd * hd + rise * rise);
+            s.Quad(m, C(o, o, low), C(o, 0, y + rise), C(-o, 0, y + rise), C(-o, o, low), new(0, 0), new(0, up), new(len, up), new(len, 0)); s.Quad(m, C(-o, -o, low), C(-o, 0, y + rise), C(o, 0, y + rise), C(o, -o, low), new(0, 0), new(0, up), new(len, up), new(len, 0));
+            for (var q = -1; q <= 1; q += 2) { Vector3 a = C(q, -q, y), b = C(q, 0, y + rise * .97f), c = C(q, q, y), n = r * q; int i = s.Vertex(a, n, new(0, 0)), j = s.Vertex(b, n, new(hd, rise)), l = s.Vertex(c, n, new(hd * 2, 0)); if (q > 0) s.Tri(end, i, j, l); else s.Tri(end, i, j, l); }
+        }
+        void House(Sheet s, int k)
+        {
+            var o = k * 10; var at = new Vector3(houses[o], 0, houses[o + 1]); float a = houses[o + 2], w = houses[o + 3] / 2, d = houses[o + 4] / 2, h = houses[o + 5], lo = houses[o + 8] - .6f, hi = houses[o + 9] + .15f; int kind = (int)houses[o + 6], seed = (int)houses[o + 7]; var f = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)); const float bay = 1 / 28f; var u = seed % 8 / 8f;
+            if (kind == 0)
+            {
+                var name = h > 48 ? seed % 3 > 0 ? "f_glass" : "f_office" : new[] { "f_brick", "f_brown", "f_stone", "f_plaster", "f_office" }[seed % 5]; var m = city.fronts[name]; Block(s, city.trim, at, f, w, d, lo, hi, 1, false); Shops(s, city.shops[seed % 2], at, f, w, d, hi, hi + 4.6f, u); Block(s, m, at, f, w, d, hi + 4.6f, hi + h, bay, false, u); Block(s, name == "f_glass" ? city.pole : city.trim, at, f, w + .3f, d + .3f, hi + 4.4f, hi + 4.75f); Block(s, city.roof, at, f, w + .25f, d + .25f, hi + h, hi + h + 1);
+                if (h > 14) { var r = new Vector3(f.z, 0, -f.x); Block(s, seed % 2 == 0 ? city.metal : city.roof, at + r * (w * ((seed % 7) / 7f - .4f)) + f * (d * .2f), f, 2 + seed % 3, 1.8f, hi + h, hi + h + 3.2f); } if (h > 60) Block(s, m, at, f, w * .6f, d * .6f, hi + h, hi + h + 12, bay);
+            }
+            else if (kind == 1) { var m = paints[seed % 5]; Block(s, city.trim, at, f, w + .1f, d + .1f, lo, hi + .2f, 1, false); Block(s, city.fronts[seed % 3 == 0 ? "f_brick" : "f_plaster"], at, f, w, d, hi + .2f, hi + h, bay, false, u); Gable(s, tile, m, at, f, w, d, hi + h, 2.2f + seed % 3 * .5f); Block(s, m, at + f * (d + .7f), f, 1.4f, .8f, lo, hi + 2.6f); }
+            else if (kind == 2) { var m = tins[seed % 6]; Block(s, city.kerb, at, f, w + .1f, d + .1f, lo, hi + 1, .4f, false); Block(s, m, at, f, w, d, hi + 1, hi + h, .4f, false); Gable(s, city.metal, m, at, f, w, d, hi + h, 2.4f); var r = new Vector3(f.z, 0, -f.x); for (var q = -1; q <= 1; q++) Block(s, city.pole, at + r * (q * w * .6f) + f * (d + .05f), f, 2.2f, .08f, hi, hi + 5); }
+            else if (kind == 3) Boxes(s, at, f, w, d, hi - .1f, seed);
+            else { Block(s, city.trim, at, f, w + .1f, d + .1f, lo, hi + .8f, 1, false); Block(s, city.fronts["f_brick"], at, f, w, d, hi + .8f, hi + h, bay, false, u); Block(s, city.trim, at, f, w + .4f, d + .4f, hi + h, hi + h + .9f); Block(s, city.trim, at + f * (d + 1.4f), f, 4, 1.6f, hi + 4.2f, hi + 4.8f); }
+        }
+        void Boxes(Sheet s, Vector3 at, Vector3 f, float w, float d, float y, int seed) { var r = new Vector3(f.z, 0, -f.x); var n = seed; for (var a = -w + 1.5f; a < w - 1.2f; a += 2.9f) for (var b = -d + 3.2f; b < d - 3; b += 6.8f) { n = (n * 73 + 41) % 1021; var high = n % 4 + 1; for (var q = 0; q < high; q++) Block(s, tins[(n + q * 5) % 6], at + r * a + f * b, f, 1.22f, 3.03f, y + q * 2.6f, y + q * 2.6f + 2.55f, .4f, q == high - 1); } }
+
+        // ------------------------------------------------------------------ places
+        Material Sticker(string kind) { var key = "sticker_" + kind; var m = Art.Plain(key, Color.white, .2f); if (m.GetFloat("_Cut") == 0) { m.SetTexture("_MainTex", Resources.Load<Texture2D>("UI/icons/" + kind)); m.SetFloat("_Cut", .5f); m.SetFloat("_Cull", 0); } return m; }
+        void Sign(Sheet s, Vector3 p, Vector3 f, string kind, float y0, float size, bool post = true) { var r = new Vector3(f.z, 0, -f.x) * size / 2; if (post) s.Box(city.pole, p + new Vector3(-.12f, -1, -.12f), p + new Vector3(.12f, y0 + size * .5f, .12f)); var a = p + Vector3.up * y0; var u = Vector3.up * size; for (var q = -1; q <= 1; q += 2) { var o = f * (.16f * q); var e = r * q; s.Quad(Sticker(kind), a + o + e, a + o + e + u, a + o - e + u, a + o - e); } }
+        void Place(Site t)
+        {
+            var p = new Vector3(t.x, t.y, t.z); var f = Quaternion.Euler(0, t.turn, 0) * Vector3.forward; var r = new Vector3(f.z, 0, -f.x); var s = new Sheet(); var root = new GameObject(t.name).transform; root.SetParent(transform, false); var y = p.y; var z = t.size;
+            void Hard(Vector3 at, float hw, float h, float hd) { var g = new GameObject("wall"); g.transform.SetParent(root, false); g.transform.SetPositionAndRotation(new(at.x, y + h / 2, at.z), Quaternion.LookRotation(f)); g.AddComponent<BoxCollider>().size = new(hw * 2, h, hd * 2); }
+            void Yard(float k) => Block(s, city.pavement, p, f, z * k, z * k, y - 1, y + .06f, .25f); void Hall(Material m, float hw, float hd, float h, float back, float scale = 1 / 28f) { var at = p - f * back; Block(s, city.trim, at, f, hw + .1f, hd + .1f, y - 1, y + .5f); Block(s, m, at, f, hw, hd, y + .5f, y + h, scale, false); Block(s, city.trim, at, f, hw + .3f, hd + .3f, y + h, y + h + .7f); Hard(at, hw, h, hd); }
+            void Doors(Material m, int n, float wide, float h, float back, float hd) { for (var k = 0; k < n; k++) Block(s, m, p - f * (back - hd - .04f) + r * ((k - (n - 1) / 2f) * wide * 1.25f), f, wide / 2, .08f, y + .1f, y + h); }
+            switch (t.kind)
+            {
+                case "street": case "circuit": case "drag": case "offroad": case "boss":
+                    var w = z / 2 + 1.2f; var bar = Art.Plain(t.kind == "boss" ? "gantry1" : "gantry0", t.kind == "boss" ? Ui.Pink : Ui.Ink, .4f); for (var q = -1; q <= 1; q += 2) { Block(s, bar, p + r * (w * q), f, .35f, .35f, y - 2, y + 6.4f); Hard(p + r * (w * q), .35f, 7, .35f); } Block(s, bar, p, f, w, .4f, y + 6.2f, y + 7.6f); Block(s, Art.Plain("gantry2", Ui.Acid, .4f), p, f, w, .43f, y + 6.2f, y + 6.45f); Sign(s, p, f, t.kind, y - p.y + 6.6f, 2.6f, false); break;
+                case "hospital": case "school": case "university": case "ground":
+                    var n = city.Sites.Count; var box = t.kind == "ground" ? new Rect(p.x - 42, p.z - 55, 84, 110) : new Rect(p.x - 43, p.z - 43, 86, 86); if (t.kind == "hospital") city.Hospital(s, box, root); else if (t.kind == "ground") city.Ground(s, box, root); else city.School(s, box, root); city.Sites.RemoveRange(n, city.Sites.Count - n); Sign(s, p + f * (z - 6) + r * 12, f, t.kind, 5, 2.4f); break;
+                case "fuel": Yard(.66f); Hall(wall, 7, 4.5f, 4.4f, z * .4f, .25f); Doors(city.fronts["f_glass"], 3, 3.4f, 3, z * .4f, 4.5f); var top = Art.Plain("fuel", new Color(.95f, .72f, .05f), .5f); for (var q = -1; q <= 1; q += 2) { Block(s, city.metal, p + r * (6 * q) + f * 3, f, .25f, .25f, y, y + 5); Block(s, tins[0], p + r * (6 * q) + f * 5.5f, f, .45f, .7f, y, y + 1.7f); Block(s, tins[0], p + r * (6 * q) + f * .5f, f, .45f, .7f, y, y + 1.7f); Hard(p + r * (6 * q) + f * 3, .5f, 3, 3.3f); } Block(s, top, p + f * 3, f, 10, 6, y + 5, y + 5.9f); Sign(s, p + f * (z * .62f) + r * 13, f, t.kind, 6, 2.8f); break;
+                case "police": case "fire": Yard(.66f); Hall(t.kind == "fire" ? city.fronts["f_brick"] : city.fronts["f_stone"], 16, 8, 9.5f, z * .3f); Block(s, Art.Plain("band" + t.kind, t.kind == "fire" ? new Color(.8f, .06f, .05f) : new Color(.08f, .2f, .75f), .5f), p - f * (z * .3f), f, 16.15f, 8.15f, y + 4.4f, y + 5.4f); Doors(t.kind == "fire" ? tins[0] : city.fronts["f_glass"], t.kind == "fire" ? 4 : 3, 4.6f, 4, z * .3f, 8); Sign(s, p + f * (z * .62f) + r * 14, f, t.kind, 5.5f, 2.8f); break;
+                case "garage": case "cars": case "bikes": Yard(.66f); var back = z * .3f; Hall(t.kind == "garage" ? tins[4] : city.fronts["f_glass"], z * .55f, 6.5f, 6.5f, back); Block(s, Art.Plain("band" + t.kind, t.kind == "garage" ? Ui.Acid : t.kind == "cars" ? Ui.Pink : Ui.Mint, .5f), p - f * back, f, z * .55f + .15f, 6.65f, y + 5.2f, y + 6.3f); if (t.kind == "garage") Doors(city.pole, 3, 4.4f, 4, back, 6.5f); else { var stock = t.kind == "cars" ? new[] { "car_kitsune", "car_tempest", "car_brigand" } : new[] { "bike_vector", "bike_nightjar", "bike_wasp" }; for (var q = 0; q < 3; q++) { var g = Art.Build(stock[q], root); g.transform.SetPositionAndRotation(p + r * ((q - 1) * 6) + f * 4 + Vector3.up * .08f, Quaternion.LookRotation(f + r * .5f)); Hard(p + r * ((q - 1) * 6) + f * 4, .9f, 1.4f, 1.6f); } } Sign(s, p + f * (z * .62f) + r * (z * .5f), f, t.kind, 5.5f, 2.8f); break;
+                case "mall": Yard(.68f); Hall(wall, 28, 11, 12, z * .32f, .25f); Shops(s, city.shops[0], p - f * (z * .32f), f, 28.1f, 11.1f, y + .1f, y + 4.7f, 0); Block(s, Art.Plain("bandmall", Ui.Pink, .5f), p - f * (z * .32f), f, 28.2f, 11.2f, y + 5, y + 6); Sign(s, p - f * (z * .32f - 11.4f), f, t.kind, 7, 4, false); Sign(s, p + f * (z * .6f) + r * 20, f, t.kind, 6, 3); break;
+                case "safe": Yard(.6f); Hall(city.fronts["f_brick"], 7, 5, 6.5f, 4); Gable(s, tile, city.trim, p - f * 4, f, 7, 5, y + 7, 2.6f); Doors(Art.Plain("safedoor", Ui.Mint, .5f), 1, 3.4f, 3, 4, 5); Sign(s, p + f * (z * .6f) + r * 8, f, t.kind, 4.5f, 2.2f); break;
+                case "port": Yard(.66f); for (var q = -1; q <= 1; q += 2) { var c = p + r * (13 * q) - f * 12; for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) { Block(s, tins[5], c + r * (5 * a) + f * (7 * b), f, .5f, .5f, y, y + 26); Hard(c + r * (5 * a) + f * (7 * b), .5f, 5, .5f); } Block(s, tins[5], c, f, 5.6f, 7.6f, y + 25, y + 27); Block(s, tins[5], c - f * 12, f, 1, 26, y + 27, y + 28.6f); } Boxes(s, p + f * 8, f, 20, 8, y + .06f, 7); Hard(p + f * 8, 20, 5, 7); Sign(s, p + f * (z * .62f) + r * 18, f, t.kind, 6, 3); break;
+                default: Yard(.6f); if (t.name.Contains("Light") || t.name.Contains("Tower")) { var neon = t.name.Contains("Neon"); for (var q = 0; q < 7; q++) Block(s, neon ? q % 2 == 0 ? Art.Plain("neon0", Ui.Pink, .5f, 0, 2) : city.fronts["f_glass"] : q % 2 == 0 ? city.white : tins[0], p - f * 3, f, 2.6f - q * .15f, 2.6f - q * .15f, y + q * 4, y + q * 4 + 4, .1f); Block(s, city.lamp, p - f * 3, f, 1.2f, 1.2f, y + 28, y + 30); Hard(p - f * 3, 2.6f, 28, 2.6f); } else { Block(s, city.pole, p - f * 4, f, 3, 2, y, y + 2.4f); Block(s, city.pavement, p - f * 4, f, 3.6f, 2.6f, y + 2.4f, y + 2.6f); Hard(p - f * 4, 3, 2.6f, 2); } Sign(s, p + r * 5, f, t.kind, 3.5f, 2); break;
+            }
+            if (!s.Empty) s.Build("Built", root);
+        }
+
+        // ------------------------------------------------------------------ the way from anywhere to anywhere
+        struct Leg { public int to, a, b; public float len; }       // a and b: points along a road, or -1 for a straight line
+        readonly List<Vector3> node = new(); readonly List<List<Leg>> legs = new(); readonly List<(int point, int node)>[] onRoad = new List<(int, int)>[1024]; int cityNodes;
+        void Graph()
+        {
+            node.Clear(); legs.Clear(); int Add(Vector3 p) { node.Add(p); legs.Add(new()); return node.Count - 1; } void Tie(int a, int b, float len, int p, int q) { legs[a].Add(new Leg { to = b, len = len, a = p, b = q }); legs[b].Add(new Leg { to = a, len = len, a = q, b = p }); }
+            for (var i = 0; i < city.NX; i++) for (var j = 0; j < city.NZ; j++) Add(city.Node(i, j)); cityNodes = node.Count; int N(int i, int j) => i * city.NZ + j; for (var i = 0; i < city.NX; i++) for (var j = 0; j < city.NZ; j++) { if (i > 0) Tie(N(i - 1, j), N(i, j), city.rx[i] - city.rx[i - 1], -1, -1); if (j > 0) Tie(N(i, j - 1), N(i, j), city.rz[j] - city.rz[j - 1], -1, -1); }
+            var at = new Dictionary<int, int>(); var on = new SortedSet<int>[Roads.Length]; for (var r = 0; r < Roads.Length; r++) on[r] = new() { Roads[r].start, Roads[r].start + Roads[r].count - 1 }; foreach (var k in joins) on[owner[k]].Add(k);
+            for (var r = 0; r < Roads.Length; r++) { var list = onRoad[r] = new(); var last = -1; foreach (var k in on[r]) { at[k] = Add(P[k]); list.Add((k, at[k])); if (last >= 0) Tie(at[last], at[k], (k - last) * Roads[r].step * (Roads[r].kind == 0 ? 1.7f : Roads[r].kind == 4 ? .85f : 1), last, k); last = k; } }
+            for (var k = 0; k < joins.Length; k += 2) Tie(at[joins[k]], at[joins[k + 1]], Vector3.Distance(P[joins[k]], P[joins[k + 1]]) + 2, -1, -1); foreach (var g in Gates) { int i = g.side < 2 ? g.line : g.side == 2 ? city.NX - 1 : 0, j = g.side >= 2 ? g.line : g.side == 0 ? city.NZ - 1 : 0; var s = Roads[g.road].start; Tie(at[s], N(i, j), Vector3.Distance(P[s], city.Node(i, j)), -1, -1); }
+        }
+        /// Where a place touches the network: the point on the road, and the ways off along it.
+        (Vector3 at, int point, int street, List<Leg> ways) Touch(Vector3 p)
+        {
+            var w = new List<Leg>(); if (Out(p.x, p.z) < 25) { var s = city.Street(p); foreach (var q in new[] { s.a, s.b }) w.Add(new Leg { to = q.x * city.NZ + q.y, len = Flat(s.at, city.Node(q.x, q.y)), a = -1, b = -1 }); return (City.On(s.at.x, s.at.z), -1, s.north ? s.line : 100 + s.line, w); }
+            var k = Nearest(p); var list = onRoad[owner[k]]; int lo = -1, hi = -1; foreach (var e in list) { if (e.point <= k) lo = e.node; if (e.point >= k && hi < 0) { hi = e.node; w.Add(new Leg { to = hi, len = (e.point - k) * Roads[owner[k]].step, a = k, b = e.point }); } } for (var q = list.Count - 1; q >= 0; q--) if (list[q].point < k) { w.Add(new Leg { to = list[q].node, len = (k - list[q].point) * Roads[owner[k]].step, a = k, b = list[q].point }); break; } return (P[k], k, -1, w);
+        }
+        static float Flat(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
+        public void Way(Vector3 from, Vector3 facing, Vector3 to, List<Vector3> way, List<(int at, int side)> turns)
+        {
+            way.Clear(); turns.Clear(); var s = Touch(from); var e = Touch(to); way.Add(s.at); void Run(int a, int b) { if (a < 0) return; for (var k = a; k != b; k += b > a ? 1 : -1) way.Add(P[k]); way.Add(P[b]); }
+            float Back(Leg l) { var a = l.a >= 0 ? (l.b == l.a ? Vector3.zero : P[l.a + (l.b > l.a ? 1 : -1)] - P[l.a]) : node[l.to] - s.at; return l.len > 14 && a.sqrMagnitude > 1 && Vector3.Dot(a.normalized, facing) < -.3f ? 90 : 0; }
+            var direct = s.point >= 0 && e.point >= 0 && owner[s.point] == owner[e.point]; if (direct) foreach (var q in onRoad[owner[s.point]]) if (q.point > Mathf.Min(s.point, e.point) && q.point < Mathf.Max(s.point, e.point)) direct = false; if (direct) { Run(s.point, e.point); if (Flat(e.at, to) < 110) way.Add(to); return; } if (s.street >= 0 && s.street == e.street) { way.Add(e.at); if (Flat(e.at, to) < 60) way.Add(to); return; }
+            var far = new float[node.Count]; var prev = new (int from, Leg leg)[node.Count]; Array.Fill(far, 1e9f); var open = new SortedSet<(float, int)>(); foreach (var l in s.ways) { var d = l.len + Back(l); if (d < far[l.to]) { open.Remove((far[l.to], l.to)); far[l.to] = d; prev[l.to] = (-1, l); open.Add((d, l.to)); } }
+            while (open.Count > 0) { var (d, i) = open.Min; open.Remove((d, i)); foreach (var l in legs[i]) if (d + l.len < far[l.to]) { open.Remove((far[l.to], l.to)); far[l.to] = d + l.len; prev[l.to] = (i, l); open.Add((far[l.to], l.to)); } }
+            var best = 1e9f; Leg end = default; foreach (var l in e.ways) if (far[l.to] + l.len < best) { best = far[l.to] + l.len; end = l; } if (best > 9e8f) { way.Add(e.at); return; }
+            var path = new List<Leg>(); for (var i = end.to; i >= 0; i = prev[i].from) path.Add(prev[i].leg); path.Reverse(); var corners = new List<int>(); foreach (var l in path) { if (l.a >= 0) Run(l.a, l.b); way.Add(node[l.to]); corners.Add(way.Count - 1); } if (end.a >= 0) Run(end.b, end.a); way.Add(e.at); if (Flat(e.at, to) < 110) way.Add(to);
+            // Tidy, keeping track of where the junctions went; then a turn is a junction where the way bends.
+            var clean = new List<Vector3>(); var marks = new HashSet<int>(); var c = 0; for (var i = 0; i < way.Count; i++) { if (clean.Count == 0 || Flat(clean[^1], way[i]) > .8f) clean.Add(way[i]); while (c < corners.Count && corners[c] == i) { marks.Add(clean.Count - 1); c++; } } way.Clear(); way.AddRange(clean);
+            Vector3 Step(int i, int d) { var j = i; while (j + d >= 0 && j + d < way.Count && Flat(way[j], way[i]) < 22) j += d; return (way[j] - way[i]) * d; } var held = -1; foreach (var i in marks) { if (i == 0 || i >= way.Count - 1) continue; Vector3 a = Step(i, -1), b = Step(i, 1); a.y = b.y = 0; if (a.sqrMagnitude < 1 || b.sqrMagnitude < 1 || Vector3.Angle(a, b) < 33) continue; if (held >= 0 && Flat(way[held], way[i]) < 30) continue; held = i; turns.Add((i, a.z * b.x - a.x * b.z > 0 ? 1 : -1)); } turns.Sort((x, y) => x.at.CompareTo(y.at));
+        }
+        /// The stretches of road round a point, for the mini map.
+        public void Around(Vector3 p, float reach, List<(Vector3 a, Vector3 b, float width, int kind)> into) { into.Clear(); foreach (var t in Round(p, 1)) foreach (var k in t.roads) if (Mathf.Abs(P[k].x - p.x) < reach && Mathf.Abs(P[k].z - p.z) < reach) into.Add((P[k], P[k + 1], Roads[owner[k]].width, Roads[owner[k]].kind)); }
+        /// A random stretch of proper road between two distances, for traffic to join.
+        public int Somewhere(Vector3 p, float near, float far) { Tile t = null; var n = 0; foreach (var q in Round(p, 1)) if (q.roads.Count > 0 && UnityEngine.Random.Range(0, ++n) == 0) t = q; if (t == null) return -1; var k = t.roads[UnityEngine.Random.Range(0, t.roads.Count)]; var kind = Roads[owner[k]].kind; var d = Flat(P[k], p); return kind == 0 || kind == 5 || d < near || d > far || Out(P[k].x, P[k].z) < 90 ? -1 : k; }
+    }
+}
