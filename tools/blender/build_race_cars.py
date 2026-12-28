@@ -321,12 +321,13 @@ def paint_sheet(name, s, body):
     low = base + 0.045
 
     # Livery first, so everything else sits on it. White is the shade channel at full.
-    if s["stripe"] == "twin":
-        for x0 in (0.07,):
+    if s["stripe"] in ("twin", "thin"):
+        wide = 0.24 if s["stripe"] == "twin" else 0.07
+        for x0 in (0.07 if s["stripe"] == "twin" else 0.20,):
             for view, a0, a1 in (("top", -L - 0.1, L + 0.1),):
-                k.shape(view, [(a0, x0), (a1, x0), (a1, x0 + 0.24), (a0, x0 + 0.24)], (0, 60, 225), mirror=True)
+                k.shape(view, [(a0, x0), (a1, x0), (a1, x0 + wide), (a0, x0 + wide)], (0, 60, 225), mirror=True)
             for view in ("front", "rear"):
-                k.shape(view, [(x0, 0), (x0 + 0.24, 0), (x0 + 0.24, 1.5), (x0, 1.5)], (0, 60, 225), mirror=True)
+                k.shape(view, [(x0, 0), (x0 + wide, 0), (x0 + wide, 1.5), (x0, 1.5)], (0, 60, 225), mirror=True)
     if s["stripe"] == "spine":
         k.shape("top", [(-L - 0.1, 0), (-L - 0.1, 0.10), (0.2, 0.15), (L + 0.1, 0.05), (L + 0.1, 0)], (0, 60, 14), mirror=True)
         k.shape("side", [(-L, 0.30), (L * 0.2, 0.22), (L * 0.95, 0.30), (L * 0.95, 0.10), (-L, 0.10)], (0, 40, 14))
@@ -477,6 +478,21 @@ def paint_sheet(name, s, body):
         top = float(body.top(V(L - 0.12)))
         lamp([(0.44, top - 0.115), (f_half + 0.05, top - 0.10), (f_half + 0.05, top + 0.02), (0.48, top - 0.02)], None, [(q - 0.62, top + 0.035), (q - 0.05, top - 0.09), (q + 0.05, top - 0.09), (q + 0.05, top + 0.02), (q - 0.35, top + 0.06)],
              [("front", 0.60, top - 0.055, 0.032), ("front", 0.71, top - 0.045, 0.030)], [("front", [(0.46, top - 0.108), (f_half, top - 0.09)], 0.015), ("side", [(q - 0.55, top + 0.03), (q - 0.2, top - 0.055), (q, top - 0.082)], 0.013)])
+    elif style in ("round", "slant", "bar", "box"):               # the Unity game's extra cars: set by the height of the nose
+        top = float(body.top(V(L - 0.12)))
+        if style == "round":
+            for x, r in ((0.72, 0.088), (0.50, 0.062)):
+                k.dot("front", x, top - 0.13, r * 1.18, (0, 0, 190), mirror=True)
+                k.dot("front", x, top - 0.13, r, LENS, mirror=True)
+                k.dot("front", x, top - 0.13, r * 0.66, (0, 255, 200), white, mirror=True)
+        elif style == "slant":
+            lamp([(0.42, top - 0.135), (f_half + 0.05, top - 0.045), (f_half + 0.05, top + 0.05), (0.50, top - 0.055)], None, [(L - 0.75, top + 0.075), (L - 0.05, top - 0.05), (L + 0.05, top - 0.05), (L + 0.05, top + 0.04), (L - 0.4, top + 0.10)],
+                 [("front", 0.60, top - 0.070, 0.028), ("front", 0.71, top - 0.040, 0.028)], [("front", [(0.44, top - 0.130), (0.58, top - 0.108), (f_half, top - 0.035)], 0.016)])
+        elif style == "bar":
+            lamp([(0.0, top - 0.10), (f_half + 0.05, top - 0.085), (f_half + 0.05, top - 0.02), (0.0, top - 0.045)], None, [(L - 0.5, top + 0.02), (L + 0.05, top - 0.08), (L + 0.05, top - 0.02), (L - 0.35, top + 0.05)],
+                 [("front", 0.66, top - 0.056, 0.022), ("front", 0.75, top - 0.052, 0.022)], [("front", [(-0.02, top - 0.088), (f_half, top - 0.072)], 0.013)])
+        else:
+            lamp([(0.46, top - 0.20), (0.80, top - 0.19), (0.80, top - 0.06), (0.46, top - 0.06)], None, None, [("front", 0.555, top - 0.128, 0.046), ("front", 0.705, top - 0.125, 0.046)], [])
     else:
         lamp([(0.55, 0.68), (0.90, 0.70), (0.88, 0.90), (0.62, 0.86)], None, [(2.2, 0.72), (2.6, 0.70), (2.6, 0.88), (2.28, 0.94)], [("front", 0.72, 0.77, 0.05)], [("front", [(0.58, 0.69), (0.88, 0.71)], 0.016)])
 
@@ -498,6 +514,19 @@ def paint_sheet(name, s, body):
     elif tail == "triple":
         rear_lamp([(0.32, 0.69), (0.88, 0.69), (0.88, 0.86), (0.32, 0.86)], None, [("rear", [(0.35 + i * 0.175, 0.71), (0.49 + i * 0.175, 0.71), (0.49 + i * 0.175, 0.84), (0.35 + i * 0.175, 0.84)]) for i in range(3)])
         k.shape("rear", [(-0.31, 0.70), (0.31, 0.70), (0.31, 0.85), (-0.31, 0.85)], BLACK)
+    elif tail in ("rings", "strip", "blocks"):
+        y = float(body.top(V(-L + 0.1))) - 0.15
+        if tail == "rings":
+            for x, r in ((0.74, 0.078), (0.53, 0.066)):
+                k.dot("rear", x, y, r * 1.12, (0, 0, 20), mirror=True)
+                k.dot("rear", x, y, r, lens, mirror=True)
+                k.dot("rear", x, y, r * 0.78, (0, 255, 60), red, mirror=True)
+                k.dot("rear", x, y, r * 0.40, lens, mirror=True)
+        elif tail == "strip":
+            rear_lamp([(0.0, y + 0.01), (0.93, y + 0.02), (0.93, y + 0.09), (0.0, y + 0.075)], [(-L - 0.05, y + 0.02), (-L + 0.32, y + 0.06), (-L + 0.28, y + 0.09), (-L - 0.05, y + 0.09)],
+                      [("rear", [(0.0, y + 0.03), (0.92, y + 0.042), (0.92, y + 0.064), (0.0, y + 0.052)]), ("side", [(-L - 0.05, y + 0.042), (-L + 0.27, y + 0.068), (-L + 0.26, y + 0.08), (-L - 0.05, y + 0.064)])])
+        else:
+            rear_lamp([(0.44, y - 0.07), (0.86, y - 0.07), (0.86, y + 0.07), (0.44, y + 0.07)], None, [("rear", [(0.58, y - 0.055), (0.72, y - 0.055), (0.72, y + 0.055), (0.58, y + 0.055)]), ("rear", [(0.74, y - 0.055), (0.845, y - 0.055), (0.845, y + 0.055), (0.74, y + 0.055)])])
     elif tail == "van":
         rear_lamp([(0.82, 0.85), (0.96, 0.85), (0.94, 1.32), (0.82, 1.32)], [(-L - 0.05, 0.85), (-L + 0.1, 0.85), (-L + 0.1, 1.32), (-L - 0.05, 1.32)], [("rear", [(0.84, 0.88), (0.95, 0.88), (0.94, 1.08), (0.84, 1.08)])])
     else:

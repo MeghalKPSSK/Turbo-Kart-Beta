@@ -47,5 +47,8 @@ def export(src, name):
         im.save()
     (OUT / 'Models' / f'{name}.bytes').write_bytes((json.dumps({'parts': parts, 'materials': mats}) + '\n').encode() + blob)
     print(name, len(parts), sum(p['indices'] // 3 for p in parts), 'tris', [m['name'] + ('*' if m['map'] else '') for m in mats])
-B, N = ROOT / 'public/models/blender', ROOT / 'public/models/nature'
-for f in sorted(B.glob('car_*.glb')) + sorted(B.glob('traffic_*.glb')) + sorted(N.glob('tree_*.glb')): export(f, f.stem)
+B, N, M = ROOT / 'public/models/blender', ROOT / 'public/models/nature', Path(__file__).parent / 'models'
+if __name__ == '__main__':
+    wanted = sys.argv[1:]
+    for f in sorted(B.glob('car_*.glb')) + sorted(M.glob('*.glb')) + sorted(B.glob('traffic_*.glb')) + sorted(N.glob('tree_*.glb')):
+        if not wanted or f.stem in wanted: export(f, f.stem)

@@ -9,7 +9,11 @@ namespace PMW
         static Spec Car(string id, string name, float wb, float tr, float r, float l, float w, float roof, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, wheelbase = wb, track = tr, radius = r, length = l, width = w, roof = roof, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
         public static readonly Dictionary<string, Spec> All = new() {
             ["car_apex_gp"] = Car("car_apex_gp", "Apex GT", 2.66f, .795f, .345f, 4.52f, 1.93f, 1.17f, 5, 4, 4, 3, 0xff7a24), ["car_vector_gp"] = Car("car_vector_gp", "Vector RS", 2.56f, .795f, .33f, 4.11f, 1.91f, 1.42f, 4, 5, 5, 3, 0x138e7a),
-            ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb) };
+            ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb),
+            ["car_kitsune"] = Car("car_kitsune", "Kitsune R", 2.62f, .805f, .338f, 4.5f, 1.92f, 1.31f, 4, 5, 5, 3, 0xe8e6df), ["car_regent"] = Car("car_regent", "Regent S8", 2.92f, .815f, .36f, 4.95f, 1.93f, 1.42f, 5, 4, 3, 5, 0x1c2026),
+            ["car_bastion"] = Car("car_bastion", "Bastion XR", 2.96f, .83f, .395f, 4.88f, 2.02f, 1.72f, 3, 4, 3, 6, 0x3d4a3a), ["car_brigand"] = Car("car_brigand", "Brigand 71", 2.76f, .785f, .35f, 4.78f, 1.9f, 1.3f, 4, 5, 2, 5, 0x7a1420),
+            ["car_pip"] = Car("car_pip", "Pip GTi", 2.42f, .725f, .302f, 3.74f, 1.74f, 1.4f, 3, 4, 5, 2, 0xd8b016), ["car_tempest"] = Car("car_tempest", "Tempest LM", 2.56f, .815f, .345f, 4.36f, 2, 1.09f, 6, 5, 4, 2, 0xb3122a),
+            ["car_halcyon"] = Car("car_halcyon", "Halcyon GT", 2.8f, .81f, .36f, 4.7f, 1.95f, 1.26f, 5, 5, 4, 3, 0x2f5d50), ["car_norden"] = Car("car_norden", "Norden RX", 2.58f, .8f, .335f, 4.4f, 1.88f, 1.44f, 4, 5, 5, 4, 0x1b4fae) };
     }
 
     /// A chassis on four ray-cast springs with a friction-limited tyre model, a held-angle handbrake drift and nitro.
