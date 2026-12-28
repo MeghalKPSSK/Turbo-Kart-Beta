@@ -75,7 +75,7 @@ namespace PMW
         int frames, tried; float tellAt; /// In the editor, the log says how it runs: speed, and whether traffic is stuck.
         void Tell() { frames++; if (tellAt == 0) tellAt = Time.unscaledTime + 10; if (Time.unscaledTime < tellAt) return; var stuck = 0; var about = 0; foreach (var c in Traffic.I.cars) if (c.gameObject.activeSelf) { about++; if (c.Stale) stuck++; } var more = "";
 #if UNITY_EDITOR
-            more = $", draws {UnityEditor.UnityStats.drawCalls} batches {UnityEditor.UnityStats.batches} tris {UnityEditor.UnityStats.triangles / 1000}k shadow {UnityEditor.UnityStats.shadowCasters} cpu {UnityEditor.UnityStats.frameTime * 1000:0.0} render {UnityEditor.UnityStats.renderTime * 1000:0.0} ms";
+            more = $", draws {UnityEditor.UnityStats.drawCalls} tris {UnityEditor.UnityStats.triangles / 1000}k shadow {UnityEditor.UnityStats.shadowCasters}";
 #endif
             Debug.Log($"[pmw] {frames / 10f:0} fps, {about} cars about, {stuck} stuck{more}"); frames = 0; tellAt = Time.unscaledTime + 10; }
         void LateUpdate()
