@@ -69,7 +69,7 @@ h = level(h)
 for it in range(30):
     h[mi] = .5 * h[mi] + .5 * np.array([h[q].mean() for q in allnear])
     for s in seg: v = h[s]; v[1:-1] = v[1:-1] * .4 + .3 * (v[:-2] + v[2:])
-h = np.maximum(level(h), 2.6); tell('levelled')
+h = np.maximum(level(h), 2.6); pin = np.clip((230 - outside(P[:, 0], P[:, 1])) / 120, 0, 1); pin = pin * pin * (3 - 2 * pin); h = h * (1 - pin) + hills(P[:, 0], P[:, 1]) * pin; tell('levelled')
 grade = max(np.abs(np.diff(h[s])).max() / STEP for s in seg)
 # ---- junctions: where two roads touch, the closest pair of points of each meeting
 join = []
@@ -137,15 +137,15 @@ ZONES = [('metro', (22, 36), (17, 24), 52, 0), ('palm', (11, 17), (10, 14), 38, 
 tell('land'); B = []; taken2 = {}; CELL = 40.
 def look(n, x, z): i, j = int(CX + x / M), int(CY - z / M); return RAW[n][j, i] if 0 <= i < W and 0 <= j < H else 0
 RAW = {n: F[n] for n in F}; pxy = np.array([a for a, _, _ in pads]); pr = np.array([r for *_, r in pads])
-def free(x, z, r):
+def free(x, z, r, deep=0):
     if math.hypot(max(abs(x) - EX, 0), max(abs(z) - EZ, 0)) < 72 + r or look('water', x, z) > .02 or look('inland', x, z) * M < r + 8: return False
     d, o = tree.query([x, z], 6)
-    if (d - wid[o] / 2 < r * .72 + 5.5).any(): return False
+    if (d - wid[o] / 2 < (deep / 2 + 5.6 if deep else r * .72 + 5.5)).any(): return False
     if (np.hypot(pxy[:, 0] - x, pxy[:, 1] - z) < r + pr + 2).any(): return False
-    i, j = int(x // CELL), int(z // CELL); return all(math.hypot(x - q[0], z - q[1]) > (r + q[2]) * .86 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in taken2.get((i + a, j + b), ()))
+    i, j = int(x // CELL), int(z // CELL); return all(math.hypot(x - q[0], z - q[1]) > (r + q[2]) * (.7 if deep else .86) for a in (-1, 0, 1) for b in (-1, 0, 1) for q in taken2.get((i + a, j + b), ()))
 def put(zone, x, z, turn, w, d, front):
     r = math.hypot(w, d) / 2
-    if not free(x, z, r): return False
+    if not free(x, z, r, d if front else 0): return False
     core = max(0, 1 - math.hypot(x / 1500, z / 1500)); u = rng.random()
     if zone == 'metro': f = 3 + rng.integers(4) + int(core * core * rng.integers(4, 20)); kind = 0; H_ = 4.6 + f * 3.5
     elif zone == 'palm': kind, H_ = (1, 3.4 + 3 * rng.integers(1, 3)) if u < .86 else (0, 4.6 + 3.5 * rng.integers(2, 5))
@@ -173,6 +173,7 @@ for zone, ws, ds, pitch, turn in ZONES:
             if lo[0] < x < hi[0] and lo[1] < z < hi[1] and look(zone, x, z) > .55 and rng.random() < .9: put(zone, x, z, a + math.pi / 2 * rng.integers(4), rng.uniform(*ws), rng.uniform(*ds), False)
 tell('houses', len(B)); B = np.array(B); by = np.min([ground(B[:, 0] + ox * B[:, 3] / 2, B[:, 1] + oz * B[:, 3] / 2) for ox in (-1, 0, 1) for oz in (-1, 0, 1)], 0); bt = np.max([ground(B[:, 0] + ox * B[:, 3] / 2, B[:, 1] + oz * B[:, 3] / 2) for ox in (-1, 0, 1) for oz in (-1, 0, 1)], 0); keep = bt - by < 9; B, by, bt = B[keep], by[keep], bt[keep]; btree = cKDTree(B[:, :2])
 tell('kept', len(B))
+town = np.max([field(z, P[:, 0], P[:, 1]) for z in ('metro', 'palm', 'fort', 'village', 'harbor')], 0) > .5; flag[town & np.isin(np.array(kinds)[rid], ['Highways', 'City roads', 'Coastal roads', 'Mountain roads'])] |= 16
 # ---- trees: woods, a few in the open, rows in the suburbs, none on the snow or in the dunes
 g = 15.; tx, tz = np.meshgrid(np.arange(x0, x0 + W * M, g), np.arange(z0, z0 + H * M, g)); tx = (tx + rng.uniform(-6, 6, tx.shape)).ravel(); tz = (tz + rng.uniform(-6, 6, tz.shape)).ravel()
 wood = field('wood', tx, tz); inl = field('inland', tx, tz) * M; th = ground(tx, tz); u = rng.random(len(tx)); sub = np.maximum(field('palm', tx, tz), field('raven', tx, tz)); paved = np.maximum(field('metro', tx, tz), field('harbor', tx, tz))
@@ -180,7 +181,8 @@ ok = (inl > 25) & (th > 2) & (th < 290) & (outside(tx, tz) > 90) & (u < np.where
 d, o = tree.query(np.stack([tx, tz], 1)); ok = d - wid[o] / 2 > 7; d, o = btree.query(np.stack([tx, tz], 1)); ok &= d > np.hypot(B[o, 3], B[o, 4]) / 2 + 3
 for a, _, r in pads: ok &= np.hypot(tx - a[0], tz - a[1]) > r + 3
 tx, tz, th = tx[ok], tz[ok], th[ok]; kind = np.where(th > 90, 1, rng.integers(0, 3, len(tx)))
-tell('trees', len(tx))
+k = np.arange(0, N, 3); k = k[((flag[k] & 17) == 17) & (outside(P[k, 0], P[k, 1]) > 95) & (field('harbor', P[k, 0], P[k, 1]) < .5)]; row = np.vstack([P[k] + right[k] * (wid[k] / 2 + 4.6)[:, None] * s for s in (1, -1)]); d, _ = tree.query(row); row = row[d > 9]   # a tree every so often along the pavements
+tx, tz, th, kind = np.r_[tx, row[:, 0]], np.r_[tz, row[:, 1]], np.r_[th, ground(row[:, 0], row[:, 1]) + .2], np.r_[kind, rng.choice([0, 2], len(row))]; tell('trees', len(tx))
 # ---- out
 class J(json.JSONEncoder):
     def default(s, o): return o.item() if hasattr(o, 'item') else super().default(o)
