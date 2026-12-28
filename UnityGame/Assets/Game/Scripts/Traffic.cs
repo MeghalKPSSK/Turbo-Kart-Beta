@@ -28,7 +28,7 @@ namespace PMW
             var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
                 if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
-                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); c.Shade(d < 85); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position)))) c.gameObject.SetActive(false); else continue; }
+                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); c.Shade(d < 70); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position))) || c.Wreck) c.gameObject.SetActive(false); else continue; }
                 for (var tries = 0; tries < 4; tries++) if (Place(c, here)) break; break;
             }
         }
@@ -56,9 +56,17 @@ namespace PMW
         // Outside town a car runs along one of the island's roads until it ends.
         int road = -1, sign; bool over; public bool Open => road >= 0;
         public bool Join(int point, int way, int inLane) { road = Island.Owner(point); sign = way; lane = inLane; over = false; turning = false; slide = Vector2.zero; var r = Island.Roads[road]; whole = (r.count - 1) * r.step; s = (point - r.start) * r.step; if (sign < 0) s = whole - s; if (r.kind != 4) lane = 0; off = Keep(lane); shift = Vector3.zero; return whole - s > 60; }
-        public static int Passes, Left, Entered, Turned; Renderer[] skins; bool shaded = true;
-        /// Far cars throw no shadow; nobody can tell, and it is quicker.
-        public void Shade(bool on) { if (on == shaded) return; shaded = on; skins ??= GetComponentsInChildren<Renderer>(true); foreach (var r in skins) r.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off; }
+        public static int Passes, Left, Entered, Turned; GameObject distant; bool close = true;
+        static readonly Dictionary<string, (Mesh mesh, Material[] mats)> whole_ = new();
+        /// The whole car in one piece, wheels and all, for when it is too far off to see them turn.
+        static (Mesh mesh, Material[] mats) Whole(string id)
+        {
+            if (whole_.TryGetValue(id, out var w) && w.mesh) return w; var by = new Dictionary<Material, List<CombineInstance>>(); foreach (var p in Art.Load(id).parts) for (var k = 0; k < p.materials.Length; k++) { if (!by.TryGetValue(p.materials[k], out var l)) by[p.materials[k]] = l = new(); l.Add(new CombineInstance { mesh = p.mesh, subMeshIndex = k, transform = Matrix4x4.Translate(p.wheel != "" ? p.pivot : Vector3.zero) }); }
+            var parts = new List<CombineInstance>(); var mats = new List<Material>(); foreach (var (m, l) in by) { var q = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; q.CombineMeshes(l.ToArray(), true, true); parts.Add(new CombineInstance { mesh = q, transform = Matrix4x4.identity }); mats.Add(m); } var all = new Mesh { name = id + " whole", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; all.CombineMeshes(parts.ToArray(), false, true); foreach (var q in parts) Object.Destroy(q.mesh); return whole_[id] = (all, mats.ToArray());
+        }
+        /// Near: every part, with shadows and lights. Far: one piece.
+        public void Shade(bool on) { if (on == close) return; close = on; shell.gameObject.SetActive(on); distant.SetActive(!on); }
+        public bool Wreck => loose && Time.time - looseAt > 26;   // towed away
         public bool Stale => waiting > 7; public bool Finished => over || loose && Time.time - looseAt > 14;
         float Keep(int l) { var r = Island.Roads[road]; return r.kind == 4 ? l == 0 ? 2.1f : 6.1f : r.width * .24f; }
         /// A point along the road being driven, on this car's side of it; before the start it runs straight on back.
@@ -93,6 +101,7 @@ namespace PMW
             mass = id == "traffic_bus" ? 6500 : id == "traffic_truck" ? 4800 : id == "traffic_van" ? 1900 : 1250; rb = gameObject.AddComponent<Rigidbody>(); rb.mass = mass; rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.Interpolate;
             var hull = gameObject.AddComponent<BoxCollider>(); hull.center = new(0, box.max.y * .5f + .08f, box.center.z); hull.size = new(width - .06f, box.max.y - .1f, length - .06f); hull.material = new PhysicsMaterial { dynamicFriction = .45f, staticFriction = .5f, bounciness = .1f };
             var amber = Art.Plain("amber", new Color(1, .42f, .03f), .5f, 0, 7); GameObject Blink(int q) { var sh = new Sheet(); float x = q * (width / 2 - .14f), front = box.max.z - .12f, back = box.min.z + .05f, y = Mathf.Clamp(box.max.y * .46f, .6f, 1); sh.Box(amber, new(x - .09f, y - .05f, front - .05f), new(x + .09f, y + .05f, front + .06f)); sh.Box(amber, new(x - .09f, y + .02f, back - .07f), new(x + .09f, y + .12f, back + .05f)); var g = sh.Build("blinker", shell, false); g.layer = 9; g.SetActive(false); return g; } blinkL = Blink(-1); blinkR = Blink(1);
+            distant = new GameObject("far") { layer = 9 }; distant.transform.SetParent(transform, false); { var (mesh, mats) = Whole(id); distant.AddComponent<MeshFilter>().sharedMesh = mesh; var mine = (Material[])mats.Clone(); for (var k = 0; k < mine.Length; k++) if (mine[k].name.Contains(":CarBody") || mine[k].name.Contains(":VehiclePaint")) mine[k] = this.paint; var r = distant.AddComponent<MeshRenderer>(); r.sharedMaterials = mine; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; } distant.SetActive(false);
             horn = gameObject.AddComponent<AudioSource>(); horn.spatialBlend = 1; horn.minDistance = 7; horn.maxDistance = 90; horn.playOnAwake = false;
         }
 

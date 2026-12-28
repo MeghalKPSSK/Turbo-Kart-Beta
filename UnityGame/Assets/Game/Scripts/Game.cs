@@ -70,9 +70,14 @@ namespace PMW
         {
             var way = World.Way; var speed = Mathf.Abs(player.speed); Vector3 Ahead(float d) { var i = Mathf.Min(World.Done, way.Count - 2); var p = World.Beside(t.position, way[i], way[i + 1]); for (i++; i < way.Count; i++) { var l = Vector3.Distance(p, way[i]); if (l >= d) return Vector3.Lerp(p, way[i], d / l); d -= l; p = way[i]; } return way[^1]; }
             Vector3 near = Ahead(7 + speed * .45f), far = Ahead(18 + speed * 1.5f), side = near - t.position; side.y = 0; near += new Vector3(side.z, 0, -side.x).normalized * 2.6f; var l = t.InverseTransformPoint(near); var turn = Mathf.Atan2(l.x, l.z); s = Mathf.Clamp(turn * 2.2f, -1, 1); var f = t.InverseTransformPoint(far); var bend = Mathf.Abs(Mathf.Atan2(f.x, f.z)); var v = Mathf.Lerp(46, 9, Mathf.Clamp01(bend / .75f)); if (World.Remaining < 60) v = Mathf.Min(v, 10);
+            if (Island.Out(t.position.x, t.position.z) < 15)      // the lights are for us as well
+            {
+                var d = t.forward; var north = Mathf.Abs(d.z) > Mathf.Abs(d.x); Nearest(t.position, out var i, out var j); for (var n = 0; n < 2; n++) { var gap = north ? (city.rz[j] - t.position.z) * Mathf.Sign(d.z) - city.WidthZ(j) / 2 : (city.rx[i] - t.position.x) * Mathf.Sign(d.x) - city.WidthX(i) / 2; if (gap < 2) { if (north) j = Mathf.Clamp(j + (int)Mathf.Sign(d.z), 0, city.NZ - 1); else i = Mathf.Clamp(i + (int)Mathf.Sign(d.x), 0, city.NX - 1); continue; } if (!Traffic.Go(i, j, north) && gap < 60) { v = Mathf.Min(v, Mathf.Sqrt(2 * 5 * Mathf.Max(0, gap - 6))); if (gap < 12) stuckAt = Time.time; } else if (gap < 45) v = Mathf.Min(v, 14); break; }
+            }
+            if (speed > 1.5f || player.hold) stuckAt = Time.time; else if (Time.time - stuckAt > 6) { stuckAt = Time.time; var q = Ahead(28); var w = Ahead(34) - q; if (w.sqrMagnitude > 1) RunUp(q + new Vector3(w.z, 0, -w.x).normalized * 2.6f, w, 6); return; }
             if (Physics.SphereCast(t.position + Vector3.up * .7f + t.forward * 3, .9f, t.forward, out var hit, 8 + speed * 1.1f, 1 << 9)) v = Mathf.Min(v, Mathf.Max(0, hit.distance * .8f - 3)); a = speed < v ? 1 : 0; b = speed > v + 3 ? .9f : 0;
         }
-        int frames, tried; float tellAt; /// In the editor, the log says how it runs: speed, and whether traffic is stuck.
+        float stuckAt; int frames, tried; float tellAt; /// In the editor, the log says how it runs: speed, and whether traffic is stuck.
         void Tell() { frames++; if (tellAt == 0) tellAt = Time.unscaledTime + 10; if (Time.unscaledTime < tellAt) return; var stuck = 0; var about = 0; foreach (var c in Traffic.I.cars) if (c.gameObject.activeSelf) { about++; if (c.Stale) stuck++; } var more = "";
 #if UNITY_EDITOR
             more = $", draws {UnityEditor.UnityStats.drawCalls} tris {UnityEditor.UnityStats.triangles / 1000}k shadow {UnityEditor.UnityStats.shadowCasters}";
