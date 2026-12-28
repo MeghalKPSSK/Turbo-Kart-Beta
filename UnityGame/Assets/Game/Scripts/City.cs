@@ -27,6 +27,9 @@ namespace PMW
             shops = new[] { Art.Front("shops0", night ? 2.4f : 1.3f), Art.Front("shops1", night ? 2.4f : 1.3f) }; foreach (var f in new[] { "f_brick", "f_brown", "f_stone", "f_plaster", "f_office", "f_glass" }) fronts[f] = Art.Front(f, night ? 1.7f : .75f);
             for (var i = -1; i < NX; i++) for (var j = -1; j < NZ; j++) Block(i, j);
             for (var i = 0; i < NX; i++) for (var j = 0; j < NZ; j++) Crossing(i, j);
+            // Nobody leaves town: an unseen wall behind the outer pavements, for the gaps between the buildings.
+            var edge = new GameObject("Edge") { isStatic = true }; edge.transform.SetParent(transform, false); float ex = Bounds.width / 2 + RoadX[0] / 2 + 7, ez = Bounds.height / 2 + RoadZ[0] / 2 + 7; var mid = Bounds.center;
+            foreach (var (c, size) in new[] { (new Vector3(mid.x - ex - 5, 0, mid.y), new Vector3(10, 400, ez * 2 + 40)), (new Vector3(mid.x + ex + 5, 0, mid.y), new Vector3(10, 400, ez * 2 + 40)), (new Vector3(mid.x, 0, mid.y - ez - 5), new Vector3(ex * 2 + 40, 400, 10)), (new Vector3(mid.x, 0, mid.y + ez + 5), new Vector3(ex * 2 + 40, 400, 10)) }) { var wall = edge.AddComponent<BoxCollider>(); wall.center = c; wall.size = size; }
             Skyline(); DrawMap();
         }
         static void Lay(float[] roads, float[] blocks, out float[] at) { at = new float[roads.Length]; for (var i = 1; i < roads.Length; i++) at[i] = at[i - 1] + roads[i - 1] / 2 + blocks[i - 1] + roads[i] / 2; var mid = at[^1] / 2; for (var i = 0; i < at.Length; i++) at[i] -= mid; }
