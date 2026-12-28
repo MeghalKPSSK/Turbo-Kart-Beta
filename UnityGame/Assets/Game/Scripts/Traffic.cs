@@ -28,7 +28,7 @@ namespace PMW
             var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
                 if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
-                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position)))) c.gameObject.SetActive(false); else continue; }
+                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); c.Shade(d < 85); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position)))) c.gameObject.SetActive(false); else continue; }
                 for (var tries = 0; tries < 4; tries++) if (Place(c, here)) break; break;
             }
         }
@@ -56,6 +56,9 @@ namespace PMW
         // Outside town a car runs along one of the island's roads until it ends.
         int road = -1, sign; bool over; public bool Open => road >= 0;
         public bool Join(int point, int way, int inLane) { road = Island.Owner(point); sign = way; lane = inLane; over = false; turning = false; slide = Vector2.zero; var r = Island.Roads[road]; whole = (r.count - 1) * r.step; s = (point - r.start) * r.step; if (sign < 0) s = whole - s; if (r.kind != 4) lane = 0; off = Keep(lane); shift = Vector3.zero; return whole - s > 60; }
+        public static int Passes, Left, Entered, Turned; Renderer[] skins; bool shaded = true;
+        /// Far cars throw no shadow; nobody can tell, and it is quicker.
+        public void Shade(bool on) { if (on == shaded) return; shaded = on; skins ??= GetComponentsInChildren<Renderer>(true); foreach (var r in skins) r.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off; }
         public bool Stale => waiting > 7; public bool Finished => over || loose && Time.time - looseAt > 14;
         float Keep(int l) { var r = Island.Roads[road]; return r.kind == 4 ? l == 0 ? 2.1f : 6.1f : r.width * .24f; }
         /// A point along the road being driven, on this car's side of it; before the start it runs straight on back.
@@ -64,13 +67,13 @@ namespace PMW
         /// The road has ended: carry on along one it meets, or into the city if this was a way in.
         bool Onward()
         {
-            var r = Island.Roads[road]; var end = sign > 0 ? r.start + r.count - 1 : r.start; var here = transform.position; if (sign < 0) foreach (var g in Island.Gates) if (g.road == road) { EnterCity(g); return true; }
+            var r = Island.Roads[road]; var end = sign > 0 ? r.start + r.count - 1 : r.start; var here = transform.position; if (sign < 0) foreach (var g in Island.Gates) if (g.road == road) { EnterCity(g); Entered++; return true; }
             Island.Links(end, links); onward.Clear(); foreach (var o in links) { var q = Island.Roads[Island.Owner(o)]; if (q.kind == 0 || q.kind == 5) continue; if (q.start + q.count - 1 - o > 8) onward.Add((o, 1)); if (o - q.start > 8) onward.Add((o, -1)); } if (onward.Count == 0) return false;
-            var (p, way) = onward[Random.Range(0, onward.Count)]; road = Island.Owner(p); sign = way; var n = Island.Roads[road]; whole = (n.count - 1) * n.step; s = (p - n.start) * n.step; if (sign < 0) s = whole - s; if (n.kind != 4) lane = 0; off = Keep(lane); s += 3; shift = here - Rail(s); return true;
+            var (p, way) = onward[Random.Range(0, onward.Count)]; road = Island.Owner(p); sign = way; var n = Island.Roads[road]; whole = (n.count - 1) * n.step; s = (p - n.start) * n.step; if (sign < 0) s = whole - s; if (n.kind != 4) lane = 0; off = Keep(lane); s += 3; shift = here - Rail(s); Turned++; return true;
         }
         void EnterCity(Island.Gate g) { var c_ = City.I; int i = g.side < 2 ? g.line : g.side == 2 ? c_.NX - 1 : 0, j = g.side >= 2 ? g.line : g.side == 0 ? c_.NZ - 1 : 0; road = -1; gi = i; gj = j; di = g.side == 2 ? -1 : g.side == 3 ? 1 : 0; dj = g.side == 0 ? -1 : g.side == 1 ? 1 : 0; lane = 0; var p = transform.position; a = new(p.x, p.z); b = Node(gi, gj) - new Vector2(di, dj) * Half(gi, gj, di) + Side(di, dj); c = (a + b) / 2; whole = Mathf.Max(.5f, Vector2.Distance(a, b)); turning = false; s = 0; slide = Vector2.zero; shift = Vector3.zero; }
         /// Out of the city, if there is a road waiting straight ahead.
-        bool LeaveCity() { var side = dj > 0 ? 0 : dj < 0 ? 1 : di > 0 ? 2 : 3; var line = dj != 0 ? gi : gj; foreach (var g in Island.Gates) if (g.side == side && g.line == line) { if (dj > 0 && gj != City.I.NZ - 1 || dj < 0 && gj != 0 || di > 0 && gi != City.I.NX - 1 || di < 0 && gi != 0) return false; var here = transform.position; road = g.road; sign = 1; var r = Island.Roads[road]; whole = (r.count - 1) * r.step; if (r.kind != 4) lane = 0; off = Keep(lane); s = -Vector2.Distance(new(here.x, here.z), new(Island.P[r.start].x, Island.P[r.start].z)); shift = here - Rail(s); shift.y = 0; turning = false; return true; } return false; }
+        bool LeaveCity() { var side = dj > 0 ? 0 : dj < 0 ? 1 : di > 0 ? 2 : 3; var line = dj != 0 ? gi : gj; foreach (var g in Island.Gates) if (g.side == side && g.line == line) { if (dj > 0 && gj != City.I.NZ - 1 || dj < 0 && gj != 0 || di > 0 && gi != City.I.NX - 1 || di < 0 && gi != 0) return false; var here = transform.position; road = g.road; sign = 1; var r = Island.Roads[road]; whole = (r.count - 1) * r.step; if (r.kind != 4) lane = 0; off = Keep(lane); s = -Vector2.Distance(new(here.x, here.z), new(Island.P[r.start].x, Island.P[r.start].z)); shift = here - Rail(s); shift.y = 0; turning = false; Left++; return true; } return false; }
         // What it looks like from behind: lean, lights, dirt.
         float drifted, off, signalUntil, nextMove, lastSpeed, slowing, pitch, roll, yawRate, angry, honkAt; int signal; Vector3 shift; Transform shell; Material paint; GameObject blinkL, blinkR; AudioSource horn; static AudioClip beep; static Mesh lens; bool fresh;
         static AudioClip Beep() { if (beep) return beep; const int rate = 22050; var d = new float[rate / 2]; for (var i = 0; i < d.Length; i++) { var t = i / (float)rate; var w = 0f; foreach (var f in new[] { 415f, 523f }) for (var h = 1; h < 7; h++) w += Mathf.Sin(6.2832f * f * h * t) / h; d[i] = w * .16f * Mathf.Clamp01(t * 60) * Mathf.Clamp01((.5f - t) * 30); } beep = AudioClip.Create("horn", d.Length, 1, rate, false); beep.SetData(d, 0); return beep; }
@@ -136,7 +139,7 @@ namespace PMW
             if (Open && Island.Roads[road].kind == 4 && Time.time > nextMove)
             {
                 // Keep right; pull out to pass somebody slower; come back when there is room.
-                if (lane == 1 && block && want < cruise - 1.5f && Room(Keep(0), at, f, r)) { lane = 0; Signal(-1); nextMove = Time.time + 5; } else if (lane == 0 && Room(Keep(1), at, f, r)) { lane = 1; Signal(1); nextMove = Time.time + 6; } else nextMove = Time.time + .4f;
+                if (lane == 1 && block && want < cruise - 1.5f && Room(Keep(0), at, f, r)) { lane = 0; Signal(-1); nextMove = Time.time + 5; Passes++; } else if (lane == 0 && Room(Keep(1), at, f, r)) { lane = 1; Signal(1); nextMove = Time.time + 6; } else nextMove = Time.time + .4f;
             }
             if (block && me && block == me.rb && speed < 3 && cruise > 5) { angry += dt; if (angry > 1.8f) Honk(Random.Range(2.5f, 6)); } else angry = Mathf.Max(0, angry - dt);
             // Do not enter a junction that is still full, and go round a wreck or a parked player when the other lane is free.

@@ -13,14 +13,14 @@ namespace PMW
         /// A street lamp whose arm reaches out over the road.
         public static void Lamp(Vector3 at, Vector3 arm)
         {
-            var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); s.Box(c.lamp, new(-.24f, 7.35f, 2), new(.24f, 7.42f, 2.6f)); lampMesh = s.Mesh(out lampMats); }
+            var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); lampMesh = s.Mesh(out lampMats); }
             var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
             Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 8.5f, size = 1, at = at, rest = g.transform.rotation });
         }
         static Mesh binMesh; static Material[] binMats;
         public static void Bin(Vector3 at)
         {
-            if (!binMesh) { var s = new Sheet(); s.Box(City.I.PoleMat, new(-.28f, 0, -.28f), new(.28f, .92f, .28f)); s.Box(City.I.metal, new(-.31f, .92f, -.31f), new(.31f, 1, .31f)); binMesh = s.Mesh(out binMats); }
+            if (!binMesh) { var s = new Sheet(); s.Box(City.I.PoleMat, new(-.28f, 0, -.28f), new(.28f, .92f, .28f)); s.Box(City.I.PoleMat, new(-.31f, .92f, -.31f), new(.31f, 1, .31f)); binMesh = s.Mesh(out binMats); }
             var g = new GameObject("bin") { layer = 6 }; g.transform.SetParent(Me.transform, false); g.transform.position = at; g.AddComponent<MeshFilter>().sharedMesh = binMesh; g.AddComponent<MeshRenderer>().sharedMaterials = binMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, .5f, 0); b.size = new(.56f, 1, .56f); Me.Add(new Post { t = g.transform, col = b, lamp = true, bin = true, need = 4, size = 1, at = at, rest = Quaternion.identity });
         }
         /// A street tree with its own model. Some are young enough to go over, some are not.

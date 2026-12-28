@@ -137,7 +137,7 @@ namespace PMW
         static ParticleSystem leaves;
         public static void Leaves(Vector3 at, int count)
         {
-            if (!leaves) { leaves = Make("leaves", null, Vector3.zero, Mat("leaf", new Color(.3f, .4f, .12f, .95f), false)); var m = leaves.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.gravityModifier = .22f; m.maxParticles = 500; m.startLifetime = new(1.2f, 3.4f); m.startSize = new(.06f, .16f); m.startRotation = new(0, 6.28f); var e = leaves.emission; e.enabled = false; var o = leaves.rotationOverLifetime; o.enabled = true; o.z = new(-4, 4); var d = leaves.limitVelocityOverLifetime; d.enabled = true; d.dampen = .08f; d.limit = 2; leaves.Play(); }
+            if (!leaves) { leaves = Make("leaves", null, Vector3.zero, Mat("leaf", new Color(.3f, .4f, .12f, 1), false, true)); var m = leaves.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.gravityModifier = .22f; m.maxParticles = 500; m.startLifetime = new(1.2f, 3.4f); m.startSize = new(.07f, .2f); m.startRotation = new(0, 6.28f); var e = leaves.emission; e.enabled = false; var o = leaves.rotationOverLifetime; o.enabled = true; o.z = new(-4, 4); var d = leaves.limitVelocityOverLifetime; d.enabled = true; d.dampen = .08f; d.limit = 2; leaves.Play(); }
             for (var i = 0; i < count; i++) leaves.Emit(new ParticleSystem.EmitParams { position = at + Random.insideUnitSphere * 1.8f, velocity = Random.insideUnitSphere * 5 + Vector3.up * 2, startColor = Color.Lerp(new Color(.7f, 1, .5f), new Color(1.6f, 1.2f, .5f), Random.value) }, 1);
         }
         /// Specks drifting in the air round the camera; they only show where the light is.
