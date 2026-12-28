@@ -450,7 +450,7 @@ export async function createCityLook({ renderer, scene, camera, trackScene, meta
     const signs = hangSigns(scene, trackScene, meta, { glow: 0.35 + 0.65 * condition.windows });
 
     const film = quality.bloom !== false && quality.shadows > 0
-        ? createFilm({ renderer, scene, camera, quality, condition, bloom: condition.lamps > 0.9 ? [0.34, 0.65, 1.0] : [0.24, 0.6, 1.0] }) : null;
+        ? createFilm({ renderer, scene, camera, quality, condition, bloom: condition.lamps > 0.9 ? [0.22, 0.45, 1.1] : [0.24, 0.6, 1.0] }) : null;
 
     return {
         film,

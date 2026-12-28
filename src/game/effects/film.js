@@ -206,14 +206,14 @@ export function createFilm({ renderer, scene, camera, quality, condition, bloom 
     base.autoDetectTransparency = false;
     Object.assign(base.configuration, {
         gammaCorrection: false, halfRes: !quality.fullAO, aoRadius: 2.4, distanceFalloff: 1, intensity: quality.ao === false ? 0 : 3.1,
-        aoSamples: quality.fullAO ? 16 : 10, denoiseSamples: quality.fullAO ? 8 : 4, denoiseRadius: 10
+        aoSamples: quality.fullAO ? 16 : 8, denoiseSamples: quality.fullAO ? 8 : 4, denoiseRadius: 10
     });
     composer.addPass(base);
     const depth = () => base.beautyRenderTarget.depthTexture;
 
     let wet = null;
     if (condition.wet > 0 && quality.reflections !== false) {
-        wet = new DepthPass(camera, depth, WET, { uCameraWorld: { value: camera.matrixWorld }, uWet: { value: condition.wet }, uTime: { value: 0 } }, { STEPS: quality.fullAO ? 30 : 20 });
+        wet = new DepthPass(camera, depth, WET, { uCameraWorld: { value: camera.matrixWorld }, uWet: { value: condition.wet }, uTime: { value: 0 } }, { STEPS: quality.fullAO ? 30 : 16 });
         composer.addPass(wet);
     }
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), ...bloom));
@@ -226,7 +226,7 @@ export function createFilm({ renderer, scene, camera, quality, condition, bloom 
         uTime: { value: 0 }, uRain: { value: 0 }, uSpeed: { value: 0 }, uFade: { value: 1 },
         uLift: { value: new THREE.Vector3(...grade.lift) }, uGain: { value: new THREE.Vector3(...grade.gain) },
         uSaturation: { value: grade.saturation }, uContrast: { value: grade.contrast }, uVignette: { value: grade.vignette }
-    }, { TAPS: quality.fullAO ? 12 : 8 });
+    }, { TAPS: quality.fullAO ? 12 : 6 });
     composer.addPass(lens);
 
     const u = lens.material.uniforms;
