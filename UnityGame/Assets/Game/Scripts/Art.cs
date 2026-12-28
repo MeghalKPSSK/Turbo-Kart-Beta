@@ -30,7 +30,7 @@ namespace PMW
         public static Material Front(string name, float glow)
         {
             if (materials.TryGetValue(name, out var m)) return m;
-            m = new Material(Lit) { name = name, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); m.SetColor("_Emit", new Color(1, 1, 1, glow)); return materials[name] = m;
+            m = new Material(Lit) { name = name, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); if (name.StartsWith("f_")) { m.SetTexture("_Bump", Tex(name + "_nor_gl")); m.SetFloat("_BumpAmount", .9f); m.SetTexture("_Height", Tex(name + "_h")); m.SetFloat("_Parallax", .2f); } m.SetColor("_Emit", new Color(1, 1, 1, glow)); return materials[name] = m;
         }
 
         public static Model Load(string id)

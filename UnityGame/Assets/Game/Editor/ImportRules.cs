@@ -7,7 +7,7 @@ namespace PMW
         void OnPreprocessTexture()
         {
             if (!assetPath.Contains("Assets/Game/Resources/")) return;
-            var t = (TextureImporter)assetImporter; var data = assetPath.Contains("_nor_gl") || (assetPath.Contains("/car_") || assetPath.Contains("/traffic_"));
+            var t = (TextureImporter)assetImporter; var data = assetPath.Contains("_nor_gl") || assetPath.EndsWith("_h.png") || assetPath.Contains("road_decals") || (assetPath.Contains("/car_") || assetPath.Contains("/traffic_"));
             t.sRGBTexture = !data; t.anisoLevel = 8; t.mipmapEnabled = true; t.maxTextureSize = assetPath.Contains("shops") || assetPath.Contains("sky_") ? 4096 : 2048;
             if (assetPath.Contains("leaves") || assetPath.Contains("branches")) { t.alphaIsTransparency = true; t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = .4f; }
             if (assetPath.Contains("/UI/") || assetPath.Contains("/Title/")) { t.alphaIsTransparency = true; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; t.npotScale = TextureImporterNPOTScale.None; } if (assetPath.Contains("/card_")) { t.alphaIsTransparency = true; t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = .4f; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; } if (assetPath.Contains("/World/")) { t.maxTextureSize = 4096; t.npotScale = TextureImporterNPOTScale.None; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; }

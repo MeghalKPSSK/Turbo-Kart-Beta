@@ -27,7 +27,7 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, flame;
+        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, flame, dust; float dirt; public bool offRoad;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
@@ -48,7 +48,7 @@ namespace PMW
         void Effects()
         {
             var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
-            smoke = Fx.Smoke(spec.bike ? transform : transform, new Vector3(0, .2f, -spec.wheelbase / 2)); flame = Fx.Flame(transform, new Vector3(0, .38f, -spec.length / 2 - .05f));
+            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); flame = Fx.Flame(transform, new Vector3(0, .38f, -spec.length / 2 - .05f));
         }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
@@ -58,7 +58,8 @@ namespace PMW
             float dt = Time.fixedDeltaTime; Vector3 up = transform.up, f = transform.forward, right = transform.right, v = rb.linearVelocity; float m = spec.mass; rb.AddForce(Vector3.down * G, ForceMode.Acceleration); lastV = v;
             speed = Vector3.Dot(v, f); lateral = Vector3.Dot(v, right); var abs = v.magnitude; var flat = new Vector2(v.x, v.z).magnitude; slip = flat > 6 && speed > 0 ? Mathf.Atan2(lateral, Mathf.Max(.1f, speed)) : 0;
             // What the driver wants.
-            float drive = 0, stop = 0; reversing = false; if (brake > .05f && throttle > .05f) stop = brake; else if (brake > .05f) { if (speed > 1.2f) stop = brake; else { drive = -brake; reversing = true; } } else if (throttle > .05f) { if (speed < -1.2f) stop = throttle; else drive = throttle; } if (hold) { drive = 0; stop = 1; } else if (drive == 0 && stop == 0 && !boost && Mathf.Abs(speed) < 1.2f) stop = .4f; // parked cars stay parked braking = stop > .05f && (hold || brake > .05f || throttle > .05f);
+            float drive = 0, stop = 0; reversing = false; if (brake > .05f && throttle > .05f) stop = brake; else if (brake > .05f) { if (speed > 1.2f) stop = brake; else { drive = -brake; reversing = true; } } else if (throttle > .05f) { if (speed < -1.2f) stop = throttle; else drive = throttle; } if (hold) { drive = 0; stop = 1; } else if (drive == 0 && stop == 0 && !boost && Mathf.Abs(speed) < 1.2f) stop = .4f; // parked cars stay parked
+            braking = stop > .05f && (hold || brake > .05f || throttle > .05f);
             var want = boost && nitro > .002f && stop < .05f && !reversing && speed > -1 && !hold; if (want && !nitroOn) nitroTime = 0; nitroOn = want; if (want) { nitro = Mathf.Max(0, nitro - (.25f - .016f * spec.up[3]) * dt); nitroTime += dt; drive = 1; } else nitro = Mathf.Min(1, nitro + dt * (drifting ? .05f : speed > 25 ? .022f : .008f));
             var intent = handbrake && flat > 11 && speed > 0 && grounded >= 2; driftBlend += ((intent ? 1 : 0) - driftBlend) * Mathf.Min(1, (spec.bike ? (intent ? 5 : 3) : intent ? 7 : 4.5f) * dt); if (driftBlend < .004f) driftBlend = 0; var dr = driftBlend;
             var c = Mathf.Atan2(v.x, v.z); if (flat > 4) { var d = Mathf.Repeat(c - course + Mathf.PI, 2 * Mathf.PI) - Mathf.PI; courseRate += (Mathf.Clamp(d / dt, -4, 4) - courseRate) * Mathf.Min(1, dt * 30); } else courseRate *= .9f; course = c;
@@ -103,7 +104,8 @@ namespace PMW
         {
             var dt = Time.deltaTime; if (spec.bike) Lean(dt); else { for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3(wheels[i].localPosition.x, mount[i].y - spring[i], wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steerAngle * Mathf.Rad2Deg : 0, 0) * Quaternion.Euler(spin[i] % 360, 0, 0); }
             var a = transform.InverseTransformDirection(rb.linearVelocity - before) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a.z * -.18f, -3, 3), dt * 5); leanZ = Mathf.Lerp(leanZ, Mathf.Clamp(a.x * .2f, -4, 4), dt * 5); if (visual.childCount > 0) for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) t.localRotation = Quaternion.Euler(leanX, 0, leanZ); } }
-            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid ? 46 : 0; var q = flame.emission; q.rateOverTime = nitroOn ? 90 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
+            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid && !offRoad ? 46 : 0; var q = flame.emission; q.rateOverTime = nitroOn ? 90 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
+            var soil = 0; for (var i = 0; i < 4; i++) if (on[i] && hits[i].collider && hits[i].collider.gameObject.layer == Island.Soil) soil++; offRoad = soil >= 2; var fast = Mathf.Abs(speed); var u = dust.emission; u.rateOverTime = offRoad && fast > 5 ? Mathf.Min(70, fast * 1.6f + (skid ? 25 : 0)) : 0; if (offRoad && fast > 5) { dirt = Mathf.Min(1, dirt + fast * dt * .0011f); body.SetFloat("_Dirt", dirt); }
         }
         readonly List<float> hub = new(); Transform rider; float bank;
         /// A bike leans until the corner and gravity balance; the rider hangs off a little further.
@@ -119,7 +121,7 @@ namespace PMW
 
     public static class Fx
     {
-        static ParticleSystem sparks; static readonly Dictionary<string, Material> mats = new(); static Texture2D puff; [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { mats.Clear(); sparks = null; puff = null; }
+        static ParticleSystem sparks; static readonly Dictionary<string, Material> mats = new(); static Texture2D puff; [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { mats.Clear(); sparks = null; leaves = null; puff = null; }
         static Texture2D Puff() { if (puff) return puff; puff = new Texture2D(64, 64, TextureFormat.RGBA32, true); for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) { var r = new Vector2(x - 31.5f, y - 31.5f).magnitude / 32; var n = .7f + .3f * Mathf.PerlinNoise(x * .13f, y * .13f); puff.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(Mathf.Pow(Mathf.Clamp01(1 - r), 1.4f) * n))); } puff.Apply(); return puff; }
         public static Material Mat(string key, Color c, bool add, bool soft = false) { if (mats.TryGetValue(key, out var m)) return m; m = new Material(Resources.Load<Shader>("Shaders/PMWFx")); m.SetColor("_Color", c); if (soft) m.SetTexture("_MainTex", Puff()); m.SetFloat("_Dst", add ? 1 : 10); return mats[key] = m; }
         static ParticleSystem Make(string n, Transform t, Vector3 at, Material m) { var g = new GameObject(n); g.transform.SetParent(t, false); g.transform.localPosition = at; var p = g.AddComponent<ParticleSystem>(); p.Stop(); var r = g.GetComponent<ParticleSystemRenderer>(); r.material = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return p; }
@@ -127,6 +129,21 @@ namespace PMW
         {
             var p = Make("smoke", t, at, Mat("smoke", new Color(.86f, .82f, .78f, .3f), false, true)); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startLifetime = new(.8f, 1.7f); m.startSpeed = new(.4f, 1.6f); m.startSize = new(.8f, 1.5f); m.startRotation = new(0, 6.28f); m.maxParticles = 300; m.gravityModifier = -.03f; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(1.7f, .1f, .3f);
             var z = p.sizeOverLifetime; z.enabled = true; z.size = new(1, AnimationCurve.EaseInOut(0, .5f, 1, 3)); var c = p.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .15f), new GradientAlphaKey(0, 1) }); c.color = g; var e = p.emission; e.rateOverTime = 0; p.Play(); return p;
+        }
+        public static ParticleSystem Dust(Transform t, Vector3 at)
+        {
+            var p = Smoke(t, at); var r = p.GetComponent<ParticleSystemRenderer>(); r.material = Mat("dust", new Color(.62f, .52f, .38f, .34f), false, true); var m = p.main; m.startLifetime = new(1, 2.4f); m.startSize = new(1, 2.2f); m.startSpeed = new(.6f, 2.4f); m.gravityModifier = -.015f; return p;
+        }
+        static ParticleSystem leaves;
+        public static void Leaves(Vector3 at, int count)
+        {
+            if (!leaves) { leaves = Make("leaves", null, Vector3.zero, Mat("leaf", new Color(.3f, .4f, .12f, .95f), false)); var m = leaves.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.gravityModifier = .22f; m.maxParticles = 500; m.startLifetime = new(1.2f, 3.4f); m.startSize = new(.06f, .16f); m.startRotation = new(0, 6.28f); var e = leaves.emission; e.enabled = false; var o = leaves.rotationOverLifetime; o.enabled = true; o.z = new(-4, 4); var d = leaves.limitVelocityOverLifetime; d.enabled = true; d.dampen = .08f; d.limit = 2; leaves.Play(); }
+            for (var i = 0; i < count; i++) leaves.Emit(new ParticleSystem.EmitParams { position = at + Random.insideUnitSphere * 1.8f, velocity = Random.insideUnitSphere * 5 + Vector3.up * 2, startColor = Color.Lerp(new Color(.7f, 1, .5f), new Color(1.6f, 1.2f, .5f), Random.value) }, 1);
+        }
+        /// Specks drifting in the air round the camera; they only show where the light is.
+        public static void Motes(Transform cam)
+        {
+            var p = Make("motes", cam, new Vector3(0, 1, 9), Mat("mote", new Color(1, .95f, .8f, .22f), true, true)); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startLifetime = new(3, 7); m.startSpeed = new(.05f, .4f); m.startSize = new(.015f, .05f); m.maxParticles = 220; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(26, 9, 24); var c = p.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .3f), new GradientAlphaKey(0, 1) }); c.color = g; var e = p.emission; e.rateOverTime = 42; p.Play();
         }
         public static ParticleSystem Flame(Transform t, Vector3 at)
         {

@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -20,12 +20,13 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST; float _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST; float _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
         CBUFFER_END
-        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area);
+        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-        V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); return o; }
+        V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
+            o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); return o; }
         void clipped(V i) { if (_Cut > 0) clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut); }
         ENDHLSL
         Pass
@@ -44,6 +45,13 @@ Shader "PMW/Lit"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            // Parallax occlusion: walks the view ray down into the wall's relief, so windows sit back in it.
+            float2 relief(V i, float3 n, out float shade)
+            {
+                shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 80) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
+                float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((80 - away) / 25); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
+                const int steps = 12; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .62, saturate(t * 1.2) * saturate(last - h + .4)); return uv;
+            }
             float3 bump(V i, float3 n)
             {
                 float3 t = UnpackNormal(SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv)); t.xy *= _BumpAmount;
@@ -55,6 +63,7 @@ Shader "PMW/Lit"
             {
                 UNITY_SETUP_INSTANCE_ID(i); clipped(i);
                 float3 n = normalize(i.n); if (!front) n = -n;
+                float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
@@ -72,7 +81,7 @@ Shader "PMW/Lit"
                 }
                 else
                 {
-                    s.albedo = m.rgb * _Color.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    s.albedo = m.rgb * _Color.rgb * sunk; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
                     if (_Land > .5)     // the island: colour from its map, grain from the texture, bare rock where it is steep
                     {
                         float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb; float mean = max(SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, i.uv, 9).g, .02), away = saturate(distance(i.ws, _WorldSpaceCameraPos) / 220);
@@ -88,11 +97,16 @@ Shader "PMW/Lit"
                     if (_UseAlpha > .5) s.metallic = step(.8, m.a) * .55;
                     s.emission = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
                 }
+                if (_Dirt > 0)      // road dirt: thickest low down, thrown up behind the wheels
+                {
+                    float3 q = i.os; float spots = sin(q.z * 6 + sin(q.y * 9 + q.x * 4) * 1.6) * .5 + sin(q.x * 23 + q.z * 17 + sin(q.y * 31)) * .22 + .5; float mud = saturate(_Dirt * (saturate(1.15 - q.y * 1.05) * 1.1 + .25) * (.45 + spots * .8)); s.albedo = lerp(s.albedo, float3(.17, .135, .095), mud * .85); s.smoothness = lerp(s.smoothness, .12, mud); s.clearCoatMask *= 1 - mud; s.metallic *= 1 - mud;
+                }
                 InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;
                 half4 c = UniversalFragmentPBR(d, s);
-                if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * l.shadowAttenuation * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .35; }   // leaves let light through
-                c.rgb = MixFog(c.rgb, i.fog); return half4(c.rgb, 1);
+                if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * (l.shadowAttenuation * (pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .5 + saturate(-dot(n, l.direction)) * .34) + .05); }   // leaves let light through
+                c.rgb = MixFog(c.rgb, i.fog); { Light l = GetMainLight(); float air = 1 - exp(-distance(i.ws, _WorldSpaceCameraPos) * .00035); c.rgb += l.color * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 5) * air * .16; }     // haze lit up towards the sun
+                return half4(c.rgb, 1);
             }
             ENDHLSL
         }

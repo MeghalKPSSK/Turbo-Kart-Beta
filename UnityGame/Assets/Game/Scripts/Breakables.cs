@@ -1,0 +1,60 @@
+using System.Collections.Generic; using UnityEngine;
+namespace PMW
+{
+    /// Lamp posts and trees. A nudge makes them shiver; a hard enough hit takes them down, and they are back up when nobody is looking.
+    public class Breakables : MonoBehaviour
+    {
+        class Post { public Transform t; public Collider col; public bool lamp, down; public float need, size, shiver, since; public Vector3 at; public Quaternion rest; public Rigidbody rb; public Collider loose; }
+        static Breakables I; readonly Dictionary<(int, int), List<Post>> cells = new(); readonly List<Post> busy = new(); static Mesh lampMesh; static Material[] lampMats; const float Cell = 20;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; lampMesh = null; lampMats = null; }
+        static Breakables Me => I ? I : I = new GameObject("Breakables").AddComponent<Breakables>();
+        void Add(Post p) { var k = (Mathf.FloorToInt(p.at.x / Cell), Mathf.FloorToInt(p.at.z / Cell)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new(); l.Add(p); }
+
+        /// A street lamp whose arm reaches out over the road.
+        public static void Lamp(Vector3 at, Vector3 arm)
+        {
+            var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); s.Box(c.lamp, new(-.24f, 7.35f, 2), new(.24f, 7.42f, 2.6f)); lampMesh = s.Mesh(out lampMats); }
+            var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
+            Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 8.5f, size = 1, at = at, rest = g.transform.rotation });
+        }
+        /// A street tree with its own model. Some are young enough to go over, some are not.
+        public static void Tree(Transform t, float size) { var b = t.gameObject.AddComponent<BoxCollider>(); b.center = new(0, 1.5f / size, 0); b.size = new Vector3(.35f, 3, .35f) / size; Me.Add(new Post { t = t, col = b, need = Need(t.position, size), size = size, at = t.position, rest = t.rotation }); }
+        /// The speed, in metres a second, that fells a tree: two in three go somewhere between 55 and 130 km/h, the rest never.
+        public static float Need(Vector3 at, float size) { var h = Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f) * 43758.547f, 1); return h > .68f ? 1e9f : 15 + h * 30; }
+
+        /// Is the car about to run into something standing here, and how hard?
+        static bool Meets(Vehicle p, Vector3 at, float r, out float hard)
+        {
+            hard = 0; var v = p.rb.linearVelocity; var to = at - p.rb.position; if (Mathf.Abs(to.y) > 3.5f) return false; to.y = 0; var l = Quaternion.Inverse(p.rb.rotation) * to; var lv = Quaternion.Inverse(p.rb.rotation) * v * .035f; float x0 = Mathf.Min(l.x, l.x - lv.x), x1 = Mathf.Max(l.x, l.x - lv.x), z0 = Mathf.Min(l.z, l.z - lv.z), z1 = Mathf.Max(l.z, l.z - lv.z), w = p.spec.width / 2 + r, d = p.spec.length / 2 + r; if (x1 < -w || x0 > w || z1 < -d || z0 > d) return false;
+            v.y = 0; hard = Vector3.Dot(v, to.normalized); if (Mathf.Abs(l.x) < w * .8f) hard = Mathf.Max(hard, Mathf.Abs(Vector3.Dot(v, p.transform.forward)) * (Mathf.Sign(l.z) == Mathf.Sign(p.speed) ? 1 : 0)); return hard > 1;
+        }
+        void FixedUpdate()
+        {
+            var g = Game.I; if (!g || !g.player) return; var p = g.player; var me = p.rb.position; int a = Mathf.FloorToInt(me.x / Cell), b = Mathf.FloorToInt(me.z / Cell);
+            for (var i = a - 1; i <= a + 1; i++) for (var j = b - 1; j <= b + 1; j++) if (cells.TryGetValue((i, j), out var l)) foreach (var s in l) if (!s.down && Meets(p, s.at, .22f, out var hard)) { if (hard > s.need) Fell(p, s, hard); else if (hard > 3 && s.shiver < .05f) { s.shiver = Mathf.Min(1, hard / 12); s.since = Time.time; if (!busy.Contains(s)) busy.Add(s); if (!s.lamp) Fx.Leaves(s.at + Vector3.up * 2.5f, 8); } }
+            if (Island.I) Island.I.Strike(p, (Vector3 at, out float hard) => Meets(p, at, .3f, out hard));
+        }
+        void Fell(Vehicle p, Post s, float hard)
+        {
+            var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = Topple(s.t.gameObject, v, hard, s.lamp ? 90 : 260, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); Impact(p, s.at, hard, s.lamp);
+        }
+        /// What the crash does to the car, and what it looks like.
+        public static void Impact(Vehicle p, Vector3 at, float hard, bool lamp)
+        {
+            var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .9f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .4f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0015f : .004f)); Game.I.Shake(lamp ? .35f : .85f); var n = -v.normalized + Vector3.up; if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); } Stunts.Smash(lamp);
+        }
+        public static Rigidbody Topple(GameObject g, Vector3 v, float hard, float mass, float tall, float thick, out Collider c)
+        {
+            var k = g.AddComponent<CapsuleCollider>(); k.direction = 1; k.height = tall; k.radius = thick; k.center = new(0, tall / 2 + thick, 0); c = k; var rb = g.AddComponent<Rigidbody>(); rb.mass = mass; rb.angularDamping = .7f; rb.linearDamping = .15f; rb.interpolation = RigidbodyInterpolation.Interpolate; v.y = 0; rb.linearVelocity = v * .42f + Vector3.up * Mathf.Min(4.5f, hard * .09f); rb.angularVelocity = Vector3.Cross(Vector3.up, -v.normalized) * Mathf.Min(4, 1 + hard * .06f); return rb;
+        }
+        void Update()
+        {
+            for (var n = busy.Count - 1; n >= 0; n--)
+            {
+                var s = busy[n]; if (!s.down) { var t = Time.time - s.since; s.t.rotation = Quaternion.AngleAxis(Mathf.Sin(t * 26) * s.shiver * 4 * Mathf.Exp(-t * 4), s.rest * Vector3.right) * s.rest; if (t > 1.5f) { s.t.rotation = s.rest; s.shiver = 0; busy.RemoveAt(n); } continue; }
+                if (!Game.I.player || (s.at - Game.I.player.transform.position).sqrMagnitude < 300 * 300) continue; Destroy(s.rb); Destroy(s.loose); s.t.SetPositionAndRotation(s.at, s.rest); s.t.gameObject.layer = s.lamp ? 6 : 0; s.col.enabled = true; s.down = false; s.shiver = 0; busy.RemoveAt(n);
+            }
+        }
+        public delegate bool Test(Vector3 at, out float hard);
+    }
+}

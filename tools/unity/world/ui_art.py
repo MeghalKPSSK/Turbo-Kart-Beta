@@ -29,11 +29,12 @@ arrow('you', PINK)
 FULL, LINE = HERE / 'fonts/tabler-icons-filled.ttf', HERE / 'fonts/tabler-icons.ttf'; W = (255, 255, 255)
 ICONS = dict(street=(FULL, 0xf67a, ACID, INK), circuit=(FULL, 0xff03, (45, 211, 190), INK), drag=(FULL, 0xf707, (255, 138, 30), INK), offroad=(FULL, 0x1000a, (190, 130, 70), INK), boss=(FULL, 0x10462, PINK, INK), hospital=(FULL, 0x101ce, W, (222, 26, 36)), school=(FULL, 0x101cc, (88, 164, 255), INK),
     university=(LINE, 0xeff2, (150, 120, 255), INK), ground=(LINE, 0xee06, (90, 205, 100), INK), police=(FULL, 0xf69f, (40, 96, 235), W), fire=(LINE, 0xebe8, (226, 40, 32), W), garage=(FULL, 0x10442, W, INK), cars=(FULL, 0x1004c, W, INK), bikes=(FULL, 0x100f8, W, INK), fuel=(FULL, 0x100fa, (255, 200, 40), INK),
-    mall=(FULL, 0xfc3f, (255, 150, 200), INK), safe=(FULL, 0x102b3, W, (20, 140, 70)), photo=(FULL, 0xfa37, (176, 92, 240), W), port=(LINE, 0xeb76, (60, 140, 170), W), pin=(FULL, 0xf680, PINK, W))
+    mall=(FULL, 0xfc3f, (255, 150, 200), INK), safe=(FULL, 0x102b3, W, (20, 140, 70)), photo=(FULL, 0xfa37, (176, 92, 240), W), port=(LINE, 0xeb76, (60, 140, 170), W), pin=(FULL, 0xf680, PINK, W), ramp=(FULL, 0, ACID, INK))
 for i, (name, (font, code, bg, fg)) in enumerate(ICONS.items()):
     B = 256; r = random.Random(40 + i); turn = r.uniform(-.12, .12); blob = lambda rad, j: [(B / 2 + rad * f * math.cos(a), B / 2 + rad * f * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40, endpoint=False) for f in [((abs(math.cos(a - turn)) ** 5 + abs(math.sin(a - turn)) ** 5) ** (-1 / 5)) * (1 + r.uniform(-j, j))]]
     im = Image.new('RGBA', (B, B), (0, 0, 0, 0)); sh = Image.new('L', (B, B)); ImageDraw.Draw(sh).polygon([(x + 5, y + 9) for x, y in blob(98, .02)], fill=150); im.paste(Image.new('RGBA', (B, B), (0, 0, 0, 255)), (0, 0), sh.filter(ImageFilter.GaussianBlur(4))); d = ImageDraw.Draw(im); d.polygon(blob(100, .025), fill=(*INK, 255)); d.polygon(blob(91, .02), fill=(250, 246, 236, 255)); d.polygon(blob(83, .02), fill=(*bg, 255))
     if name == 'hospital': d.rectangle([B / 2 - 17, B / 2 - 52, B / 2 + 17, B / 2 + 52], fill=(*fg, 255)); d.rectangle([B / 2 - 52, B / 2 - 17, B / 2 + 52, B / 2 + 17], fill=(*fg, 255))
+    elif name == 'ramp': d.polygon([(60, 176), (120, 160), (164, 124), (192, 76), (192, 176)], fill=(*fg, 255))
     else: d.text((B / 2, B / 2), chr(code), font=ImageFont.truetype(str(font), 122), fill=(*fg, 255), anchor='mm', stroke_width=3 if font == LINE else 0, stroke_fill=(*fg, 255)); im.resize((128, 128), Image.LANCZOS).save(OUT / 'icons' / f'{name}.png')
 sheet = Image.new('RGB', (1400, 760), (84, 112, 90)); x = y = 10
 for f in sorted((OUT / 'icons').glob('*.png')): i = Image.open(f); sheet.paste(i, (x, y), i); x += 136; (x, y) = (10, y + 136) if x > 1260 else (x, y)

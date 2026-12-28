@@ -28,13 +28,14 @@ namespace PMW
         // The torn-paper one
         Text speed, gear, unit; readonly Image[] revs = new Image[Bars], nitro = new Image[12]; RectTransform tile, dash; float lastGear, kick; Vector2 dashAt;
         // Words
-        Text title, goal; Image titlePaper, goalPaper; Color titleInk, titleBack, goalBack; CanvasGroup helpGroup; string said = "-"; float titleAt = -9;
+        Text title, goal, stunt, rep; Image stuntPaper; Color stuntInk, stuntBack; int shown = -1; Image titlePaper, goalPaper; Color titleInk, titleBack, goalBack; CanvasGroup helpGroup; string said = "-"; float titleAt = -9;
 
         void Awake() { canvas = Ui.Canvas(gameObject, 10); Build(); }
         void Build()
         {
             built = Options.Skin * 2 + Options.Miles; skin = Skins.Now; rebel = skin.id == "rebel"; if (all) { all.gameObject.SetActive(false); Destroy(all.gameObject); } icons.Clear(); fills.Clear(); hands.Clear(); words.Clear(); digits.Clear(); all = Ui.Fill(transform, "Hud"); Map(); if (rebel) Torn(); else Gauge();
             goal = Tag(all, "black", Ui.Acid, "-", 28, new(.5f, 1), new(0, -58), -1); goalPaper = goal.transform.parent.GetComponent<Image>(); title = Tag(all, "pink", Ui.Ink, said, rebel ? 58 : 44, new(.5f, 0), new(0, 170), -2.5f, true); titlePaper = title.transform.parent.GetComponent<Image>(); titleInk = title.color; titleBack = titlePaper.color;
+            stunt = Tag(all, "yellow", Ui.Ink, "-", rebel ? 40 : 32, new(.5f, 1), new(0, -132), 1.5f, true); stuntPaper = stunt.transform.parent.GetComponent<Image>(); stuntInk = stunt.color; stuntBack = stuntPaper.color; rep = Tag(all, "black", Ui.Paper, "REP 0", rebel ? 26 : 20, new(1, 1), new(-130, -46), 1.5f); shown = -1;
             var bar = Ui.Box(all, "Help", new(.5f, 0), new(0, 44), new(10, 10)); helpGroup = bar.gameObject.AddComponent<CanvasGroup>(); const string keys = "W A S D  drive    SPACE  drift    SHIFT  nitro    R  back on road    P  self-drive    M  map    ESC  menu"; if (rebel) Ui.Strip(bar, "tape", keys, Ui.Typed, 24, Ui.Ink, Mid, Vector2.zero, .6f); else Tag(bar, "", Color.white, keys, 20, Mid, Vector2.zero, 0); helpGroup.alpha = Time.timeSinceLevelLoad > 40 ? 0 : 1;
         }
         /// Words on a label: torn paper for the rebel look, a plain plate for the others.
@@ -104,6 +105,7 @@ namespace PMW
             line.points.Clear(); if (World.Waypoint != null && World.Way.Count > 1) { var i = Mathf.Min(World.Done, World.Way.Count - 2); line.points.Add(To(World.Beside(me, World.Way[i], World.Way[i + 1]))); for (var n = i + 1; n < World.Way.Count; n++) { var q = To(World.Way[n]); line.points.Add(q); if (q.magnitude > 360) break; } } line.SetVerticesDirty();
             foreach (var (icon, place) in icons) Pin(icon, World.ToGame(new(place.x, place.y)), me, scale, false, turn);
             var to = World.Waypoint; if (to != null) { var at = World.ToGame(to.Value); Pin(pin, at, me, scale, true, turn); if (World.Arrived) { Say("You are here"); World.Go(null); } else Ui.Refit(goal, $"{World.Hint}      {(World.WaypointName ?? "Waypoint").ToUpperInvariant()}  {Options.Far(World.Remaining)}"); } else pin.gameObject.SetActive(false); goalPaper.gameObject.SetActive(World.Waypoint != null && !choosing);
+            var st = Stunts.I; if (st) { var live = st.Live != ""; var age = Time.unscaledTime - st.LastAt; var vis = choosing ? 0 : live ? 1 : Mathf.Clamp01(2.6f - age); if (vis > 0) Ui.Refit(stunt, live ? st.Live : st.Last); stuntPaper.color = new Color(stuntBack.r, stuntBack.g, stuntBack.b, stuntBack.a * vis); stunt.color = new Color(stuntInk.r, stuntInk.g, stuntInk.b, vis); stuntPaper.transform.localScale = Vector3.one * (live ? 1 : 1 + .35f * Mathf.Exp(-age * 12)); if (shown != Stunts.Rep) { shown = Stunts.Rep; Ui.Refit(rep, $"REP {shown:N0}"); } }
             Ui.Refit(area, World.Area(World.ToMap(me)).ToUpperInvariant(), rebel ? 200 : 0); var show = choosing ? 0 : Mathf.Clamp01(2.4f - (Time.unscaledTime - titleAt)); titlePaper.color = new Color(titleBack.r, titleBack.g, titleBack.b, titleBack.a * show); title.color = new Color(titleInk.r, titleInk.g, titleInk.b, show); titlePaper.transform.localScale = Vector3.one * (1 + (rebel ? .5f : .08f) * Mathf.Exp(-(Time.unscaledTime - titleAt) * 14)); if (Time.timeSinceLevelLoad > 40) helpGroup.alpha = Mathf.MoveTowards(helpGroup.alpha, 0, dt); helpGroup.gameObject.SetActive(!choosing);
         }
     }

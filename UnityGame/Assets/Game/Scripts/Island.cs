@@ -28,19 +28,20 @@ namespace PMW
         public static Vector3 Along(int k) { var r = Roads[owner[k]]; int a = Mathf.Max(k - 1, r.start), b = Mathf.Min(k + 1, r.start + r.count - 1); return (P[b] - P[a]).normalized; }
 
         // ------------------------------------------------------------------ tiles
-        const int Cells = 50; class Tile { public int i, j; public Vector3 mid; public GameObject far, near, hard, wood; public bool built, wet; public readonly List<int> roads = new(), houses = new(), trees = new(), sites = new(); }
-        Tile[,] tiles; int TX, TZ; float Size => Cells * head.step; Material ground, sea, dirt, gravel, asphalt, tile, wall; Material[] cards, paints, tins; City city; static readonly string[] Kinds = { "tree_round", "tree_tall", "tree_island" }; static readonly float[] Tall = { 4.19f, 7.45f, 4.07f }, Grow = { 1.9f, 1.6f, 1.9f };
+        public const int Soil = 10; const int Cells = 50; class Tile { public int i, j; public Vector3 mid; public GameObject far, near, hard, wood; public bool built, wet; public readonly List<int> roads = new(), houses = new(), trees = new(), sites = new(); }
+        Tile[,] tiles; int TX, TZ; float Size => Cells * head.step; static Material wornMat; public static Material Worn { get { if (!wornMat) { wornMat = new Material(Resources.Load<Shader>("Shaders/PMWDecal")); wornMat.SetTexture("_MainTex", Art.Tex("road_decals")); } return wornMat; } }
+        Material worn, ground, sea, dirt, gravel, asphalt, tile, wall; Material[] cards, paints, tins; City city; static readonly string[] Kinds = { "tree_round", "tree_tall", "tree_island" }; static readonly float[] Tall = { 4.19f, 7.45f, 4.07f }, Grow = { 1.9f, 1.6f, 1.9f };
         readonly List<CapsuleCollider> trunks = new(); readonly List<(Transform t, int kind)> real = new(); float lookAt; readonly List<(float d, int k)> close = new();
 
         public void Generate(City c)
         {
             I = this; city = c; asphalt = c.asphalt; ground = new Material(Art.Surface("grass", Color.white, .3f, .08f, 1)) { name = "land" }; ground.SetFloat("_Land", 1); ground.SetTexture("_Area", Resources.Load<Texture2D>("World/ground")); float w = World.Size.x, h = World.Size.y, m = World.Metres; ground.SetVector("_AreaST", new Vector4(1 / (m * w), 1 / (m * h), World.CityAt.x / w, 1 - World.CityAt.y / h));
-            sea = new Material(Art.Plain("sea0", new Color(.05f, .2f, .27f), .93f)); sea.SetTexture("_Bump", Art.Tex("concrete_nor_gl")); sea.SetFloat("_BumpAmount", .3f); sea.SetFloat("_Scale", .035f); dirt = Art.Surface("concrete", new Color(.62f, .47f, .32f), .3f, .1f, 1, .6f); gravel = Art.Surface("concrete", new Color(.5f, .47f, .42f), .5f, .1f, 1, .3f); tile = Art.Surface("concrete", new Color(.62f, .27f, .18f), .5f, .2f, .6f); wall = Art.Surface("plaster", new Color(.92f, .88f, .8f), .25f, .2f, .5f);
+            sea = new Material(Resources.Load<Shader>("Shaders/PMWWater")); sea.SetTexture("_Bump", Art.Tex("waves_nor_gl")); worn = Worn; dirt = Art.Surface("concrete", new Color(.62f, .47f, .32f), .3f, .1f, 1, .6f); gravel = Art.Surface("concrete", new Color(.5f, .47f, .42f), .5f, .1f, 1, .3f); tile = Art.Surface("concrete", new Color(.62f, .27f, .18f), .5f, .2f, .6f); wall = Art.Surface("plaster", new Color(.92f, .88f, .8f), .25f, .2f, .5f);
             paints = new Material[5]; tins = new Material[6]; for (var k = 0; k < 6; k++) tins[k] = Art.Plain("tin" + k, new[] { new Color(.62f, .16f, .1f), new(.1f, .3f, .5f), new(.72f, .6f, .16f), new(.16f, .4f, .27f), new(.8f, .8f, .78f), new(.75f, .36f, .1f) }[k], .45f, .2f); for (var k = 0; k < 5; k++) paints[k] = Art.Surface("plaster", new[] { new Color(.95f, .9f, .8f), new(.9f, .72f, .58f), new(.72f, .8f, .84f), new(.94f, .84f, .6f), new(.8f, .55f, .45f) }[k], .25f, .2f, .5f);
             cards = new Material[3]; for (var k = 0; k < 3; k++) { cards[k] = new Material(Art.Lit) { name = "card" + k }; cards[k].SetTexture("_MainTex", Art.Tex("card_" + Kinds[k])); cards[k].SetFloat("_Cut", .4f); cards[k].SetFloat("_Smooth", .1f); cards[k].SetColor("_Color", new Color(1.05f, 1, .82f)); }
             TX = Mathf.CeilToInt((head.width - 1f) / Cells); TZ = Mathf.CeilToInt((head.height - 1f) / Cells); tiles = new Tile[TX, TZ]; for (var i = 0; i < TX; i++) for (var j = 0; j < TZ; j++) { var t = tiles[i, j] = new Tile { i = i, j = j, mid = new(head.x0 + (i + .5f) * Size, 0, head.z0 + (j + .5f) * Size), wet = true }; for (var a = 0; a <= Cells && t.wet; a += 2) for (var b = 0; b <= Cells; b += 2) if (Cell(i * Cells + a, j * Cells + b) > -3) { t.wet = false; break; } }
             foreach (var r in Roads) for (var k = r.start; k < r.start + r.count - 1; k++) At((P[k] + P[k + 1]) / 2).roads.Add(k); for (var k = 0; k < head.buildings; k++) At(new(houses[k * 10], 0, houses[k * 10 + 1])).houses.Add(k); for (var k = 0; k < head.trees; k++) At(new(trees[k * 4], 0, trees[k * 4 + 2])).trees.Add(k); for (var k = 0; k < Sites.Length; k++) At(new(Sites[k].x, 0, Sites[k].z)).sites.Add(k);
-            var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
+            var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); Ramps(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
         }
         Tile At(Vector3 p) => tiles[Mathf.Clamp(Mathf.FloorToInt((p.x - head.x0) / Size), 0, TX - 1), Mathf.Clamp(Mathf.FloorToInt((p.z - head.z0) / Size), 0, TZ - 1)];
         IEnumerable<Tile> Round(Vector3 p, int n) { var c = At(p); for (var r = 0; r <= n; r++) for (var i = c.i - r; i <= c.i + r; i++) for (var j = c.j - r; j <= c.j + r; j++) if (Mathf.Max(Mathf.Abs(i - c.i), Mathf.Abs(j - c.j)) == r && i >= 0 && j >= 0 && i < TX && j < TZ) yield return tiles[i, j]; }
@@ -56,17 +57,31 @@ namespace PMW
             if (!Game.I || !Game.I.player) return; var me = Game.I.player.transform.position; var mine = At(me); if (!mine.hard) { Raise(mine); Firm(mine); } if (Time.unscaledTime < lookAt) return; lookAt = Time.unscaledTime + .15f;
             foreach (var t in Round(me + Game.I.player.rb.linearVelocity * 2, 1)) if (!t.hard) { Raise(t); Firm(t); break; }
             foreach (var t in tiles) { var d = Mathf.Max(Mathf.Abs(t.mid.x - me.x), Mathf.Abs(t.mid.z - me.z)) / Size; if (d > 2.6f && t.hard) { Destroy(t.near.GetComponent<MeshFilter>().sharedMesh); Destroy(t.near); Destroy(t.hard); t.near = t.hard = null; if (t.far) t.far.SetActive(true); } if (t.wood) { var on = d < 4; if (t.wood.activeSelf != on) t.wood.SetActive(on); } }
-            Trunks(me);
+            Trunks(me); Regrow(me);
         }
         /// The trees you could hit are solid, and the closest few are the real thing rather than a picture.
         void Trunks(Vector3 me)
         {
-            close.Clear(); if (Out(me.x, me.z) > 20) foreach (var t in Round(me, 1)) if (Mathf.Abs(t.mid.x - me.x) < Size / 2 + 70 && Mathf.Abs(t.mid.z - me.z) < Size / 2 + 70) foreach (var k in t.trees) { float x = trees[k * 4] - me.x, z = trees[k * 4 + 2] - me.z, d = x * x + z * z; if (d < 4900) close.Add((d, k)); } close.Sort((a, b) => a.d.CompareTo(b.d));
+            close.Clear(); if (Out(me.x, me.z) > 20) foreach (var t in Round(me, 1)) if (Mathf.Abs(t.mid.x - me.x) < Size / 2 + 70 && Mathf.Abs(t.mid.z - me.z) < Size / 2 + 70) foreach (var k in t.trees) { if (fallen.ContainsKey(k)) continue; float x = trees[k * 4] - me.x, z = trees[k * 4 + 2] - me.z, d = x * x + z * z; if (d < 4900) close.Add((d, k)); } close.Sort((a, b) => a.d.CompareTo(b.d));
             while (trunks.Count < 40) { var g = new GameObject("trunk"); g.transform.SetParent(transform, false); var c = g.AddComponent<CapsuleCollider>(); c.radius = .32f; c.height = 6; c.center = new(0, 2, 0); trunks.Add(c); }
             for (var n = 0; n < trunks.Count; n++) { var on = n < close.Count; if (trunks[n].gameObject.activeSelf != on) trunks[n].gameObject.SetActive(on); if (on) { var p = Tree(close[n].k); if (trunks[n].transform.position != p) trunks[n].transform.position = p; } }
             if (real.Count == 0) for (var n = 0; n < 24; n++) { var g = Art.Build(Kinds[n % 3] + "_far", transform, null, null, 6); g.SetActive(false); real.Add((g.transform, n % 3)); }
             var used = new int[3]; for (var n = 0; n < Mathf.Min(close.Count, 40); n++) { var k = close[n].k; Shape(k, out var kind, out var size, out var turn); if (used[kind] >= 8) continue; var g = real[used[kind]++ * 3 + kind].t; g.gameObject.SetActive(true); g.SetPositionAndRotation(Tree(k), Quaternion.Euler(0, turn, 0)); g.localScale = Vector3.one * size; } for (var kind = 0; kind < 3; kind++) for (var n = used[kind]; n < 8; n++) real[n * 3 + kind].t.gameObject.SetActive(false);
         }
+        // ------------------------------------------------------------------ trees that come down
+        readonly Dictionary<int, GameObject> fallen = new(); readonly List<int> back = new();
+        public void Strike(Vehicle p, Breakables.Test meets)
+        {
+            for (var n = 0; n < close.Count && n < 24; n++) { var k = close[n].k; if (fallen.ContainsKey(k)) continue; var at = Tree(k); if (!meets(at, out var hard) || hard < Breakables.Need(at, 1)) continue; Fell(p, k, at, hard); return; }
+        }
+        void Fell(Vehicle p, int k, Vector3 at, float hard)
+        {
+            Shape(k, out var kind, out var size, out var turn); foreach (var c in trunks) if ((c.transform.position - at).sqrMagnitude < .1f) c.gameObject.SetActive(false); foreach (var (t, _) in real) if ((t.position - at).sqrMagnitude < .1f) t.gameObject.SetActive(false); Hide(k, true);
+            var g = Art.Build(Kinds[kind] + "_far", transform, null, null, 2); g.transform.SetPositionAndRotation(at, Quaternion.Euler(0, turn, 0)); g.transform.localScale = Vector3.one * size; Breakables.Topple(g, p.rb.linearVelocity, hard, 300, 5 / size, .3f / size, out _); fallen[k] = g; Breakables.Impact(p, at, hard, false);
+        }
+        /// Folds a tree's picture away, or puts it back.
+        void Hide(int k, bool gone) { var t = At(new(trees[k * 4], 0, trees[k * 4 + 2])); if (!t.wood) return; var m = t.wood.GetComponent<MeshFilter>().sharedMesh; var v = m.vertices; var i = t.trees.IndexOf(k) * 16; if (gone) { for (var q = 0; q < 16; q++) v[i + q] = Vector3.zero + Vector3.down * 90; } else { var s = new Sheet(); Card(s, k); var w = s.Mesh(out _); w.vertices.CopyTo(v, i); Destroy(w); } m.vertices = v; }
+        void Regrow(Vector3 me) { if (fallen.Count == 0) return; back.Clear(); foreach (var (k, _) in fallen) if ((Tree(k) - me).sqrMagnitude > 350 * 350) back.Add(k); foreach (var k in back) { Destroy(fallen[k]); fallen.Remove(k); Hide(k, false); } }
         static Vector3 Tree(int k) => new(trees[k * 4], trees[k * 4 + 1] - .1f, trees[k * 4 + 2]);
         static void Shape(int k, out int kind, out float size, out float turn) { var v = trees[k * 4 + 3]; kind = Mathf.Clamp((int)v, 0, 2); var f = v - kind; size = Grow[kind] * (.75f + f * .6f); turn = f * 3600 % 360; }
 
@@ -94,7 +109,7 @@ namespace PMW
         /// Makes a tile solid, and its land fine.
         void Firm(Tile t)
         {
-            var m = Land(t, 1); t.near = Show($"Near {t.i},{t.j}", m, ground, true); t.near.AddComponent<MeshCollider>().sharedMesh = m; if (t.far) t.far.SetActive(false); t.hard = new GameObject($"Solid {t.i},{t.j}"); t.hard.transform.SetParent(transform, false);
+            var m = Land(t, 1); t.near = Show($"Near {t.i},{t.j}", m, ground, true); t.near.layer = Soil; t.near.AddComponent<MeshCollider>().sharedMesh = m; if (t.far) t.far.SetActive(false); t.hard = new GameObject($"Solid {t.i},{t.j}"); t.hard.transform.SetParent(transform, false);
             if (t.roads.Count > 0) { var s = new Sheet(); foreach (var k in t.roads) Bed(s, k); var q = s.Mesh(out _); t.hard.AddComponent<MeshCollider>().sharedMesh = q; }
             foreach (var k in t.houses) { var o = k * 10; var kind = (int)houses[o + 6]; var h = kind == 3 ? 5 : houses[o + 5]; var g = new GameObject("house"); g.transform.SetParent(t.hard.transform, false); g.transform.SetPositionAndRotation(new(houses[o], houses[o + 8] + h / 2, houses[o + 1]), Quaternion.Euler(0, houses[o + 2] * Mathf.Rad2Deg, 0)); g.AddComponent<BoxCollider>().size = new(houses[o + 3], h + 4, houses[o + 4]); }
         }
@@ -122,7 +137,7 @@ namespace PMW
             void Smooth(Material m, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 n0, Vector3 n1) { int q0 = s.Vertex(p0, n0, new(p0.x, p0.z)), q1 = s.Vertex(p1, n1, new(p1.x, p1.z)), q2 = s.Vertex(p2, n1, new(p2.x, p2.z)), q3 = s.Vertex(p3, n0, new(p3.x, p3.z)); s.Tri(m, q0, q1, q2); s.Tri(m, q0, q2, q3); }
             if (bridge) { var u = Vector3.down * 1.3f; s.Quad(city.kerb, a + u, b + u, b, a); s.Quad(city.kerb, d, c, c + u, d + u); s.Quad(city.kerb, d + u, c + u, b + u, a + u); s.Quad(city.kerb, a, b, b + u, a + u); s.Quad(city.kerb, d + u, c + u, c, d); if ((k - r.start) % 5 == 0) { var g = Height(P[k].x, P[k].z); Block(s, city.kerb, new(P[k].x, 0, P[k].z), Along(k), w * .7f, .9f, Mathf.Min(g, 0) - 3, P[k].y - 1); } }
             else if ((flag[k] & 16) != 0 && !Free(k)) { Strip(s, asphalt, Edge(k, -w - 7, -.09f), Edge(j, -w - 7, -.09f), Edge(j, -w, -.05f), Edge(k, -w, -.05f)); Strip(s, asphalt, Edge(k, w, -.05f), Edge(j, w, -.05f), Edge(j, w + 7, -.09f), Edge(k, w + 7, -.09f)); }
-            else if ((flag[k] & 16) != 0) { const float walk = 6.5f; Vector3 u = Vector3.up * .1f; for (var q = -1; q <= 1; q += 2) { Vector3 p0 = Edge(k, q * w), p1 = Edge(j, q * w), p2 = Edge(j, q * (w + walk)), p3 = Edge(k, q * (w + walk)), d0 = Edge(k, q * (w + walk + 5), -.12f), d1 = Edge(j, q * (w + walk + 5), -.12f); if (q < 0) { (p0, p1, p2, p3) = (p1, p0, p3, p2); (d0, d1) = (d1, d0); } s.Quad(city.kerb, p1, p0, p0 + u, p1 + u); s.Quad(city.kerb, p0, p1, p1 + u, p0 + u); Strip(s, city.pavement, p0 + u, p1 + u, p2 + u, p3 + u); Strip(s, ground, p3 + u, p2 + u, d1, d0); } if (k % 5 == 0 && (flag[k] & 1) != 0) { var q = k % 2 * 2 - 1; Vector3 b0 = Edge(k, q * (w + 1)), arm = (Edge(k, 0) - b0).normalized * 2.6f; arm.y = 0; s.Box(city.pole, b0 - new Vector3(.09f, 0, .09f), b0 + new Vector3(.09f, 7.6f, .09f)); var e = b0 + arm + Vector3.up * 7.5f; var lo = Vector3.Min(b0 + Vector3.up * 7.5f, e) - Vector3.one * .05f; var hi = Vector3.Max(b0 + Vector3.up * 7.5f, e) + Vector3.one * .05f; s.Box(city.pole, lo, hi); s.Box(city.lamp, e - new Vector3(.3f, .14f, .3f), e + new Vector3(.3f, -.04f, .3f)); } }
+            else if ((flag[k] & 16) != 0) { const float walk = 6.5f; Vector3 u = Vector3.up * .1f; for (var q = -1; q <= 1; q += 2) { Vector3 p0 = Edge(k, q * w), p1 = Edge(j, q * w), p2 = Edge(j, q * (w + walk)), p3 = Edge(k, q * (w + walk)), d0 = Edge(k, q * (w + walk + 5), -.12f), d1 = Edge(j, q * (w + walk + 5), -.12f); if (q < 0) { (p0, p1, p2, p3) = (p1, p0, p3, p2); (d0, d1) = (d1, d0); } s.Quad(city.kerb, p1, p0, p0 + u, p1 + u); s.Quad(city.kerb, p0, p1, p1 + u, p0 + u); Strip(s, city.pavement, p0 + u, p1 + u, p2 + u, p3 + u); Strip(s, ground, p3 + u, p2 + u, d1, d0); } if (k % 5 == 0 && (flag[k] & 1) != 0) { var q = k % 2 * 2 - 1; var foot = Edge(k, q * (w + 1)); Breakables.Lamp(foot, Edge(k, 0) - foot); } }
             else { const float grit = 2.2f; var dip = -.26f * grit / Verge; Vector3 l0 = Edge(k, -w - grit, dip), l1 = Edge(j, -w - grit, dip), r0 = Edge(k, w + grit, dip), r1 = Edge(j, w + grit, dip); Strip(s, side, l0, l1, b, a); Strip(s, side, d, c, r1, r0); Strip(s, ground, Edge(k, -w - Verge, -.26f), Edge(j, -w - Verge, -.26f), l1, l0); Strip(s, ground, r0, r1, Edge(j, w + Verge, -.26f), Edge(k, w + Verge, -.26f)); }
             var paint = (flag[k] & flag[j] & 1) != 0; void Line(Material m, float x, float wide, float t0 = 0, float t1 = 1) { Vector3 p = Edge(k, x - wide / 2, .012f), q = Edge(j, x - wide / 2, .012f), e = Edge(j, x + wide / 2, .012f), f = Edge(k, x + wide / 2, .012f); s.Quad(m, Vector3.Lerp(p, q, t0), Vector3.Lerp(p, q, t1), Vector3.Lerp(f, e, t1), Vector3.Lerp(f, e, t0)); }
             if (paint && r.kind > 0)
@@ -130,7 +145,33 @@ namespace PMW
                 if (r.kind == 5) { for (var q = -1; q <= 1; q += 2) for (var n = 0; n < 4; n++) Line((k * 4 + n) % 2 == 0 ? city.red0 : city.white, q * (w - .5f), 1, n / 4f, (n + 1) / 4f); if (k % 2 == 0) Line(city.white, 0, .14f, 0, .5f); }
                 else { Line(city.white, -w + .45f, .15f); Line(city.white, w - .45f, .15f); if (r.kind == 1) Line(city.yellow, 0, .16f, 0, .45f); else { Line(city.yellow, -.16f, .13f); Line(city.yellow, .16f, .13f); } if (r.kind == 4) { Line(city.white, -w / 2, .14f, 0, .4f); Line(city.white, w / 2, .14f, 0, .4f); } }
             }
+            // Wear: cracks, patches, oil, and rubber where people brake for a junction.
+            if (r.kind > 0 && !bridge)
+            {
+                var h = (k * 7919 + 13) % 101; if (h < 42 || !paint) { var cell = !paint ? k % 2 == 0 ? 4 : h % 4 : h < 5 ? (flag[k] & 16) != 0 ? 5 : 3 : new[] { 0, 1, 2, 3, 6, 7, 0, 7 }[h % 8]; float wide = cell == 4 ? 2.1f : cell == 5 ? 1.5f : 2.6f + h % 5 * .5f, mid = ((h * 37) % 100 / 100f - .5f) * (r.width - wide - 1), t1 = cell == 4 ? 1 : wide / Mathf.Max(6, r.step); Wear(s, Vector3.Lerp(Edge(k, mid - wide / 2, .015f), Edge(j, mid - wide / 2, .015f), 0), Vector3.Lerp(Edge(k, mid - wide / 2, .015f), Edge(j, mid - wide / 2, .015f), t1), Vector3.Lerp(Edge(k, mid + wide / 2, .015f), Edge(j, mid + wide / 2, .015f), t1), Edge(k, mid + wide / 2, .015f), cell); }
+            }
             for (var q = 0; q < 2; q++) if ((flag[k] & flag[j] & (q == 0 ? 4 : 8)) != 0) { var e = (q == 0 ? -1 : 1) * (w + .3f); Vector3 p = Edge(k, e), n = Edge(j, e), lo = Vector3.up * .42f, hi = Vector3.up * .82f; for (var beam = 0; beam < 2; beam++) { lo = Vector3.up * (.34f + beam * .34f); hi = lo + Vector3.up * .24f; s.Quad(city.metal, p + lo, p + hi, n + hi, n + lo); s.Quad(city.metal, n + lo, n + hi, p + hi, p + lo); } for (var t = 0; t < 2; t++) { var o = Vector3.Lerp(p, n, t * .5f); s.Box(city.pole, o - new Vector3(.06f, .3f, .06f), o + new Vector3(.06f, .96f, .06f)); } }
+        }
+        /// One of the eight kinds of road wear, on four corners.
+        public static void Wear(Sheet s, Vector3 a, Vector3 b, Vector3 c, Vector3 d, int cell) { float u = cell % 4 * .25f + .004f, v = cell < 4 ? .504f : .004f; s.Quad(Worn, a, b, c, d, new(u, v), new(u, v + .492f), new(u + .242f, v + .492f), new(u + .242f, v)); }
+
+        // ------------------------------------------------------------------ ramps, out where there is room to land
+        void Ramps()
+        {
+            var made = 0; var last = Vector3.one * 1e6f; var s = new Sheet(); Material a = Art.Plain("gantry2", Ui.Acid, .4f), b = Art.Plain("gantry0", Ui.Ink, .4f), wood = Art.Surface("concrete", new Color(.55f, .4f, .26f), .4f, .2f, .6f);
+            foreach (var r in Roads)
+            {
+                if (r.kind != 0 && r.kind != 4 && r.kind != 2) continue; for (var k = r.start + 14; k < r.start + r.count - 16 && made < 24; k++)
+                {
+                    if (Out(P[k].x, P[k].z) < 500 || (P[k] - last).sqrMagnitude < 520 * 520 || (flag[k] & 31) != 1) continue; var f = P[k + 6] - P[k]; f.y = 0; f.Normalize(); var n = new Vector3(f.z, 0, -f.x); var at = P[k] + n * (r.width / 2 + 17); var good = true; var y = Height(at.x, at.z);
+                    for (var d = -40f; d <= 130 && good; d += 10) for (var e = -4; e <= 4 && good; e += 4) { var q = at + f * d + n * e; var h = Height(q.x, q.z) - y; if (h < 1.5f && Height(q.x, q.z) < 1 || Mathf.Abs(h) > (d < 16 ? 1.1f : 1.2f + d * .06f)) good = false; } if (!good) continue;
+                    foreach (var t in Round(at, 1)) { foreach (var w in t.trees) { var o = Tree(w) - at; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, n); if (Mathf.Abs(x) < 7 && z > -40 && z < 110) { good = false; break; } } foreach (var w in t.houses) if ((new Vector3(houses[w * 10], at.y, houses[w * 10 + 1]) - at).sqrMagnitude < 130 * 130) { good = false; break; } if (!good) break; } if (!good) continue;
+                    foreach (var w in Sites) if ((new Vector3(w.x, at.y, w.z) - at).sqrMagnitude < 130 * 130) good = false; if (!good) continue;
+                    made++; last = P[k]; const float half = 3.6f, len = 15, tall = 2.7f; Vector3 C(float x, float z, float up) { var q = at + n * x + f * (z - len); q.y = Height(q.x, q.z) + up; return q; } const int parts = 10; for (var i = 0; i < parts; i++) { float z0 = len * i / parts, z1 = len * (i + 1) / parts, h0 = tall * Mathf.Pow(i / (float)parts, 1.55f) - (i == 0 ? .15f : 0), h1 = tall * Mathf.Pow((i + 1f) / parts, 1.55f); s.Quad(i % 2 == 0 ? b : a, C(-half, z0, h0), C(-half, z1, h1), C(half, z1, h1), C(half, z0, h0)); s.Quad(wood, C(-half, z1, -1), C(-half, z1, h1), C(-half, z0, h0), C(-half, z0, -1)); s.Quad(wood, C(half, z0, -1), C(half, z0, h0), C(half, z1, h1), C(half, z1, -1)); }
+                    s.Quad(wood, C(half, len, -1), C(half, len, tall), C(-half, len, tall), C(-half, len, -1)); city.Sites.Add(("ramp", $"Stunt ramp {made}", at));
+                }
+            }
+            if (!s.Empty) { var g = s.Build("Ramps", transform); g.AddComponent<MeshCollider>().sharedMesh = g.GetComponent<MeshFilter>().sharedMesh; } Debug.Log($"[pmw] {made} ramps");
         }
         Vector3 Rise(int k) { var f = Along(k); return Vector3.Cross(f, new Vector3(f.z, 0, -f.x)).normalized; }
 
@@ -222,6 +263,8 @@ namespace PMW
             var clean = new List<Vector3>(); var marks = new HashSet<int>(); var c = 0; for (var i = 0; i < way.Count; i++) { if (clean.Count == 0 || Flat(clean[^1], way[i]) > .8f) clean.Add(way[i]); while (c < corners.Count && corners[c] == i) { marks.Add(clean.Count - 1); c++; } } way.Clear(); way.AddRange(clean);
             Vector3 Step(int i, int d) { var j = i; while (j + d >= 0 && j + d < way.Count && Flat(way[j], way[i]) < 22) j += d; return (way[j] - way[i]) * d; } var held = -1; foreach (var i in marks) { if (i == 0 || i >= way.Count - 1) continue; Vector3 a = Step(i, -1), b = Step(i, 1); a.y = b.y = 0; if (a.sqrMagnitude < 1 || b.sqrMagnitude < 1 || Vector3.Angle(a, b) < 33) continue; if (held >= 0 && Flat(way[held], way[i]) < 30) continue; held = i; turns.Add((i, a.z * b.x - a.x * b.z > 0 ? 1 : -1)); } turns.Sort((x, y) => x.at.CompareTo(y.at));
         }
+        /// Other roads touching this end of a road: the point to join each at.
+        public static void Links(int end, List<int> into) { into.Clear(); var r = owner[end]; for (var i = 0; i < joins.Length; i++) { var o = joins[i ^ 1]; if (owner[joins[i]] == r && Mathf.Abs(joins[i] - end) <= 4 && owner[o] != r) into.Add(o); } }
         /// The stretches of road round a point, for the mini map.
         public void Around(Vector3 p, float reach, List<(Vector3 a, Vector3 b, float width, int kind)> into) { into.Clear(); foreach (var t in Round(p, 1)) foreach (var k in t.roads) if (Mathf.Abs(P[k].x - p.x) < reach && Mathf.Abs(P[k].z - p.z) < reach) into.Add((P[k], P[k + 1], Roads[owner[k]].width, Roads[owner[k]].kind)); }
         /// A random stretch of proper road between two distances, for traffic to join.
