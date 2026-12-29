@@ -19,12 +19,14 @@ namespace PMW
         }
 
         // ------------------------------------------------------------------ signals: each junction gives way to one road at a time
-        const float Turn = 9;
-        public static bool Go(int i, int j, bool north) { var t = Time.time / Turn + ((i + j) % 2) * 1f; return t % 1 < .78f && (int)t % 2 == 0 == north; }
+        const float Turn = 13;
+        /// 0 go, 1 get ready to stop, 2 stop.
+        public static int Light(int i, int j, bool north) { var t = Time.time / Turn + (i + j) % 2; if ((int)t % 2 == 0 != north) return 2; t %= 1; return t < .74f ? 0 : t < .87f ? 1 : 2; }
+        public static bool Go(int i, int j, bool north) => Light(i, j, north) == 0;
 
         void Update()
         {
-            City.I.Signals(Go(0, 0, true), Go(1, 0, true)); if (Time.time < next) return; next = Time.time + .05f; var p = Game.I.player; if (!p) return; var here = p.transform.position; GeometryUtility.CalculateFrustumPlanes(Game.I.cam, frustum);
+            City.I.Signals(); if (Time.time < next) return; next = Time.time + .05f; var p = Game.I.player; if (!p) return; var here = p.transform.position; GeometryUtility.CalculateFrustumPlanes(Game.I.cam, frustum);
             var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
                 if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
@@ -172,7 +174,7 @@ namespace PMW
                 var look = 10 + speed * 1.3f; Vector3 d0 = Rail(s + 2) - Rail(s), d1 = Rail(s + look + 2) - Rail(s + look); var bend = Vector3.Angle(d0, d1) * Mathf.Deg2Rad / look; if (bend > .002f) want = Mathf.Min(want, Mathf.Max(6, Mathf.Sqrt(4.6f / bend))); var rest = whole - s; want = Mathf.Min(want, Mathf.Sqrt(40 + 2 * 2.6f * Mathf.Max(0, rest)));
             }
             // The light, and the corner after it.
-            if (!turning && !Open) { var left = whole - s; want = Mathf.Min(want, Mathf.Sqrt(49 + 2 * 3 * left)); if (!Traffic.Go(gi, gj, dj != 0) && left < 30 && left > speed * speed / 18) want = Mathf.Min(want, Mathf.Sqrt(2 * 3.2f * Mathf.Max(0, left - .8f))); }
+            if (!turning && !Open) { var left = whole - s; want = Mathf.Min(want, Mathf.Sqrt(49 + 2 * 3 * left)); var light = Traffic.Light(gi, gj, dj != 0); if (light > 0 && left < 34 && left > speed * speed / (light == 1 ? 9 : 14) - .5f) want = Mathf.Min(want, Mathf.Sqrt(2 * 3.2f * Mathf.Max(0, left - .8f))); }
             // Follow whoever is ahead going the same way. Crossing cars settle it by who is nearer the middle, never both waiting; oncoming ones have their own side.
             Rigidbody block = null; { var h = Heading(); slide = Vector2.MoveTowards(slide, Open ? Vector2.zero : new Vector2(h.y, -h.x) * give, (Time.time < scared ? 3.4f : Mathf.Min(speed, 9) * .28f) * dt); } if (Time.time < scared && giveGoal != 0) want = Mathf.Min(want, Mathf.Max(2, cruise * .45f));
             void Mind(Rigidbody who, Vector3 v, float len, float wide, bool obstacle, bool mine)

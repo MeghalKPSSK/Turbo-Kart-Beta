@@ -28,16 +28,17 @@ class Kit:
         return self.keep(bm, m, bevel, seg)
     def box(self, lo, hi, m, bevel=0., seg=2, both=False):
         for s in ((1, -1) if both else (1,)): x = sorted((lo[0] * s, hi[0] * s)); self.prism([(lo[2], lo[1]), (hi[2], lo[1]), (hi[2], hi[1]), (lo[2], hi[1])], x[0], x[1], m, bevel, seg)
-    def lathe(self, prof, at, m, seg=28, axis='x', flip=1, cap=True):
+    def lathe(self, prof, at, m, seg=28, axis='x', flip=1, cap=True, arc=None):
+        arc = not cap if arc is None else arc
         """[(along, radius)] turned about an axis through `at`."""
         bm = bmesh.new(); rings = []
         for t, r in prof:
             ring = []
             for i in range(seg):
-                a = 2 * math.pi * i / seg if cap else -.12 + (math.pi + .24) * i / (seg - 1); c, s = r * math.cos(a), r * math.sin(a); p = {'x': (t * flip, s, c), 'y': (c, t, s), 'z': (c, s, t * flip)}[axis]; ring.append(bm.verts.new(to_blender((at[0] + p[0], at[1] + p[1], at[2] + p[2]))))
+                a = 2 * math.pi * i / seg if not arc else -.12 + (math.pi + .24) * i / (seg - 1); c, s = r * math.cos(a), r * math.sin(a); p = {'x': (t * flip, s, c), 'y': (c, t, s), 'z': (c, s, t * flip)}[axis]; ring.append(bm.verts.new(to_blender((at[0] + p[0], at[1] + p[1], at[2] + p[2]))))
             rings.append(ring)
         for a, b in zip(rings[:-1], rings[1:]):
-            for i in range(seg if cap else seg - 1): bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
+            for i in range(seg if not arc else seg - 1): bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
         if cap: [bm.faces.new(r) for r in (rings[0], rings[-1])]
         return self.keep(bm, m, 0, angle=.7)
     def rod(self, a, b, r, m, seg=8):

@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "public" / "models" / "blender"
 SHEETS = ROOT / "public" / "textures" / "cars"
 V = np.array
+CLEAN = False                                               # the Unity game wants no race numbers or fake slots
 
 
 def curve(points):
@@ -345,6 +346,9 @@ def paint_sheet(name, s, body):
     back_foot = zr + (0.30 if not s["hatch"] else 0.46)
     if van:
         back_foot = 0.25
+    seen = [z for z in np.linspace(back_foot, front_foot, 200) if top_edge(z) > low + 0.016]
+    if CLEAN and seen:
+        back_foot, front_foot = max(back_foot, seen[0]), min(front_foot, seen[-1])
     zz = np.linspace(back_foot, front_foot, 26)
     upper = [(z, max(low + 0.006, top_edge(z))) for z in zz]
     dlo = [(back_foot, low)] + [p for p in upper if p[1] > low + 0.02] + [(front_foot, low)]
@@ -539,7 +543,7 @@ def paint_sheet(name, s, body):
     if race:
         k.shape("rear", rounded([(-0.92, 0.0), (0.92, 0.0), (0.86, 0.36), (0.60, 0.43), (-0.60, 0.43), (-0.86, 0.36)], 0.05), (0, 60, 12))
         k.line("rear", [(-0.86, 0.36), (-0.60, 0.43), (0.60, 0.43), (0.86, 0.36)], 0.008, (0, 0, 60), smooth=False)
-        for x in (0.70, 0.86):
+        for x in () if CLEAN else (0.70, 0.86):
             k.line("rear", [(x, 0.47), (x + 0.02, 0.60)], 0.02, (0, 0, 8), mirror=True, smooth=False)
         if name in ("car_apex_gp", "car_northstar_gp"):
             y = 0.55 if name == "car_northstar_gp" else 0.625
@@ -555,7 +559,7 @@ def paint_sheet(name, s, body):
         u, v = k.at("rear", 0, py)
         k.d.text((u * k.SS, v * k.SS), {"car_apex_gp": "TRL 01", "car_vector_gp": "TRL 24", "car_emberline_gp": "TRL 88", "car_northstar_gp": "TRL 5"}.get(name, "MRD 417"), font=ImageFont.truetype(face, int(0.085 * k.px * k.SS)), fill=(0, 0, 12), anchor="mm")
         number = {"car_apex_gp": "1", "car_vector_gp": "24", "car_emberline_gp": "88", "car_northstar_gp": "5"}.get(name)
-        if number:                                            # race number on the bonnet, read from the front
+        if number and not CLEAN:                                            # race number on the bonnet, read from the front
             size = int(0.40 * k.px * k.SS)
             tile = Image.new("L", (size * 2, size * 2), 0)
             ImageDraw.Draw(tile).text((size, size), number, font=ImageFont.truetype(face.replace("-Bold", "-BoldItalic"), int(size * 0.95)), fill=255, anchor="mm")
@@ -627,7 +631,8 @@ def body_mesh(name, s, field, sheet):
         r = [np.hypot(q[1] - s["radius"], q[2] - za) for za in field.axles]
         inside = min(r) < s["radius"] + 0.052 and abs(q[0]) > s["track"] - 0.24 and m[1] < 0.3 and abs(q[0]) < float(field.half(V(q[2]))) - 0.012
         f.use_smooth = True
-        if inside or (m[1] < -0.55 and q[1] < 0.45) or (q[1] < s["floor"] + 0.012 and m[1] < 0.2):
+        cut = any(float(rbox(np.abs(q[0]), q[1], q[2] - lean * (q[1] - c[1]), c, V(h) - (0, 0, 0), r)) < 0.004 and abs(m[2 if abs(c[2]) > s["length"] / 2 - 0.45 else 0]) < 0.93 for c, h, r, lean in s["cuts"])
+        if inside or cut or (m[1] < -0.55 and q[1] < 0.45) or (q[1] < s["floor"] + 0.012 and m[1] < 0.2):
             f.material_index = 1
         if abs(m[2]) > 0.72 or (abs(m[2]) > 0.55 and abs(q[2]) > s["length"] / 2 - 0.3 and abs(m[1]) < 0.6):
             view = "front" if m[2] > 0 else "rear"

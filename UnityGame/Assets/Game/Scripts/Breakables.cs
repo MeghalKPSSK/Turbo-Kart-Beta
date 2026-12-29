@@ -13,7 +13,7 @@ namespace PMW
         /// A street lamp whose arm reaches out over the road.
         public static void Lamp(Vector3 at, Vector3 arm)
         {
-            var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); lampMesh = s.Mesh(out lampMats); }
+            var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); s.Box(c.lamp, new(-.23f, 7.395f, 1.98f), new(.23f, 7.425f, 2.62f)); lampMesh = s.Mesh(out lampMats); }
             var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
             Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 8.5f, size = 1, at = at, rest = g.transform.rotation });
         }
@@ -28,6 +28,8 @@ namespace PMW
         /// The speed, in metres a second, that fells a tree: two in three go somewhere between 55 and 130 km/h, the rest never.
         public static float Need(Vector3 at, float size) { var h = Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f) * 43758.547f, 1); return h > .68f ? 1e9f : 15 + h * 30; }
 
+        /// The heads of the lamp posts still standing round here.
+        public static void Lamps(Vector3 p, float reach, List<(Vector3 at, float d)> found) { if (!I) return; int a = Mathf.FloorToInt(p.x / Cell), b = Mathf.FloorToInt(p.z / Cell), n = Mathf.CeilToInt(reach / Cell); for (var i = a - n; i <= a + n; i++) for (var j = b - n; j <= b + n; j++) if (I.cells.TryGetValue((i, j), out var l)) foreach (var s in l) if (s.lamp && !s.bin && !s.down) { var d = Vector3.Distance(s.at, p); if (d < reach) found.Add((s.at + s.rest * Vector3.forward * 2.3f + Vector3.up * 7.3f, d)); } }
         public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.bin && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
         /// Is the car about to run into something standing here, and how hard?
         static bool Meets(Vehicle p, Vector3 at, float r, out float hard)

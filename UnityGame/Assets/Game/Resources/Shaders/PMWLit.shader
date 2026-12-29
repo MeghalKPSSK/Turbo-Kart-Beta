@@ -23,6 +23,7 @@ Shader "PMW/Lit"
         float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
+        float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
@@ -101,9 +102,16 @@ Shader "PMW/Lit"
                     if (_UseAlpha > .5) s.metallic = step(.8, m.a) * .55;
                     s.emission = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
                 }
+                if (_Soak > .004 && _Kind < .5 && _Cut <= 0 && _Skin <= 0)      // rain: everything darker, and water lying in the low spots
+                {
+                    float up = saturate((normalize(i.n).y - .55) * 3) * _Soak; float2 q = i.ws.xz * .13; float2 a = floor(q), f = frac(q); f = f * f * (3 - 2 * f); float4 k = frac(sin(float4(dot(a, float2(12.99, 78.23)), dot(a + float2(1, 0), float2(12.99, 78.23)), dot(a + float2(0, 1), float2(12.99, 78.23)), dot(a + 1, float2(12.99, 78.23)))) * 43758.5); float low = lerp(lerp(k.x, k.y, f.x), lerp(k.z, k.w, f.x), f.y) * .75 + .25 * m.g;
+                    float pool = smoothstep(.60, .74, low) * (_Land > .5 ? .25 : 1); s.albedo *= 1 - .45 * up; s.smoothness = lerp(s.smoothness, lerp(.66, .97, pool), up * (_Land > .5 ? .45 : 1)); float3 flat = normalize(i.n);
+                    float2 r = 0; if (_Drops > .05 && distance(i.ws, _WorldSpaceCameraPos) < 26) { float2 g = i.ws.xz * 3.1, c = floor(g); float t = _Time.y * 1.7 + frac(sin(dot(c, float2(41.3, 289.1))) * 45758.5) * 9; float2 o = frac(g) - .5 - (frac(sin(float2(dot(c, float2(27.1, 61.7)), dot(c, float2(113.5, 71.9))) + floor(t)) * 43758.5) - .5) * .5; float l = length(o), w = frac(t) * .5; r = o / max(l, .02) * sin((l - w) * 46) * exp(-abs(l - w) * 26) * (1 - frac(t)) * _Drops; }
+                    n = normalize(lerp(n, flat, up * (.35 + .6 * pool)) + float3(r.x, 0, r.y) * .30 * up);
+                }
                 if (_Dirt > 0)      // road dirt: thickest low down, thrown up behind the wheels
                 {
-                    float3 q = i.os; float spots = sin(q.z * 6 + sin(q.y * 9 + q.x * 4) * 1.6) * .5 + sin(q.x * 23 + q.z * 17 + sin(q.y * 31)) * .22 + .5; float mud = saturate(_Dirt * (saturate(1.15 - q.y * 1.05) * 1.1 + .25) * (.45 + spots * .8)); s.albedo = lerp(s.albedo, float3(.17, .135, .095), mud * .85); s.smoothness = lerp(s.smoothness, .12, mud); s.clearCoatMask *= 1 - mud; s.metallic *= 1 - mud;
+                    float3 q = i.os; float spots = sin(q.z * 6 + sin(q.y * 9 + q.x * 4) * 1.6) * .5 + sin(q.x * 23 + q.z * 17 + sin(q.y * 31)) * .22 + .5; float mud = saturate(_Dirt * (saturate(1.15 - q.y * 1.05) * 1.1 + .25) * (.45 + spots * .8)); s.albedo = lerp(s.albedo, float3(.17, .135, .095), mud * .85); s.smoothness = lerp(s.smoothness, .12, mud); s.clearCoatMask *= 1 - mud; s.metallic *= 1 - mud; s.smoothness = max(s.smoothness, .8 * _Soak);
                 }
                 InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;

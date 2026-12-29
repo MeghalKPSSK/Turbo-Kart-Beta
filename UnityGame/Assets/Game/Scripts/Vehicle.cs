@@ -59,7 +59,7 @@ namespace PMW
         }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
-        public float GripAt(float v) { var t = Mathf.Clamp01(v / 38); var x = Mathf.Min(1.3f, v / Top); return spec.Grip * G * (1 + .32f * t * t * (3 - 2 * t)) * (1 + .45f * x * x); }
+        public float GripAt(float v) { var t = Mathf.Clamp01(v / 38); var x = Mathf.Min(1.3f, v / Top); return spec.Grip * G * (1 + .32f * t * t * (3 - 2 * t)) * (1 + .45f * x * x) * Sky.Grip; }
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime; Vector3 up = transform.up, f = transform.forward, right = transform.right, v = rb.linearVelocity; float m = spec.mass; rb.AddForce(Vector3.down * G, ForceMode.Acceleration); lastV = v;
@@ -85,7 +85,7 @@ namespace PMW
             for (var i = 0; i < 4; i++)
             {
                 if (!on[i]) continue; var no = hits[i].normal; var h = Vector3.ProjectOnPlane(i < 2 ? ahead : f, no).normalized; var side = Vector3.Cross(no, h); var pv = rb.GetPointVelocity(hits[i].point); float vl = Vector3.Dot(pv, h), vs = Vector3.Dot(pv, side); var rear = i > 1; spin[i] += vl / spec.radius * Mathf.Rad2Deg * dt;
-                var a = Mathf.Atan2(vs, Mathf.Abs(vl) + 2); var fade = Mathf.Clamp01((Mathf.Abs(a) - .28f) / .5f) * (1 - .8f * dr); var limit = spec.Grip * stick * (rear ? 1 - dr * .45f : 1 + dr * .3f) * (1 - .2f * fade) * loads[i]; var share = loads[i] / Mathf.Max(1, load);
+                var a = Mathf.Atan2(vs, Mathf.Abs(vl) + 2); var fade = Mathf.Clamp01((Mathf.Abs(a) - .28f) / .5f) * (1 - .8f * dr); var limit = Sky.Grip * spec.Grip * stick * (rear ? 1 - dr * .45f : 1 + dr * .3f) * (1 - .2f * fade) * loads[i]; var share = loads[i] / Mathf.Max(1, load);
                 var lf = engine * share; if (stopF > 0) lf -= Mathf.Sign(vl) * Mathf.Min(stopF * share, Mathf.Abs(vl) * wm / dt); if (handbrake && rear) lf -= Mathf.Sign(vl) * Mathf.Min(m * 19 * (.35f - .26f * dr) * share, Mathf.Abs(vl) * wm / dt * .5f); lf -= .012f * loads[i] * Mathf.Clamp(vl, -1, 1);
                 lf = Mathf.Sign(lf) * Mathf.Min(Mathf.Abs(lf), limit * (lf * vl < 0 ? 1.05f : .85f)); var ls = Mathf.Clamp(-vs * wm / .045f * .9f, -1e6f, 1e6f); var cap = Mathf.Sqrt(Mathf.Max(0, limit * limit - lf * lf)); ls = Mathf.Clamp(ls, -cap, cap);
                 rb.AddForceAtPosition(h * lf + side * ls, hits[i].point + up * Vector3.Dot(com - hits[i].point, up)); scrub += ls * Vector3.Dot(side, travel);
