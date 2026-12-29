@@ -100,6 +100,7 @@ namespace PMW
 #if UNITY_EDITOR
             more = $", draws {UnityEditor.UnityStats.drawCalls} tris {UnityEditor.UnityStats.triangles / 1000}k shadow {UnityEditor.UnityStats.shadowCasters}";
 #endif
+            var heard = new float[1024]; AudioListener.GetOutputData(heard, 0); var loud = 1e-9f; foreach (var x in heard) loud += x * x / heard.Length; more += $", sound {10 * Mathf.Log10(loud):0} dB rpm {player.rpm:0.00} gear {player.gear}";
             Debug.Log($"[pmw] {frames / 10f:0} fps, {about} cars about, {stuck} stuck, overtakes {TrafficCar.Passes} out of town {TrafficCar.Left} into town {TrafficCar.Entered} on to another road {TrafficCar.Turned}{more}"); frames = 0; tellAt = Time.unscaledTime + 10; }
         void LateUpdate()
         {
