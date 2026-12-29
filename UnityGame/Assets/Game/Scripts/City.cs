@@ -220,7 +220,7 @@ namespace PMW
         /// Lights the lamps: 0 go, 1 get ready to stop, 2 stop. Even and odd junctions, each for the north-south road and the other.
         public void Signals() { for (var k = 0; k < 4; k++) { var c = Traffic.Light(k / 2, 0, k % 2 == 0); stop[k].SetColor("_Emit", new Color(1, .06f, .03f, c == 2 ? -7 : -.02f)); slow[k].SetColor("_Emit", new Color(1, .5f, .03f, c == 1 ? -6 : -.02f)); go[k].SetColor("_Emit", new Color(.1f, 1, .45f, c == 0 ? -5 : -.02f)); } }
         /// Evening: windows, shops and street lamps come on.
-        public void Glow(float n) { lamp.SetColor("_Emit", new Color(1, .84f, .6f, -Mathf.Lerp(.4f, 11, n))); foreach (var m in shops) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.42f, 2.2f, n))); foreach (var m in fronts.Values) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.1f, 1.5f, n))); }
+        public void Glow(float n) { lamp.SetColor("_Emit", new Color(1, .84f, .6f, -Mathf.Lerp(.4f, 11, n))); foreach (var m in shops) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.42f, 1.35f, n))); foreach (var m in fronts.Values) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.1f, .85f, n))); }
         // A plan of the streets for the mini map: one pixel is half a metre.
         void DrawMap() { Map = Draw(new(238, 231, 214, 255), new(38, 34, 46, 255), new(12, 11, 16, 255), new(255, 212, 64, 255)); Plain = Draw(new(205, 210, 216, 255), new(38, 43, 51, 255), new(24, 28, 34, 255), new(250, 205, 90, 255)); }
         Texture2D Draw(Color32 road, Color32 block, Color32 rim, Color32 wide)
