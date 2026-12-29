@@ -5,7 +5,7 @@ namespace PMW
     public class Traffic : MonoBehaviour
     {
         public static Traffic I; public int Count = 52; public readonly List<TrafficCar> cars = new(); readonly Plane[] frustum = new Plane[6]; float next;
-        static readonly (string id, int share)[] Fleet = { ("traffic_sedan", 6), ("traffic_hatch", 5), ("traffic_suv", 5), ("traffic_estate", 3), ("traffic_pickup", 3), ("traffic_van", 3), ("taxi", 3), ("traffic_truck", 2), ("traffic_bus", 2), ("traffic_bike_magpie", 2), ("courier", 2), ("traffic_bike_driftwood", 2), ("traffic_bike_wasp", 2), ("traffic_bike_nightjar", 2), ("traffic_bike_goliath", 1), ("car_regent", 1), ("car_bastion", 1), ("car_halcyon", 1) };
+        static readonly (string id, int share)[] Fleet = { ("traffic_sedan", 6), ("traffic_hatch", 5), ("traffic_suv", 5), ("traffic_estate", 3), ("traffic_pickup", 3), ("traffic_van", 3), ("taxi", 3), ("traffic_truck", 2), ("traffic_bus", 2), ("traffic_bike_magpie", 2), ("courier", 2), ("traffic_bike_driftwood", 2), ("traffic_bike_wasp", 2), ("traffic_bike_nightjar", 2), ("traffic_bike_goliath", 1), ("police", 4), ("car_regent", 1), ("car_bastion", 1), ("car_halcyon", 1) };
         static readonly Color[] Paints = { new(.86f, .86f, .84f), new(.55f, .57f, .6f), new(.1f, .11f, .12f), new(.32f, .34f, .37f), new(.5f, .06f, .06f), new(.08f, .17f, .36f), new(.75f, .72f, .62f), new(.13f, .27f, .2f), new(.62f, .4f, .16f) };
 
         void Awake()
@@ -53,7 +53,7 @@ namespace PMW
 
     public class TrafficCar : MonoBehaviour
     {
-        public float speed, length, width; public bool loose, bike; float bias; bool slips; readonly List<Material> tails = new(); public Rigidbody rb; readonly List<Transform> wheels = new(); float radius, mass, cruise, s, whole, looseAt, waiting, spin; int gi, gj, di, dj, lane; bool turning; Vector2 a, b, c, slide; float changed; static int made; readonly int turnOrder = made++;
+        public float speed, length, width; public bool loose, bike, police; Police.Bar bar; float bias; bool slips; readonly List<Material> tails = new(); public Rigidbody rb; readonly List<Transform> wheels = new(); float radius, mass, cruise, s, whole, looseAt, waiting, spin; int gi, gj, di, dj, lane; bool turning; Vector2 a, b, c, slide; float changed; static int made; readonly int turnOrder = made++;
         public Vector3 Spot { get { if (Open) return Rail(s); var p = At(s); return City.On(p.x, p.y, .02f); } }
         // Outside town a car runs along one of the island's roads until it ends.
         int road = -1, sign; bool over; public bool Open => road >= 0;
@@ -127,8 +127,8 @@ namespace PMW
         static readonly Color[] Tops = { new(.10f, .10f, .12f), new(.45f, .08f, .08f), new(.75f, .72f, .66f), new(.10f, .20f, .34f), new(.28f, .32f, .20f), new(.85f, .55f, .10f), new(.40f, .40f, .43f) }, Lids = { new(.03f, .03f, .035f), new(.85f, .85f, .83f), new(.65f, .06f, .06f), new(.08f, .16f, .45f), new(.9f, .55f, .05f), new(.16f, .30f, .24f) }, Legs = { new(.16f, .22f, .34f), new(.06f, .06f, .07f), new(.36f, .32f, .25f), new(.25f, .30f, .38f) };
         public void Setup(string id, Color paint)
         {
-            var kind = id; id = id == "taxi" ? "traffic_sedan" : id == "courier" ? "traffic_bike_magpie" : id; bike = id.StartsWith("traffic_bike"); slips = bike && turnOrder % 5 < 3 && kind != "traffic_bike_goliath"; bias = bike ? Random.Range(-.5f, .7f) : Random.Range(-.16f, .16f);
-            gameObject.layer = 9; this.paint = Art.Body(id, paint); this.paint.SetFloat("_Dirt", Random.Range(.08f, 1) * Random.Range(.3f, 1)); shell = Art.Build(id, transform, wheels, this.paint, 9).transform; var box = new Bounds(); foreach (var p in Art.Load(id).parts) if (p.wheel == "") box.Encapsulate(p.mesh.bounds); else radius = p.pivot.y; length = box.size.z; width = bike ? .74f : Mathf.Min(box.size.x, 2.5f);
+            var kind = id; police = id == "police"; id = police ? "car_regent" : id == "taxi" ? "traffic_sedan" : id == "courier" ? "traffic_bike_magpie" : id; bike = id.StartsWith("traffic_bike"); slips = bike && turnOrder % 5 < 3 && kind != "traffic_bike_goliath"; bias = bike ? Random.Range(-.5f, .7f) : Random.Range(-.16f, .16f);
+            gameObject.layer = 9; this.paint = police ? Art.Body(id, new Color(.035f, .045f, .085f), new Color(.86f, .87f, .88f), 4) : Art.Body(id, paint); this.paint.SetFloat("_Dirt", Random.Range(.08f, 1) * Random.Range(.3f, 1)); shell = Art.Build(id, transform, wheels, this.paint, 9).transform; var box = new Bounds(); foreach (var p in Art.Load(id).parts) if (p.wheel == "") box.Encapsulate(p.mesh.bounds); else radius = p.pivot.y; length = box.size.z; width = bike ? .74f : Mathf.Min(box.size.x, 2.5f);
             // Its own brake lights, and for riders their own clothes.
             var own = new Dictionary<Material, Material>(); Material Mine(Material m)
             {
@@ -136,6 +136,7 @@ namespace PMW
                 var lamp = m.name.Contains(":Lamp_Tail"); if (c == null && !lamp) return own[m] = m; q = new Material(m) { name = m.name }; if (c != null) q.SetColor("_Color", c.Value); if (lamp) tails.Add(q); return own[m] = q;
             }
             foreach (var r in shell.GetComponentsInChildren<MeshRenderer>(true)) { var l = r.sharedMaterials; for (var k = 0; k < l.Length; k++) l[k] = Mine(l[k]); r.sharedMaterials = l; }
+            if (police) { bar = Police.Dress(shell, box.max.y - .01f, 1.93f, 9); bar.Flash(0, false); }
             if (kind == "taxi" || kind == "courier") { var sh = new Sheet(); Material black = Art.Plain("taxi black", new Color(.03f, .03f, .035f), .4f), bright = Art.Plain("taxi sign", new Color(1, .74f, .12f), .5f, 0, 2.2f), pink = Art.Plain("courier", new Color(.86f, .10f, .30f), .35f); if (kind == "taxi") { var y = box.max.y - .02f; sh.Box(black, new(-.34f, y - .03f, -.52f), new(.34f, y + .02f, -.30f)); sh.Box(bright, new(-.31f, y + .02f, -.49f), new(.31f, y + .17f, -.33f)); for (var k = 0; k < 6; k++) sh.Box(black, new(-.31f + k * .1033f, y + (k % 2 == 0 ? .02f : .05f), -.495f), new(-.258f + k * .1033f, y + (k % 2 == 0 ? .05f : .08f), -.325f)); } else { sh.Box(pink, new(-.23f, .93f, -1.02f), new(.23f, 1.36f, -.58f)); sh.Box(black, new(-.24f, 1.36f, -1.03f), new(.24f, 1.39f, -.57f)); sh.Box(black, new(-.20f, .90f, -.98f), new(.20f, .93f, -.62f)); } sh.Build("extra", shell, false).layer = 9; }
             mass = id == "traffic_bus" ? 6500 : id == "traffic_truck" ? 4800 : id == "traffic_van" || id == "traffic_pickup" ? 1900 : bike ? 290 : 1300; rb = gameObject.AddComponent<Rigidbody>(); rb.mass = mass; rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.Interpolate;
             var hull = gameObject.AddComponent<BoxCollider>(); hull.center = new(0, box.max.y * .5f + .08f, box.center.z); hull.size = new(width - .06f, box.max.y - .1f, length - .06f); hull.material = new PhysicsMaterial { dynamicFriction = .45f, staticFriction = .5f, bounciness = .1f };
@@ -184,7 +185,7 @@ namespace PMW
                 var gap = z - ((same > .6f || same < -.6f ? len : wide) + length) / 2 - 1.8f; var limit = Mathf.Max(0, Vector3.Dot(v, f)) + Mathf.Max(0, gap - (mood == 0 ? 2.5f : 0)) * (mood == 2 ? .95f : .7f); if (limit < want) { want = limit; block = who; }
             }
             foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && (o.rb.position - at).sqrMagnitude < 1300) Mind(o.rb, o.loose ? o.rb.linearVelocity : o.transform.forward * o.speed, o.length, o.width, o.loose, turning && !o.turning || turning == o.turning && turnOrder < o.turnOrder);
-            if (me) { Mind(me.rb, me.rb.linearVelocity, me.spec.length, me.spec.width, true, false); Brace(me.rb, me.spec.length, me.spec.width, at, f, r); if (loose) return; }
+            if (me) { Mind(me.rb, me.rb.linearVelocity, me.spec.length, me.spec.width, true, false); Brace(me.rb, me.spec.length, me.spec.width, at, f, r); if (loose) return; } if (Police.Chasing) foreach (var cop in Police.Cars) { Mind(cop.rb, cop.rb.linearVelocity, cop.spec.length, cop.spec.width, true, false); Brace(cop.rb, cop.spec.length, cop.spec.width, at, f, r); if (loose) return; }
             if (Open && Island.Roads[road].kind == 4 && Time.time > nextMove)
             {
                 // Keep right; pull out to pass somebody slower; come back when there is room.

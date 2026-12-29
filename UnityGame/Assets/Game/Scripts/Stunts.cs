@@ -16,7 +16,7 @@ namespace PMW
         }
         public static void Earn(int n) { if (!I || n <= 0) return; I.rep += n; PlayerPrefs.SetInt("nlr.rep", I.rep); PlayerPrefs.Save(); }
         public static bool Spend(int n) { if (!I || I.rep < n) return false; I.rep -= n; PlayerPrefs.SetInt("nlr.rep", I.rep); PlayerPrefs.Save(); return true; }
-        public static void Smash(bool lamp) { if (I) I.Bank(lamp ? "LAMP DOWN" : "TIMBER", lamp ? 40 : 90); }
+        public static void Smash(bool lamp) { Police.Offence("Wrecking the place", 150, 5); if (I) I.Bank(lamp ? "LAMP DOWN" : "TIMBER", lamp ? 40 : 90); }
         /// A proper crash ends the chain and whatever was being built up.
         public static void Crash(float hard) { if (!I || hard < 8) return; I.crashAt = Time.time; I.close.Clear(); I.drift = 0; I.flat = 0; if (Time.time < I.until && I.chain > 1) { I.Last = "CHAIN LOST"; Sound.Play("lost", .5f); I.LastAt = Time.unscaledTime; } I.until = 0; I.chain = 1; }
 

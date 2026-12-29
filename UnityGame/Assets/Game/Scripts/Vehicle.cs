@@ -9,7 +9,7 @@ namespace PMW
         static Spec Car(string id, string name, float wb, float tr, float r, float l, float w, float roof, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, wheelbase = wb, track = tr, radius = r, length = l, width = w, roof = roof, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
         /// Bikes stand on four narrow contact points, so they never topple, and lean only to the eye. They steer like the longer machine the handling was tuned on.
         static Spec Bike(string id, string name, float wb, float r, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, bike = true, mass = 460, wheelbase = wb * 1.07f, track = .3f, radius = r * 1.07f, length = wb * 1.07f + .68f, width = .8f, roof = 1.75f, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
-        public float TurnBase => bike ? 2.13f : wheelbase;
+        public Spec Copy() => (Spec)MemberwiseClone(); public float TurnBase => bike ? 2.13f : wheelbase;
         public static readonly Dictionary<string, Spec> All = new() {
             ["car_apex_gp"] = Car("car_apex_gp", "Apex GT", 2.66f, .795f, .345f, 4.52f, 1.93f, 1.17f, 5, 4, 4, 3, 0xff7a24), ["car_vector_gp"] = Car("car_vector_gp", "Vector RS", 2.56f, .795f, .33f, 4.11f, 1.91f, 1.42f, 4, 5, 5, 3, 0x138e7a),
             ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb),
@@ -27,22 +27,22 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust; Nitro flame; float dirt; public bool offRoad;
+        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust; Nitro flame; float dirt; public bool offRoad;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
-        public static Vehicle Create(Spec spec, Vector3 at, Quaternion turn, Color paint, int livery = 0, Color? second = null, string model = null)
+        public static Vehicle Create(Spec spec, Vector3 at, Quaternion turn, Color paint, int livery = 0, Color? second = null, string model = null, bool npc = false)
         {
-            var go = new GameObject(spec.name); go.transform.SetPositionAndRotation(at, turn); var v = go.AddComponent<Vehicle>(); v.spec = spec; v.Setup(paint, livery, second, model ?? spec.id); return v;
+            var go = new GameObject(spec.name); go.transform.SetPositionAndRotation(at, turn); var v = go.AddComponent<Vehicle>(); v.spec = spec; v.npc = npc; v.Setup(paint, livery, second, model ?? spec.id); return v;
         }
         void Setup(Color paint, int livery, Color? second, string model)
         {
-            world = ~(1 << 2 | 1 << 8 | 1 << 9); gameObject.layer = 8; var s = spec; float pm = s.mass / 4, w = 2 * Mathf.PI * (s.bike ? 1.9f : 1.65f); stiff = pm * w * w; damp = 2 * .58f * Mathf.Sqrt(stiff * pm); restAt = rest - pm * G / stiff;
+            world = ~(1 << 2 | 1 << 8 | 1 << 9); gameObject.layer = npc ? 9 : 8; var s = spec; float pm = s.mass / 4, w = 2 * Mathf.PI * (s.bike ? 1.9f : 1.65f); stiff = pm * w * w; damp = 2 * .58f * Mathf.Sqrt(stiff * pm); restAt = rest - pm * G / stiff;
             for (var i = 0; i < 4; i++) { mount[i] = new Vector3((i % 2 == 0 ? 1 : -1) * s.track, s.radius + restAt, (i < 2 ? 1 : -1) * s.wheelbase / 2); spring[i] = restAt; }
             rb = gameObject.AddComponent<Rigidbody>(); rb.mass = s.mass; rb.useGravity = false; rb.linearDamping = .02f; rb.angularDamping = .9f; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; rb.maxAngularVelocity = 12; rb.sleepThreshold = 0;
             var grip = new PhysicsMaterial { dynamicFriction = .18f, staticFriction = .18f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Minimum }; void Box(Vector3 size, Vector3 c) { var b = gameObject.AddComponent<BoxCollider>(); b.size = size; b.center = c; b.material = grip; }
             if (s.bike) { Box(new(.62f, .55f, s.length), new(0, .6f, 0)); Box(new(.55f, .85f, .9f), new(0, 1.25f, -.15f)); } else { Box(new(s.width - .1f, .5f, s.length - .1f), new(0, .52f, 0)); Box(new(s.width * .76f, s.roof - .7f, s.length * .45f), new(0, (s.roof + .74f) / 2, -.15f)); } float il = s.bike ? 3.3f : s.length, iw = s.bike ? 1.16f : s.width; rb.automaticCenterOfMass = false; rb.centerOfMass = new(0, .42f, 0); rb.automaticInertiaTensor = false; rb.inertiaTensor = new(s.mass * (il * il / 12 + .08f) * 1.1f, s.mass * (il * il + iw * iw) / 12 * .78f, s.mass * (iw * iw + 1) / 12 * 1.2f); rb.inertiaTensorRotation = Quaternion.identity;
-            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); Effects(); lastV = Vector3.zero;
+            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, npc ? 9 : 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); Effects(); lastV = Vector3.zero;
         }
         readonly List<float> trackAt = new(); float drop, camber, wide;
         /// Ride height, camber and how far out the wheels stand. Looks only: the springs do not know.
@@ -55,7 +55,7 @@ namespace PMW
         void Effects()
         {
             var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
-            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); flame = Nitro.On(this);
+            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); if (!npc) flame = Nitro.On(this);
         }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
