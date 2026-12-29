@@ -109,7 +109,7 @@ def driver():
     P, top, bot, shirt, jeans = person(h, sit, 'driver'); arm_bones(h, P); finish(P, h, top, bot, shirt, jeans, True, .55); P.save('driver')
 def rider(name):
     s = json.load(open(f'{HERE}/bikes.json'))[name]; h = Human(); K = .97; GR = .0185 / K; hold = {S: closed(h, S, GR) for S in 'LR'}; fingers = {b: h.R[b].copy() for b in h.order if b.startswith('finger')}
-    lean, chin, back = dict(tuck=(1.12, .80, -.05), half=(.86, .62, -.03), sit=(.30, .16, .0), low=(.06, .02, .0))[s['style']]; g0, g1 = (np.array(g) / K for g in s['grip']); peg = np.array(s['peg']) / K; seat = np.array([0, s['seat'][0], s['seat'][1]]) / K
+    lean, chin, back = dict(tuck=(1.12, .80, -.05), half=(.86, .62, -.03), sit=(.30, .16, .0), low=(.34, .22, .10))[s['style']]; g0, g1 = (np.array(g) / K for g in s['grip']); peg = np.array(s['peg']) / K; seat = np.array([0, s['seat'][0], s['seat'][1]]) / K
     def sit(h, k):
         h.reset(); [h.R.__setitem__(b, R) for b, R in fingers.items()]; h.solve(); a = lean * k; bend(h, ['root'], a * .55); bend(h, ['spine04', 'spine03', 'spine02', 'spine01'], a * .45); bend(h, ['neck01', 'neck02', 'head'], -chin * k)
         low = h.at('upperleg01.L') * [0, 1, 1]; h.root = h.root + (seat + [0, .105 / K, back / K] - low); h.solve()
@@ -122,7 +122,8 @@ def rider(name):
     P, top, bot, shirt, jeans = person(h, sit, name); finish(P, h, top, bot, shirt, jeans, False, .38); helmet(P, h)
     # The body between collar and helmet.
     F = [[q[0] for q in f] for f in h.group['body']]; ok = h.W[:, [h.names.index(b) for b in h.names if b.startswith('neck0')]].sum(1) > .3; F = [f for f in F if len(f) == 4 and all(ok[i] for i in f)]; u = np.unique(F); at = {i: k for k, i in enumerate(u)}; P.add('Neck', 'Skin', h.skin(u), quads([tuple(at[i] for i in f) for f in F]), shade=np.zeros(len(u)), colour=(.42, .235, .15))
-    Q = Pack(); Q.mats, Q.parts = P.mats, P.parts; Q.blob = resize(P, K * s['scale']); Q.save('rider_' + name)
+    Q = Pack(); Q.mats, Q.parts = P.mats, P.parts; Q.bones = [eyes(h, K * s['scale'])]; Q.blob = resize(P, K * s['scale']); Q.save('rider_' + name)
+def eyes(h, k): e = (h.at('eye.L') + h.at('eye.R')) / 2 * k; return dict(name='Eye', at=[0, round(float(e[1]), 4), round(float(e[2]), 4)])
 def resize(P, k):
     out, at = b'', 0
     for p in P.parts: n = p['verts'] * 40; q = np.frombuffer(P.blob[at:at + n], '<f4').reshape(-1, 10).copy(); q[:, :3] *= k; out += q.tobytes() + P.blob[at + n:at + n + p['indices'] * 4]; at += n + p['indices'] * 4

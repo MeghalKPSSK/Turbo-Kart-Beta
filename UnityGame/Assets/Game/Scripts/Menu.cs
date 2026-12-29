@@ -84,7 +84,7 @@ namespace PMW
         {
             if (!Open || Time.frameCount == since) return; var k = Keyboard.current; var mouse = Mouse.current; Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
             foreach (var b in buttons.ToArray()) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
-            if (tab == 0) Chart(mouse, k); if (tab == 1) Shop(mouse, k); if (k == null || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
+            if (tab == 0) Chart(mouse, k); var was = typing; if (tab == 1) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
         }
     }
 }
