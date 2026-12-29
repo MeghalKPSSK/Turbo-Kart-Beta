@@ -105,7 +105,7 @@ Shader "PMW/Lit"
                 if (_Soak > .004 && _Kind < .5 && _Cut <= 0 && _Skin <= 0)      // rain: everything darker, and water lying in the low spots
                 {
                     float up = saturate((normalize(i.n).y - .55) * 3) * _Soak; float2 q = i.ws.xz * .13; float2 a = floor(q), f = frac(q); f = f * f * (3 - 2 * f); float4 k = frac(sin(float4(dot(a, float2(12.99, 78.23)), dot(a + float2(1, 0), float2(12.99, 78.23)), dot(a + float2(0, 1), float2(12.99, 78.23)), dot(a + 1, float2(12.99, 78.23)))) * 43758.5); float low = lerp(lerp(k.x, k.y, f.x), lerp(k.z, k.w, f.x), f.y) * .75 + .25 * m.g;
-                    float pool = smoothstep(.60, .74, low) * (_Land > .5 ? .25 : 1); s.albedo *= 1 - .45 * up; s.smoothness = lerp(s.smoothness, lerp(.66, .97, pool), up * (_Land > .5 ? .45 : 1)); float3 flat = normalize(i.n);
+                    float pool = smoothstep(.60, .74, low) * (_Land > .5 ? .25 : 1); s.albedo *= 1 - .36 * up; s.smoothness = lerp(s.smoothness, lerp(.66, .97, pool), up * (_Land > .5 ? .45 : 1)); float3 flat = normalize(i.n);
                     float2 r = 0; if (_Drops > .05 && distance(i.ws, _WorldSpaceCameraPos) < 26) { float2 g = i.ws.xz * 3.1, c = floor(g); float t = _Time.y * 1.7 + frac(sin(dot(c, float2(41.3, 289.1))) * 45758.5) * 9; float2 o = frac(g) - .5 - (frac(sin(float2(dot(c, float2(27.1, 61.7)), dot(c, float2(113.5, 71.9))) + floor(t)) * 43758.5) - .5) * .5; float l = length(o), w = frac(t) * .5; r = o / max(l, .02) * sin((l - w) * 46) * exp(-abs(l - w) * 26) * (1 - frac(t)) * _Drops; }
                     n = normalize(lerp(n, flat, up * (.35 + .6 * pool)) + float3(r.x, 0, r.y) * .30 * up);
                 }
