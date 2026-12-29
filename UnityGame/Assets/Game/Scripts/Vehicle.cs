@@ -27,7 +27,7 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, flame, dust; float dirt; public bool offRoad;
+        public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust; Nitro flame; float dirt; public bool offRoad;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
@@ -47,14 +47,15 @@ namespace PMW
         readonly List<float> trackAt = new(); float drop, camber, wide;
         /// Ride height, camber and how far out the wheels stand. Looks only: the springs do not know.
         public void Stance(float down, float lean, float out_) { drop = down; camber = lean; wide = out_; if (spec.bike) return; for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3((i % 2 == 0 ? 1 : -1) * (trackAt[i] + wide), wheels[i].localPosition.y, wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * camber); } for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) t.localPosition = new Vector3(0, drop, 0); } }
-        public void Colours(Color tyre, Color fire) { var m = smoke.main; tyre.a = 1; m.startColor = tyre; var f = flame.main; f.startColor = new ParticleSystem.MinMaxGradient(Color.Lerp(fire, Color.white, .1f)); }
+        public void Colours(Color tyre, Color fire) { var m = smoke.main; tyre.a = 1; m.startColor = tyre; flame.Tint(fire); }
+        public void Pipes(Transform kit) => flame.Pipes(kit);
         /// A flash from the pipe when it bangs on the overrun.
-        public void Pop() { if (flame && !nitroOn) flame.Emit(5); }
+        public void Pop() { if (flame && !nitroOn) flame.Pop(); }
         static int Order(Transform t) => (t.localPosition.z > 0 ? 0 : 2) + (t.localPosition.x > 0 ? 0 : 1);
         void Effects()
         {
             var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
-            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); flame = Fx.Flame(transform, new Vector3(0, .38f, -spec.length / 2 - .05f));
+            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); flame = Nitro.On(this);
         }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
@@ -117,7 +118,7 @@ namespace PMW
         {
             var dt = Time.deltaTime; if (spec.bike) Lean(dt); else { for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3((i % 2 == 0 ? 1 : -1) * (trackAt[i] + wide), mount[i].y - spring[i], wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steerAngle * Mathf.Rad2Deg : 0, (i % 2 == 0 ? 1 : -1) * camber) * Quaternion.Euler(spin[i] % 360, 0, 0); }
             var a = transform.InverseTransformDirection(rb.linearVelocity - before) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a.z * -.18f, -3, 3), dt * 5); leanZ = Mathf.Lerp(leanZ, Mathf.Clamp(a.x * .2f, -4, 4), dt * 5); if (visual.childCount > 0) for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) { t.localRotation = Quaternion.Euler(leanX, 0, leanZ); t.localPosition = new Vector3(0, drop, 0); } } }
-            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid && !offRoad ? 46 : 0; var q = flame.emission; q.rateOverTime = nitroOn ? 90 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
+            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid && !offRoad ? 46 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
             var soil = 0; for (var i = 0; i < 4; i++) if (on[i] && hits[i].collider && hits[i].collider.gameObject.layer == Island.Soil) soil++; offRoad = soil >= 2; var fast = Mathf.Abs(speed); var u = dust.emission; u.rateOverTime = offRoad && fast > 5 ? Mathf.Min(70, fast * 1.6f + (skid ? 25 : 0)) : 0; if (offRoad && fast > 5) { dirt = Mathf.Min(1, dirt + fast * dt * .0011f); body.SetFloat("_Dirt", dirt); }
         }
         readonly List<float> hub = new(); Transform rider; float bank;
@@ -157,10 +158,6 @@ namespace PMW
         public static void Motes(Transform cam)
         {
             var p = Make("motes", cam, new Vector3(0, 1, 9), Mat("mote", new Color(1, .95f, .8f, .22f), true, true)); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startLifetime = new(3, 7); m.startSpeed = new(.05f, .4f); m.startSize = new(.015f, .05f); m.maxParticles = 220; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(26, 9, 24); var c = p.colorOverLifetime; c.enabled = true; var g = new Gradient(); g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .3f), new GradientAlphaKey(0, 1) }); c.color = g; var e = p.emission; e.rateOverTime = 42; p.Play();
-        }
-        public static ParticleSystem Flame(Transform t, Vector3 at)
-        {
-            var p = Make("nitro", t, at, Mat("nitro", new Color(1.2f, 2.6f, 7, 1), true, true)); p.transform.localRotation = Quaternion.Euler(0, 180, 0); var m = p.main; m.simulationSpace = ParticleSystemSimulationSpace.Local; m.startLifetime = new(.05f, .13f); m.startSpeed = 11; m.startSize = new(.16f, .3f); m.maxParticles = 120; var s = p.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = new(1.05f, .04f, .02f); var z = p.sizeOverLifetime; z.enabled = true; z.size = new(1, AnimationCurve.Linear(0, 1, 1, .1f)); var e = p.emission; e.rateOverTime = 0; p.Play(); return p;
         }
         public static void Sparks(Vector3 at, Vector3 n, int count)
         {

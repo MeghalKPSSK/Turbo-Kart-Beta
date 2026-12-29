@@ -59,7 +59,7 @@ namespace PMW
                 foreach (Transform c in v.visual) if (c.name.EndsWith("_Aero")) c.gameObject.SetActive(false); var want = new HashSet<string>(Slots.Where(s => s.kit).Select(s => s.id + "_" + Current(s, id))); Material coat = null; var carbon = Get(id, "skin") == "carbon";
                 Art.Parts("kit_" + id, kit, want.Contains, m => { if (m.name.Contains(":VehiclePaint")) return body; if (!m.name.Contains(":Kit_Paint")) return null; if (carbon) return Carbon(id); if (!coat) { coat = new Material(m); Coat(coat); } return coat; }, 8);
             }
-            Wheels(v, id); v.Stance(new[] { 0, -.030f, -.055f, .055f }[Mathf.Clamp(Int(id, "stance"), 0, 3)], new[] { 0, 2.6f, 6 }[Mathf.Clamp(Int(id, "camber"), 0, 2)], new[] { 0, .020f, .045f }[Mathf.Clamp(Int(id, "width"), 0, 2)] + (Current(Slots.First(s => s.id == "arch"), id) == "bolt" ? .022f : 0)); v.Colours(Tint(id, "smoke") ?? new Color(.86f, .82f, .78f), Tint(id, "flame") ?? new Color(.25f, .5f, 1));
+            v.Pipes(kit); Wheels(v, id); v.Stance(new[] { 0, -.030f, -.055f, .055f }[Mathf.Clamp(Int(id, "stance"), 0, 3)], new[] { 0, 2.6f, 6 }[Mathf.Clamp(Int(id, "camber"), 0, 2)], new[] { 0, .020f, .045f }[Mathf.Clamp(Int(id, "width"), 0, 2)] + (Current(Slots.First(s => s.id == "arch"), id) == "bolt" ? .022f : 0)); v.Colours(Tint(id, "smoke") ?? new Color(.86f, .82f, .78f), Tint(id, "flame") ?? new Color(.25f, .5f, 1));
             if (!bike) Tag(kit, id); Glow(kit, v, Tint(id, "glow")); Clothe(id, bike);
         }
         static float Hue(Color c) { Color.RGBToHSV(c, out var h, out _, out _); return h; }
