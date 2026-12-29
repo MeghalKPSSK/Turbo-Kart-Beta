@@ -21,7 +21,7 @@ namespace PMW
         // ------------------------------------------------------------------ signals: each junction gives way to one road at a time
         const float Turn = 13;
         /// 0 go, 1 get ready to stop, 2 stop.
-        public static int Light(int i, int j, bool north) { var t = Time.time / Turn + (i + j) % 2; if ((int)t % 2 == 0 != north) return 2; t %= 1; return t < .74f ? 0 : t < .87f ? 1 : 2; }
+        public static int Light(int i, int j, bool north, float ago = 0) { var t = (Time.time - ago) / Turn + (i + j) % 2; if ((int)t % 2 == 0 != north) return 2; t %= 1; return t < .74f ? 0 : t < .87f ? 1 : 2; }
         public static bool Go(int i, int j, bool north) => Light(i, j, north) == 0;
 
         void Update()
