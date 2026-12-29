@@ -5,15 +5,15 @@ namespace PMW
     public static class Art
     {
         [Serializable] class MatInfo { public string name, map; public float[] color; public float metal, rough; public bool cut; }
-        [Serializable] class Part { public string name, wheel; public float[] pivot; public int verts, indices; public int[] subs; }
-        [Serializable] class Header { public Part[] parts; public MatInfo[] materials; }
-        public class ModelPart { public Mesh mesh; public Material[] materials; public string name, wheel; public Vector3 pivot; }
-        public class Model { public List<ModelPart> parts = new(); }
+        [Serializable] class Part { public string name, wheel; public float[] pivot; public int verts, indices; public int[] subs; public bool skin; } [Serializable] class Joint { public string name; public float[] at; }
+        [Serializable] class Header { public Part[] parts; public MatInfo[] materials; public Joint[] bones; }
+        public class ModelPart { public Mesh mesh; public Material[] materials; public string name, wheel; public Vector3 pivot; public BoneWeight[] weights; }
+        public class Model { public List<ModelPart> parts = new(); public Dictionary<string, Vector3> places = new(); public List<Vector3> joints = new(); }
 
         static readonly Dictionary<string, Model> models = new(); static readonly Dictionary<string, Material> materials = new(); static Shader lit;
         public static Shader Lit => lit ? lit : lit = Resources.Load<Shader>("Shaders/PMWLit");
         public static Texture2D Tex(string n) => Resources.Load<Texture2D>("Textures/" + n);
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { models.Clear(); materials.Clear(); lit = null; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { models.Clear(); materials.Clear(); lit = null; red = null; }
 
         public static Material Plain(string key, Color c, float smooth = .4f, float metal = 0, float emit = 0)
         {
@@ -36,7 +36,7 @@ namespace PMW
         public static Model Load(string id)
         {
             if (models.TryGetValue(id, out var model)) return model;
-            var data = Resources.Load<TextAsset>("Models/" + id).bytes; var cut = Array.IndexOf(data, (byte)'\n'); var head = JsonUtility.FromJson<Header>(Encoding.UTF8.GetString(data, 0, cut)); var at = cut + 1; model = new Model();
+            var data = Resources.Load<TextAsset>("Models/" + id).bytes; var cut = Array.IndexOf(data, (byte)'\n'); var head = JsonUtility.FromJson<Header>(Encoding.UTF8.GetString(data, 0, cut)); var at = cut + 1; model = new Model(); if (head.bones != null) foreach (var j in head.bones) { var q = new Vector3(j.at[0], j.at[1], j.at[2]); model.places[j.name] = q; model.joints.Add(q); }
             foreach (var p in head.parts)
             {
                 var f = new float[p.verts * 10]; Buffer.BlockCopy(data, at, f, 0, f.Length * 4); at += f.Length * 4; var ix = new int[p.indices]; Buffer.BlockCopy(data, at, ix, 0, ix.Length * 4); at += ix.Length * 4; for (var i = 0; i < ix.Length; i += 3) (ix[i + 1], ix[i + 2]) = (ix[i + 2], ix[i + 1]); // Unity's front faces turn the other way
@@ -44,13 +44,15 @@ namespace PMW
                 for (int i = 0, k = 0; i < p.verts; i++, k += 10) { v[i] = new Vector3(f[k], f[k + 1], f[k + 2]); n[i] = new Vector3(f[k + 3], f[k + 4], f[k + 5]); a[i] = new Vector2(f[k + 6], f[k + 7]); b[i] = new Vector2(f[k + 8], f[k + 9]); }
                 var mesh = new Mesh { name = id + "/" + p.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = v, normals = n, uv = a, uv2 = b, subMeshCount = p.subs.Length / 2 }; var mats = new Material[p.subs.Length / 2]; var start = 0;
                 for (var s = 0; s < mats.Length; s++) { var count = p.subs[s * 2 + 1]; mesh.SetTriangles(ix, start, count, s); start += count; mats[s] = For(id, head.materials[p.subs[s * 2]]); }
-                mesh.RecalculateBounds(); model.parts.Add(new ModelPart { mesh = mesh, materials = mats, name = p.name, wheel = p.wheel, pivot = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]) });
+                BoneWeight[] hold = null; if (p.skin) { var w = new float[p.verts * 8]; Buffer.BlockCopy(data, at, w, 0, w.Length * 4); at += w.Length * 4; hold = new BoneWeight[p.verts]; for (int i = 0, k = 0; i < p.verts; i++, k += 8) hold[i] = new BoneWeight { boneIndex0 = (int)w[k], boneIndex1 = (int)w[k + 1], boneIndex2 = (int)w[k + 2], boneIndex3 = (int)w[k + 3], weight0 = w[k + 4], weight1 = w[k + 5], weight2 = w[k + 6], weight3 = w[k + 7] }; }
+                mesh.RecalculateBounds(); model.parts.Add(new ModelPart { weights = hold, mesh = mesh, materials = mats, name = p.name, wheel = p.wheel, pivot = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]) });
             }
             return models[id] = model;
         }
         static Material For(string id, MatInfo i)
         {
             var key = id + ":" + i.name + i.map; if (materials.TryGetValue(key, out var m)) return m; m = new Material(Lit) { name = key, enableInstancing = true };
+            var tint = new Color(i.color[0], i.color[1], i.color[2]).gamma; if (Cloth(m, i.name, tint)) return materials[key] = m;
             if (i.name == "CarBody") { m.SetFloat("_Kind", 1); m.SetTexture("_MainTex", Tex(id)); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); }
             else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
             else
@@ -61,6 +63,27 @@ namespace PMW
             return materials[key] = m;
         }
 
+        static void Wear(Material m, string set, Color c, float scale, float bump, float smooth, float baked = 0, float metal = 0) { m.SetTexture("_Bump", Tex(set + "_nor_gl")); m.SetFloat("_BumpAmount", bump); m.SetFloat("_Scale", scale); m.SetFloat("_Smooth", smooth); m.SetFloat("_Baked", baked); m.SetFloat("_Metal", metal); m.SetColor("_Color", c); }
+        /// What people, cabins and add-on parts are made of. Cloth is mapped in metres, except where it follows the pattern it was cut from.
+        static bool Cloth(Material m, string n, Color c)
+        {
+            switch (n)
+            {
+                case "Cabin_Lining": Wear(m, "knit", c, 5, .5f, .08f, 1); return true; case "Cabin_Soft": Wear(m, "leather", c, 6, .45f, .3f, 1); return true; case "Cabin_Leather": Wear(m, "leather", c, 4, .7f, .42f, 1); return true; case "Cabin_Grip": Wear(m, "leather", c, 11, .8f, .4f); return true; case "Cabin_Metal": Wear(m, "knit", c, 1, 0, .68f, .6f, .85f); return true;
+                case "Top_Cloth": Wear(m, "knit", c, 74, .55f, .06f); return true; case "Top_Rib": Wear(m, "knit", c, 5, .8f, .06f); return true; case "Jeans_Cloth": Wear(m, "denim", c, 88, .7f, .08f); m.SetTexture("_MainTex", Tex("denim_diff")); return true;
+                case "Skin": Wear(m, "skin", c, 3, .35f, .42f); m.SetTexture("_MainTex", Tex("skin_diff")); m.SetFloat("_Skin", 1); return true; case "Shoe_Upper": Wear(m, "knit", c, 7, .6f, .15f); return true; case "Shoe_Sole": Wear(m, "leather", c, 9, .3f, .25f); return true; case "Helmet_Shell": Wear(m, "leather", c, 3, 0, .62f); return true; case "Helmet_Visor": Wear(m, "leather", c, 3, 0, .97f, 0, .75f); return true;
+                case "Kit_Carbon": Wear(m, "weave", new Color(.34f, .34f, .36f), 7, .5f, .84f, 0, .25f); m.SetTexture("_MainTex", Tex("weave_diff")); return true; case "Kit_Steel": case "Kit_Alloy": case "Kit_Dish": case "Kit_Bolt": m.SetColor("_Color", c); m.SetFloat("_Metal", .92f); m.SetFloat("_Smooth", n == "Kit_Dish" ? .88f : .72f); return true; case "Kit_Burnt": m.SetColor("_Color", c); m.SetFloat("_Metal", .95f); m.SetFloat("_Smooth", .8f); m.SetFloat("_Burnt", 1); return true;
+                case "Kit_Light": m.SetColor("_Color", c); m.SetColor("_Emit", new Color(1, .95f, .85f, -5)); return true; case "Kit_Paint": m.SetFloat("_Kind", 1); m.SetTexture("_MainTex", Red); m.SetTexture("_Glow", Texture2D.blackTexture); return true;
+            }
+            return false;
+        }
+        static Texture2D red; static Texture2D Red { get { if (red) return red; red = new Texture2D(2, 2, TextureFormat.RGBA32, false, true); red.SetPixels32(new[] { new Color32(255, 0, 0, 255), new Color32(255, 0, 0, 255), new Color32(255, 0, 0, 255), new Color32(255, 0, 0, 255) }); red.Apply(); return red; } }
+        /// Adds chosen parts of a model under a parent, with `swap` having the last word on each material.
+        public static void Parts(string id, Transform parent, Func<string, bool> want, Func<Material, Material> swap, int layer)
+        {
+            foreach (var p in Load(id).parts) if (want(p.name)) { var go = new GameObject(p.name) { layer = layer }; go.transform.SetParent(parent, false); go.AddComponent<MeshFilter>().sharedMesh = p.mesh; var mats = (Material[])p.materials.Clone(); for (var k = 0; k < mats.Length; k++) mats[k] = swap(mats[k]) ?? mats[k]; go.AddComponent<MeshRenderer>().sharedMaterials = mats; }
+        }
+        public static bool Has(string id) => Resources.Load<TextAsset>("Models/" + id);
         /// A model as game objects. Wheels hang from their own pivots so they can steer and spin.
         public static GameObject Build(string id, Transform parent, List<Transform> wheels = null, Material body = null, int layer = 0)
         {
@@ -72,6 +95,7 @@ namespace PMW
                 go.transform.SetParent(at, false); go.AddComponent<MeshFilter>().sharedMesh = p.mesh; var mats = (Material[])p.materials.Clone(); if (body) for (var k = 0; k < mats.Length; k++) if (mats[k].name.Contains(":CarBody") || mats[k].name.Contains(":VehiclePaint")) mats[k] = body;
                 go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             }
+            if (id.StartsWith("bike_")) { var man = new GameObject("Rider") { layer = layer }; man.transform.SetParent(root.transform, false); Parts("rider_" + id, man.transform, _ => true, m => null, layer); }
             return root;
         }
         public static Material Body(string id, Color paint, Color? second = null, int livery = 0, float matte = 0)

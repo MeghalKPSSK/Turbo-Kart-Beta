@@ -8,7 +8,7 @@ namespace PMW
         public class Kind
         {
             public string id; public float idle, red; public float[] fire; public int[] bank; public float pulse = 16, pipe = 3, bright = 1, bass = 1, rough = .1f, growl = .5f, turbo, whine, crackle = .5f, level = 1; public float[] ring = { 95, 210, 430 };
-            public float share = 1; // how loud it stays at idle
+            public Kind Copy() => (Kind)MemberwiseClone();
         }
         static float[] Even(int n) { var a = new float[n]; for (var i = 0; i < n; i++) a[i] = i / (float)n; return a; } static int[] Turns(int n) { var a = new int[n]; for (var i = 0; i < n; i++) a[i] = i % 2; return a; } static float[] Deg(params float[] d) { for (var i = 0; i < d.Length; i++) d[i] /= 720; return d; }
         public static readonly Kind[] All = {
@@ -25,6 +25,9 @@ namespace PMW
             new() { id = "diesel", level = 0.58f, idle = 650, red = 2700, fire = Even(6), bank = new int[6], pulse = 15, pipe = 4.4f, bright = .75f, bass = 1.4f, rough = .14f, growl = .2f, turbo = .5f, whine = .05f, crackle = 0, ring = new[] { 62f, 140, 320 } } };
         public static Kind Of(string id) { foreach (var k in All) if (k.id == id) return k; return All[0]; }
 
+        /// The same engine through a different exhaust: 1 sport, 2 straight pipe, 3 quiet.
+        public static Kind Tuned(Kind k, int note) { if (note == 0) return k; var t = k.Copy(); if (note == 1) { t.bright *= 1.3f; t.crackle = Math.Min(1.3f, t.crackle + .35f); t.growl *= 1.15f; } else if (note == 2) { t.bright *= 1.65f; t.bass *= 1.2f; t.rough *= 1.35f; t.crackle = 1.5f; t.level *= 1.15f; t.pipe *= .82f; } else { t.bright *= .55f; t.crackle = 0; t.level *= .72f; t.growl *= .7f; } return t; }
+        public volatile int Pops;
         // Set from the game.
         public volatile float Rpm = 900, Load, Cabin, Volume = 1; public volatile bool Cut;
 
@@ -50,7 +53,7 @@ namespace PMW
                 {
                     // Bang: a stronger one with the throttle open, uneven when it idles.
                     var j = 1 + Noise() * k.rough * (1.5f - high) * (load < .15f ? 1.7f : 1); var a = (.36f + .64f * load) * (.62f + .38f * high) * j; if (load < .12f) a *= .62f + .3f * (1 - high); gas[next] = .16f + .55f * load;
-                    if (overrun > 0 && load < .15f && high > .38f && k.crackle > 0 && Noise() > 1.02f - .3f * k.crackle * overrun) { a = .55f + .6f * Math.Abs(Noise()); gas[next] = 1.7f; } amp[next] = a * size; age[next] = 0; next++; valve = 1;
+                    if (overrun > 0 && load < .15f && high > .38f && k.crackle > 0 && Noise() > 1.02f - .3f * k.crackle * overrun) { Pops++; a = .55f + .6f * Math.Abs(Noise()); gas[next] = 1.7f; } amp[next] = a * size; age[next] = 0; next++; valve = 1;
                 }
                 flow[0] = flow[1] = 0; var air = 0f; dirt1 += (Noise() - dirt1) * f0 * 1500; dirt2 += (dirt1 - dirt2) * f0 * 2600; var dirtyAir = dirt2 * 2.4f; var fixedDeg = 1.15e-3f * hz * 720; var width = .62f * k.pulse + .38f * fixedDeg; // the valve opens by angle, the gas leaves in its own time
                 for (var c = 0; c < cyl; c++)

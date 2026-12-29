@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -20,7 +20,7 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST; float _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -74,10 +74,11 @@ Shader "PMW/Lit"
                     else if (_Livery < 2.5 && _Livery > 1.5) body = y < .52 + z * .07 ? _Paint2.rgb : body;                      // two-tone
                     else if (_Livery < 3.5 && _Livery > 2.5) body = abs(frac((z * .9 + y * 1.6) * .8) - .5) < .13 && x > .6 ? _Paint2.rgb : body;   // slashes
                     else if (_Livery > 3.5) body = z > -.95 && z < .85 && x > .55 ? _Paint2.rgb : (z > -1 && z < .4 && y > 1.1 ? _Paint2.rgb : body);     // police doors and roof
-                    s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint)) * room;
-                    s.smoothness = lerp(lerp(.38, .95, glass), lerp(.8, .42, _Matte), paint); s.metallic = lerp(.45, .1, _Matte) * paint;
+                    float facing = saturate(dot(n, GetWorldSpaceNormalizeViewDir(i.ws))); body = lerp(body, _Paint2.rgb, _Pearl * pow(1 - facing, 1.6)); float3 grain = floor(i.os * 520); float fleck = frac(sin(dot(grain, float3(12.99, 78.23, 37.7))) * 43758.5); body *= 1 + _Flake * step(.965, fleck) * 2.2 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 9);
+                    s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint) + _Film.rgb * step(.98, glass) * step(m.b, .05)) * room;
+                    s.smoothness = lerp(lerp(.38, .95, glass), lerp(.8, .42, _Matte), paint); s.metallic = lerp(lerp(.45, .8, _Flake), .1, _Matte) * paint;
                     s.clearCoatMask = max(glass, paint * (1 - _Matte)) * room; s.clearCoatSmoothness = .97;
-                    float3 g = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb; s.emission = float3(1, .94, .84) * g.g * _Head + float3(1, .03, .02) * g.r * _Tail;
+                    float3 g = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb; s.emission = _Lamp.rgb * g.g * _Head + float3(1, .03, .02) * g.r * _Tail;
                 }
                 else
                 {
@@ -88,6 +89,9 @@ Shader "PMW/Lit"
                         float grain = lerp(m.g, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv * .11).g, .4) / mean; float rock = smoothstep(.86, .7, n.y); s.albedo = lerp(lerp(g, dot(g, float3(.3, .59, .11)), .18) * .66, float3(.2, .185, .17), rock) * lerp(clamp(grain, .4, 1.7), 1, away * .8); s.smoothness = .08;
                     }
                     if (_BumpAmount > 0) n = bump(i, n);
+                    if (_Baked > 0) { s.occlusion = lerp(1, i.uv1.x, _Baked); s.albedo *= lerp(1, saturate(.35 + i.uv1.x * .75), _Baked); }
+                    if (_Skin > 0) { float nail = step(.75, i.uv1.x), warm = saturate(i.uv1.x * 2) * (1 - nail); s.albedo *= lerp(float3(1, 1, 1), float3(1.10, .80, .76), warm); s.albedo = lerp(s.albedo, s.albedo * float3(1.22, 1.16, 1.12) + .03, nail); s.smoothness = lerp(s.smoothness, .68, nail); }
+                    if (_Burnt > 0) { float h = frac(i.uv.y * .9 + i.uv.x * .4); s.albedo = lerp(float3(.55, .36, .20), lerp(float3(.45, .20, .48), float3(.16, .30, .62), saturate(h * 2 - 1)), saturate(h * 2)); }
                     if (_Macro > 0)
                     {
                         float a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.xz * .013).g, b = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.zx * .0041 + .3).g;
@@ -105,6 +109,7 @@ Shader "PMW/Lit"
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;
                 half4 c = UniversalFragmentPBR(d, s);
                 if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * (l.shadowAttenuation * (pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .5 + saturate(-dot(n, l.direction)) * .34) + .05); }   // leaves let light through
+                if (_Skin > 0) { Light l = GetMainLight(d.shadowCoord); float k = dot(n, l.direction), wrap = saturate((k + .45) / 1.45) - saturate(k); c.rgb += s.albedo * l.color * l.shadowAttenuation * wrap * float3(.62, .24, .14); }   // light that gets in and comes out red
                 c.rgb = MixFog(c.rgb, i.fog); { Light l = GetMainLight(); float air = 1 - exp(-distance(i.ws, _WorldSpaceCameraPos) * .00035); c.rgb += l.color * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 5) * air * .16; }     // haze lit up towards the sun
                 return half4(c.rgb, 1);
             }
