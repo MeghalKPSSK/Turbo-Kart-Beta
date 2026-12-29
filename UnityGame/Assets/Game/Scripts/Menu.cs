@@ -4,13 +4,13 @@ namespace PMW
     /// Esc: the world stops and the paper comes out. Map, garage, settings.
     public partial class Menu : MonoBehaviour
     {
-        public static bool Open { get; private set; } public static float Rev; public static bool Shopping => Open && I.tab == 1; public static bool Choosing => Open && I.tab == 2; static Menu I;
+        public static bool Open { get; private set; } public static float Rev; public static bool Shopping => Open && I.tab == 1 && Spots.Visiting != ""; public static bool Choosing => Open && I.tab == 2; static Menu I;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { Open = false; I = null; }
         class Button { public RectTransform box; public Action press; public Image back; public int page; public Color rest = Color.white; }
         readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[3]; readonly Text[] tabs = new Text[3]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS" };
 
         public static void Show(int page) { if (!I) { I = new GameObject("Menu").AddComponent<Menu>(); I.Build(); } Open = true; Sound.Play("paper", .7f); I.since = Time.frameCount; Time.timeScale = 0; I.root.gameObject.SetActive(true); I.Turn(page); I.Centre(); }
-        public static void Hide() { if (!Open) return; I.typing = false; Open = false; Time.timeScale = 1; Sound.Play("paper", .5f, 1.15f); if (I && I.root) I.root.gameObject.SetActive(false); }
+        public static void Hide() { if (!Open) return; I.typing = false; Open = false; Time.timeScale = 1; Sound.Play("paper", .5f, 1.15f); if (I && I.root) I.root.gameObject.SetActive(false); if (Spots.Visiting != "") Spots.Left(); }
         void OnDestroy() { Open = false; Time.timeScale = 1; }
 
         Button Press(RectTransform box, int page, Action press, Image back = null) { var b = new Button { box = box, press = press, page = page, back = back, rest = back ? back.color : Color.white }; buttons.Add(b); return b; }
@@ -22,7 +22,7 @@ namespace PMW
             var top = Ui.Box(root, "Top", new(.5f, 1), new(0, 0), new(10, 10)); var logo = Ui.Box(root, "Logo", TL, new(120, -62), new(176, 114)).gameObject.AddComponent<RawImage>(); logo.texture = Resources.Load<Texture2D>("Title/logo"); logo.raycastTarget = false; logo.transform.localRotation = Quaternion.Euler(0, 0, 3);
             for (var i = 0; i < 3; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 40, TL, new(340 + i * 250, -56), i % 2 == 0 ? -1.5f : 1.5f, 220, -1, () => Turn(k)); } Label(root, "yellow", "BACK TO THE STREET", 30, TR, new(-330, -56), -1, 0, -1, Hide); Label(root, "pink", "QUIT", 30, TR, new(-92, -56), 2, 110, -1, Quit);
         }
-        void Turn(int page) { if (tab != page) Sound.Play("paper", .6f, 1.1f); tab = page; for (var i = 0; i < 3; i++) { pages[i].gameObject.SetActive(i == page); var back = tabs[i].transform.parent.GetComponent<Image>(); back.sprite = Ui.Art(i == page ? "pink" : "black", 14); tabs[i].color = i == page ? Ui.Ink : Ui.Paper; } shade.color = new Color(.05f, .045f, .07f, page == 1 ? 0 : .86f); typing = false; if (page == 1) Open_(); }
+        void Turn(int page) { if (tab != page) Sound.Play("paper", .6f, 1.1f); tab = page; for (var i = 0; i < 3; i++) { pages[i].gameObject.SetActive(i == page); var back = tabs[i].transform.parent.GetComponent<Image>(); back.sprite = Ui.Art(i == page ? "pink" : "black", 14); tabs[i].color = i == page ? Ui.Ink : Ui.Paper; } shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : .86f); foreach (var t in tabs) t.transform.parent.gameObject.SetActive(Spots.Visiting == ""); typing = false; if (page == 1) Open_(); }
         static void Quit()
         {
             Hide();
@@ -84,7 +84,7 @@ namespace PMW
         {
             if (!Open || Time.frameCount == since) return; var k = Keyboard.current; var mouse = Mouse.current; Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
             foreach (var b in buttons.ToArray()) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
-            if (tab == 0) Chart(mouse, k); var was = typing; if (tab == 1) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
+            if (tab == 0) Chart(mouse, k); var was = typing; if (Shopping) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (Spots.Visiting != "") return; if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
         }
     }
 }

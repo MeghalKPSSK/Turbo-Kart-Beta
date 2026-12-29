@@ -14,6 +14,7 @@ namespace PMW
         {
             if (Time.time < until) chain = Mathf.Min(5, chain + 1); else chain = 1; until = Time.time + 5; var n = Mathf.RoundToInt(points / 10) * 10 * chain; if (n < 10) return; rep += n; PlayerPrefs.SetInt("nlr.rep", rep); Last = $"{what}  +{n}{(chain > 1 ? $"   x{chain}" : "")}"; LastAt = Time.unscaledTime; Sound.Play("stamp", .4f, .9f + chain * .08f); var p = Game.I.player; p.nitro = Mathf.Min(1, p.nitro + n / 2200f);
         }
+        public static void Earn(int n) { if (!I || n <= 0) return; I.rep += n; PlayerPrefs.SetInt("nlr.rep", I.rep); PlayerPrefs.Save(); }
         public static bool Spend(int n) { if (!I || I.rep < n) return false; I.rep -= n; PlayerPrefs.SetInt("nlr.rep", I.rep); PlayerPrefs.Save(); return true; }
         public static void Smash(bool lamp) { if (I) I.Bank(lamp ? "LAMP DOWN" : "TIMBER", lamp ? 40 : 90); }
         /// A proper crash ends the chain and whatever was being built up.
