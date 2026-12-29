@@ -4,13 +4,13 @@ namespace PMW
     /// Esc: the world stops and the paper comes out. Map, garage, settings.
     public class Menu : MonoBehaviour
     {
-        public static bool Open { get; private set; } public static bool Garage => Open && I.tab == 1; public static bool Choosing => Open && I.tab == 2; static Menu I;
+        public static bool Open { get; private set; } public static float Rev; public static bool Garage => Open && I.tab == 1; public static bool Choosing => Open && I.tab == 2; static Menu I;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { Open = false; I = null; dressed.Clear(); }
         class Button { public RectTransform box; public Action press; public Image back; public int page; public Color rest = Color.white; }
         readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[3]; readonly Text[] tabs = new Text[3]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS" };
 
-        public static void Show(int page) { if (!I) { I = new GameObject("Menu").AddComponent<Menu>(); I.Build(); } Open = true; I.since = Time.frameCount; Time.timeScale = 0; I.root.gameObject.SetActive(true); I.Turn(page); I.Centre(); }
-        public static void Hide() { if (!Open) return; Open = false; Time.timeScale = 1; I.root.gameObject.SetActive(false); }
+        public static void Show(int page) { if (!I) { I = new GameObject("Menu").AddComponent<Menu>(); I.Build(); } Open = true; Sound.Play("paper", .7f); I.since = Time.frameCount; Time.timeScale = 0; I.root.gameObject.SetActive(true); I.Turn(page); I.Centre(); }
+        public static void Hide() { if (!Open) return; Open = false; Time.timeScale = 1; Sound.Play("paper", .5f, 1.15f); if (I && I.root) I.root.gameObject.SetActive(false); }
         void OnDestroy() { Open = false; Time.timeScale = 1; }
 
         Button Press(RectTransform box, int page, Action press, Image back = null) { var b = new Button { box = box, press = press, page = page, back = back, rest = back ? back.color : Color.white }; buttons.Add(b); return b; }
@@ -22,7 +22,7 @@ namespace PMW
             var top = Ui.Box(root, "Top", new(.5f, 1), new(0, 0), new(10, 10)); var logo = Ui.Box(root, "Logo", TL, new(120, -62), new(176, 114)).gameObject.AddComponent<RawImage>(); logo.texture = Resources.Load<Texture2D>("Title/logo"); logo.raycastTarget = false; logo.transform.localRotation = Quaternion.Euler(0, 0, 3);
             for (var i = 0; i < 3; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 40, TL, new(340 + i * 250, -56), i % 2 == 0 ? -1.5f : 1.5f, 220, -1, () => Turn(k)); } Label(root, "yellow", "BACK TO THE STREET", 30, TR, new(-330, -56), -1, 0, -1, Hide); Label(root, "pink", "QUIT", 30, TR, new(-92, -56), 2, 110, -1, Quit);
         }
-        void Turn(int page) { tab = page; for (var i = 0; i < 3; i++) { pages[i].gameObject.SetActive(i == page); var back = tabs[i].transform.parent.GetComponent<Image>(); back.sprite = Ui.Art(i == page ? "pink" : "black", 14); tabs[i].color = i == page ? Ui.Ink : Ui.Paper; } shade.color = new Color(.05f, .045f, .07f, page == 1 ? 0 : .86f); if (page == 1) Refresh(); }
+        void Turn(int page) { if (tab != page) Sound.Play("paper", .6f, 1.1f); tab = page; for (var i = 0; i < 3; i++) { pages[i].gameObject.SetActive(i == page); var back = tabs[i].transform.parent.GetComponent<Image>(); back.sprite = Ui.Art(i == page ? "pink" : "black", 14); tabs[i].color = i == page ? Ui.Ink : Ui.Paper; } shade.color = new Color(.05f, .045f, .07f, page == 1 ? 0 : .86f); if (page == 1) Refresh(); }
         static void Quit()
         {
             Hide();
@@ -91,16 +91,16 @@ namespace PMW
         void Choices(RectTransform whole)
         {
             // Kept narrow, so the look being picked shows live on both sides.
-            var page = Ui.Box(whole, "Sheet", Mid, new(-55, 0), new(10, 10)); page.localScale = Vector3.one * .88f; Ui.Pic(page, "panel", Mid, new(0, -40), new(1120, 700), null, 34, -.4f); Ui.Pic(page, "tape", Mid, new(-480, 304), new(170, 40), null, 0, 24); var y = 222f;
-            void Row(string name, string[] options, Func<int> get, Action<int> set) { var at = y; y -= 82; Ui.Say(page, name, Ui.Anton, 36, Ui.Paper, Mid, new(-480, at), TextAnchor.MiddleLeft); var t = Ui.Strip(page, "tape", options[Mathf.Clamp(get(), 0, options.Length - 1)].ToUpperInvariant(), Ui.Anton, 30, Ui.Ink, Mid, new(300, at), 0, 300); void Step(int d) { var n = (get() + d + options.Length) % options.Length; set(n); t.text = options[n].ToUpperInvariant(); Options.Apply(); } Label(page, "pink", "<", 32, Mid, new(100, at), 2, 60, 2, () => Step(-1)); Label(page, "pink", ">", 32, Mid, new(500, at), -2, 60, 2, () => Step(1)); }
-            Row("SPEEDO & MAP", Skins.Names, () => Options.Skin, v => Options.Skin = v); Row("MUSIC", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Music, v => Options.Music = v); Row("SPEED IN", new[] { "km/h", "mph" }, () => Options.Miles, v => Options.Miles = v); Row("TRAFFIC", new[] { "None", "Light", "Normal", "Heavy" }, () => Options.Cars, v => Options.Cars = v); Row("CAMERA", new[] { "Close", "Normal", "Far" }, () => Options.Camera, v => Options.Camera = v); Row("MINI MAP", new[] { "Turns with me", "North up" }, () => Options.NorthUp, v => Options.NorthUp = v); Row("GRAPHICS", new[] { "Fast", "Balanced", "Best" }, () => Options.Quality, v => Options.Quality = v);
+            var page = Ui.Box(whole, "Sheet", Mid, new(-55, 0), new(10, 10)); page.localScale = Vector3.one * .88f; Ui.Pic(page, "panel", Mid, new(0, -40), new(1120, 700), null, 34, -.4f); Ui.Pic(page, "tape", Mid, new(-480, 304), new(170, 40), null, 0, 24); var y = 238f;
+            void Row(string name, string[] options, Func<int> get, Action<int> set) { var at = y; y -= 64; Ui.Say(page, name, Ui.Anton, 32, Ui.Paper, Mid, new(-480, at), TextAnchor.MiddleLeft); var t = Ui.Strip(page, "tape", options[Mathf.Clamp(get(), 0, options.Length - 1)].ToUpperInvariant(), Ui.Anton, 27, Ui.Ink, Mid, new(300, at), 0, 300); void Step(int d) { var n = (get() + d + options.Length) % options.Length; set(n); t.text = options[n].ToUpperInvariant(); Options.Apply(); } Label(page, "pink", "<", 27, Mid, new(100, at), 2, 60, 2, () => Step(-1)); Label(page, "pink", ">", 27, Mid, new(500, at), -2, 60, 2, () => Step(1)); }
+            Row("SPEEDO & MAP", Skins.Names, () => Options.Skin, v => Options.Skin = v); Row("SOUND", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Sound, v => Options.Sound = v); Row("MUSIC", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Music, v => Options.Music = v); Row("SPEED IN", new[] { "km/h", "mph" }, () => Options.Miles, v => Options.Miles = v); Row("TRAFFIC", new[] { "None", "Light", "Normal", "Heavy" }, () => Options.Cars, v => Options.Cars = v); Row("MIRROR", new[] { "Off", "On" }, () => Options.Mirror, v => Options.Mirror = v); Row("VIEW", Game.Views, () => Options.Camera, v => Options.Camera = v); Row("MINI MAP", new[] { "Turns with me", "North up" }, () => Options.NorthUp, v => Options.NorthUp = v); Row("GRAPHICS", new[] { "Fast", "Balanced", "Best" }, () => Options.Quality, v => Options.Quality = v);
         }
 
         bool Over(Button b, Mouse mouse) => mouse != null && b.box.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(b.box, mouse.position.ReadValue(), null);
         void Update()
         {
             if (!Open || Time.frameCount == since) return; var k = Keyboard.current; var mouse = Mouse.current; Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
-            foreach (var b in buttons) { if (b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) hot.press(); if (!Open) return;
+            foreach (var b in buttons) { if (b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
             if (tab == 0) Chart(mouse, k); if (k == null) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
         }
         /// The camera while the garage is open.

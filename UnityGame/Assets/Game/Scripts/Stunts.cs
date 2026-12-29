@@ -12,11 +12,11 @@ namespace PMW
 
         void Bank(string what, float points)
         {
-            if (Time.time < until) chain = Mathf.Min(5, chain + 1); else chain = 1; until = Time.time + 5; var n = Mathf.RoundToInt(points / 10) * 10 * chain; if (n < 10) return; rep += n; PlayerPrefs.SetInt("nlr.rep", rep); Last = $"{what}  +{n}{(chain > 1 ? $"   x{chain}" : "")}"; LastAt = Time.unscaledTime; var p = Game.I.player; p.nitro = Mathf.Min(1, p.nitro + n / 2200f);
+            if (Time.time < until) chain = Mathf.Min(5, chain + 1); else chain = 1; until = Time.time + 5; var n = Mathf.RoundToInt(points / 10) * 10 * chain; if (n < 10) return; rep += n; PlayerPrefs.SetInt("nlr.rep", rep); Last = $"{what}  +{n}{(chain > 1 ? $"   x{chain}" : "")}"; LastAt = Time.unscaledTime; Sound.Play("stamp", .4f, .9f + chain * .08f); var p = Game.I.player; p.nitro = Mathf.Min(1, p.nitro + n / 2200f);
         }
         public static void Smash(bool lamp) { if (I) I.Bank(lamp ? "LAMP DOWN" : "TIMBER", lamp ? 40 : 90); }
         /// A proper crash ends the chain and whatever was being built up.
-        public static void Crash(float hard) { if (!I || hard < 8) return; I.crashAt = Time.time; I.close.Clear(); I.drift = 0; I.flat = 0; if (Time.time < I.until && I.chain > 1) { I.Last = "CHAIN LOST"; I.LastAt = Time.unscaledTime; } I.until = 0; I.chain = 1; }
+        public static void Crash(float hard) { if (!I || hard < 8) return; I.crashAt = Time.time; I.close.Clear(); I.drift = 0; I.flat = 0; if (Time.time < I.until && I.chain > 1) { I.Last = "CHAIN LOST"; Sound.Play("lost", .5f); I.LastAt = Time.unscaledTime; } I.until = 0; I.chain = 1; }
 
         void FixedUpdate()
         {

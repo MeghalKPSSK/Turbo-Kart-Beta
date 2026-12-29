@@ -99,7 +99,14 @@ namespace PMW
             if (up.y < .82f) rb.AddTorque(Vector3.Cross(up, Vector3.up) * ((.82f - up.y) * 16 * m));
             airTime = grounded == 0 ? airTime + dt : 0; drifting = Mathf.Abs(slip) > .2f && flat > 13 && grounded >= 2; Gears(dt);
         }
-        void Gears(float dt) { var top = Top * (nitroOn ? Boost : 1); var r = Mathf.Clamp01(Mathf.Abs(speed) / top) * 6; gear = Mathf.Clamp(1 + (int)r, 1, 6); var x = r - (gear - 1); var goal = gear == 1 ? .2f + .75f * x : .52f + .45f * x; if (hold || grounded == 0) goal = .2f + .7f * throttle; rpm += (goal - rpm) * Mathf.Min(1, dt * 9); }
+        // Six gears that behave: they pull to the limiter flat out, change early when you are easy on it, and drop back when you brake.
+        static readonly float[] Ratio = { .2f, .33f, .48f, .65f, .83f, 1.05f }; float changing, held; public bool shifting => changing > 0; [System.NonSerialized] public float rubbing;
+        void Gears(float dt)
+        {
+            var pace = Mathf.Abs(speed) / (Top * 1.03f * (nitroOn ? Boost : 1)); float At(int g) => pace / Ratio[g - 1]; var gas = nitroOn ? 1 : reversing ? brake : throttle; changing -= dt; held -= dt; if (reversing || speed < -1) gear = 1;
+            else if (changing <= 0 && held <= 0 && grounded > 0) { if (gear < 6 && At(gear) > (gas > .1f ? .64f + .33f * gas : 1.02f)) { gear++; changing = spec.bike ? .08f : .13f; held = .35f; } else if (gear > 1 && At(gear - 1) < .42f + .36f * gas) { gear--; changing = .17f; held = .22f; } }
+            var goal = At(gear); if (gear == 1 && gas > .05f) goal = Mathf.Max(goal, .3f + .28f * gas); if (hold || grounded == 0) goal = Mathf.Max(hold ? 0 : goal, .12f + .86f * gas); goal = Mathf.Clamp(goal, .1f, 1); rpm += (goal - rpm) * Mathf.Min(1, dt * (goal > rpm ? 16 : changing > 0 ? 19 : 8));
+        }
         void Update()
         {
             var dt = Time.deltaTime; if (spec.bike) Lean(dt); else { for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3(wheels[i].localPosition.x, mount[i].y - spring[i], wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steerAngle * Mathf.Rad2Deg : 0, 0) * Quaternion.Euler(spin[i] % 360, 0, 0); }
@@ -116,7 +123,7 @@ namespace PMW
             var a = Vector3.Dot(rb.linearVelocity - before, transform.forward) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a * -.22f, -4.5f, 3.5f), dt * 5); visual.localRotation = Quaternion.Euler(leanX, 0, bank); if (rider) rider.localRotation = Quaternion.Euler(0, 0, bank * .11f);
         }
         Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { health = Mathf.Max(0, health - (hit - 3) * .006f); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(40, hit * 2)); } Hit?.Invoke(c, hit); }
-        void OnCollisionStay(Collision c) { if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
+        void OnCollisionStay(Collision c) { rubbing = Mathf.Max(rubbing, c.relativeVelocity.magnitude); if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
     }
 
     public static class Fx

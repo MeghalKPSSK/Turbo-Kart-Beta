@@ -88,6 +88,8 @@ namespace PMW
         List<int> Of(Material m) { if (!sub.TryGetValue(m, out var l)) sub[m] = l = new List<int>(); return l; }
         public int Vertex(Vector3 p, Vector3 normal, Vector2 uv) { v.Add(p); n.Add(normal); t.Add(uv); return v.Count - 1; }
         public void Tri(Material m, int a, int b, int c) { var l = Of(m); l.Add(a); l.Add(b); l.Add(c); }
+        /// The same, turned whichever way its corners' normals say is out.
+        public void Out(Material m, int a, int b, int c) { if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a] + n[b] + n[c]) < 0) Tri(m, a, c, b); else Tri(m, a, b, c); }
         /// Corners in clockwise order as seen from outside.
         public void Quad(Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
         { var no = Vector3.Cross(b - a, c - a).normalized; int i = Vertex(a, no, ua), j = Vertex(b, no, ub), k = Vertex(c, no, uc), l = Vertex(d, no, ud); Tri(m, i, j, k); Tri(m, i, k, l); }
