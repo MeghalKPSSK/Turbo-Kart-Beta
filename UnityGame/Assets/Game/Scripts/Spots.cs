@@ -86,6 +86,9 @@ namespace PMW
         {
             shooting = true; yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame(); var dir = System.IO.Path.Combine(Application.persistentDataPath, "Photos"); System.IO.Directory.CreateDirectory(dir); ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{s.place.name} {System.DateTime.Now:yyyy-MM-dd HH-mm-ss}.png")); yield return new WaitForEndOfFrame(); shooting = false; Sound.Play("tick", 1); var key = "nlr.photo." + s.place.name; if (PlayerPrefs.GetInt(key, 0) == 0) { PlayerPrefs.SetInt(key, 1); Stunts.Earn(250); Say("GOT IT   +250 REP"); } else Say("ANOTHER ONE FOR THE WALL");
         }
+        /// For trying things out: through the doors from anywhere, and on to the grid of the nearest race.
+        public static void Open(string kind) { var s = I.all.Find(q => q.place.kind == kind); if (s != null && !I.inside) I.StartCoroutine(I.Doors(s)); }
+        public static void Try() { var p = Game.I.player.transform.position; var s = I.all.Where(q => q.place.kind is "street" or "circuit").OrderBy(q => Flat(q.at, p)).First(); if (I.run == null) I.Begin(s); }
         /// Called when the menu shuts: the doors close behind you, and the ring waits until you have driven out of it.
         public static void Left() { Visiting = ""; if (I) I.holdFire = true; }
         /// Points the way to the nearest garage.
