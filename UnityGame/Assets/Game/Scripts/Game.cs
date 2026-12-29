@@ -45,7 +45,7 @@ namespace PMW
             var c = Options.Camera; var s = player.spec; if (rider) rider.gameObject.SetActive(c < 3); rider = s.bike ? player.visual.Find("Rider") : null; if (c < 3) return false; if (rider) rider.gameObject.SetActive(false);
             if (Inside && (!cabin || cabin.transform.parent != t)) cabin = Cabin.Fit(player); if (cabin) cabin.gameObject.SetActive(Inside && !Behind); var on = s.bike ? player.visual : t; var fast = Mathf.Clamp01(speed / 75); shake = Mathf.MoveTowards(shake, 0, dt * 2.2f);
             var at = Behind ? new Vector3(0, s.bike ? 1.5f : s.roof + .12f, -s.length / 2 + .2f) : c == 4 ? Cabin.EyeOf(s) : c == 3 ? new Vector3(0, s.bike ? 1.18f : s.roof - .13f, s.bike ? .28f : .22f) : new Vector3(0, s.bike ? .8f : .55f, s.length / 2 + .12f);
-            var aim = Quaternion.Euler(c == 3 ? 4 : c == 4 ? 3 : 1, 0, 0); if (!seat) { seat = true; head = on.rotation; } head = Quaternion.Slerp(head, on.rotation, 1 - Mathf.Exp(-26 * dt)); var j = (shake * .05f + fast * fast * .0028f + (player.offRoad ? fast * .012f : 0)) * new Vector3(Mathf.PerlinNoise(Time.time * 19, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 24) - .5f, 0) * 2;
+            var aim = Quaternion.Euler(c == 3 ? 4 : c == 4 ? 7 : 1, 0, 0); if (!seat) { seat = true; head = on.rotation; } head = Quaternion.Slerp(head, on.rotation, 1 - Mathf.Exp(-26 * dt)); var j = (shake * .05f + fast * fast * .0028f + (player.offRoad ? fast * .012f : 0)) * new Vector3(Mathf.PerlinNoise(Time.time * 19, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 24) - .5f, 0) * 2;
             cam.transform.SetPositionAndRotation(on.TransformPoint(at + j), head * aim * Quaternion.Euler(glance.y, glance.x + (Behind ? 180 : c == 4 ? player.steerAngle * Mathf.Rad2Deg * .45f : 0), 0)); cam.nearClipPlane = .05f; fov = Mathf.Lerp(fov, (c == 4 ? 66 : 68) + fast * 13 + (player.nitroOn ? 7 : 0), dt * 5); cam.fieldOfView = fov; blur.intensity.value = 0; bend.intensity.value = Mathf.Lerp(bend.intensity.value, player.nitroOn ? .35f : fast * .05f, dt * 5);
             probe.transform.position = t.position + Vector3.up * 1.4f; if (Time.time > probeAt) { probeAt = Time.time + .4f; probe.RenderProbe(); } return true;
         }
@@ -100,8 +100,8 @@ namespace PMW
 #if UNITY_EDITOR
             more = $", draws {UnityEditor.UnityStats.drawCalls} tris {UnityEditor.UnityStats.triangles / 1000}k shadow {UnityEditor.UnityStats.shadowCasters}";
 #endif
-            var heard = new float[1024]; AudioListener.GetOutputData(heard, 0); var loud = 1e-9f; foreach (var x in heard) loud += x * x / heard.Length; more += $", sound {10 * Mathf.Log10(loud):0} dB rpm {player.rpm:0.00} gear {player.gear}";
-            Debug.Log($"[pmw] {frames / 10f:0} fps, {about} cars about, {stuck} stuck, overtakes {TrafficCar.Passes} out of town {TrafficCar.Left} into town {TrafficCar.Entered} on to another road {TrafficCar.Turned}{more}"); frames = 0; tellAt = Time.unscaledTime + 10; }
+            var heard = new float[1024]; AudioListener.GetOutputData(heard, 0); var loud = 1e-9f; foreach (var x in heard) loud += x * x / heard.Length; more += $", sound {10 * System.Math.Log10(loud):0} dB rpm {player.rpm:0.00} gear {player.gear}";
+            Debug.Log($"[pmw] {frames / 10f:0} fps, {about} cars about, {stuck} stuck, overtakes {TrafficCar.Passes} out of town {TrafficCar.Left} into town {TrafficCar.Entered} on to another road {TrafficCar.Turned} dodged {TrafficCar.Dodged} moved over {TrafficCar.Yielded} drove on after a crash {TrafficCar.Rejoined}{more}"); frames = 0; tellAt = Time.unscaledTime + 10; }
         void LateUpdate()
         {
             if (Application.isEditor) Tell();

@@ -30,7 +30,7 @@ namespace PMW
         }
         void Pass(Vehicle p, Vector3 v, float speed)
         {
-            for (var n = close.Count - 1; n >= 0; n--) if (Time.time - close[n].at > .4f) { if (!close[n].c.loose && Time.time - crashAt > 1) Bank(close[n].gap < .45f ? "PAINT SWAP CLOSE" : "NEAR MISS", close[n].gap < .45f ? 120 : 70); close.RemoveAt(n); } if (speed < 17 || !Traffic.I) return;
+            for (var n = close.Count - 1; n >= 0; n--) if (Time.time - close[n].at > .4f) { if (!close[n].c.loose && Time.time - crashAt > 1) close[n].c.Toot(); Bank(close[n].gap < .45f ? "PAINT SWAP CLOSE" : "NEAR MISS", close[n].gap < .45f ? 120 : 70); close.RemoveAt(n); } if (speed < 17 || !Traffic.I) return;
             foreach (var c in Traffic.I.cars)
             {
                 if (!c.gameObject.activeSelf || c.loose) continue; var o = c.rb.position - p.rb.position; if (o.sqrMagnitude > 90) continue; var l = Quaternion.Inverse(p.rb.rotation) * o; if (Mathf.Abs(l.z) > (c.length + p.spec.length) / 2 || Mathf.Abs(l.y) > 2) continue; var gap = Mathf.Abs(l.x) - (c.width + p.spec.width) / 2; if (gap < .02f || gap > 1.15f || (v - c.transform.forward * c.speed).magnitude < 13) continue;

@@ -67,7 +67,7 @@ namespace PMW
         /// Near: every part, with shadows and lights. Far: one piece.
         public void Shade(bool on) { if (on == close) return; close = on; shell.gameObject.SetActive(on); distant.SetActive(!on); }
         public bool Wreck => loose && Time.time - looseAt > 26;   // towed away
-        public bool Stale => waiting > 7; public bool Finished => over || loose && Time.time - looseAt > 14;
+        public bool Stale => waiting > 7; public bool Finished => over || loose && Time.time - looseAt > 18;
         float Keep(int l) { var r = Island.Roads[road]; return r.kind == 4 ? l == 0 ? 2.1f : 6.1f : r.width * .24f; }
         /// A point along the road being driven, on this car's side of it; before the start it runs straight on back.
         Vector3 Rail(float d) { var r = Island.Roads[road]; var f = Mathf.Min((sign > 0 ? d : whole - d) / r.step, r.count - 1.001f); if (sign < 0) f = Mathf.Max(0, f); var i = Mathf.Clamp((int)f, 0, r.count - 2); Vector3 a = Island.P[r.start + i], b = Island.P[r.start + i + 1], w = (b - a) * sign; return Vector3.LerpUnclamped(a, b, f - i) + new Vector3(w.z, 0, -w.x).normalized * off + Vector3.up * .06f; }
@@ -92,6 +92,33 @@ namespace PMW
             foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && (o.rb.position - at).sqrMagnitude < 6400 && !Free(o.rb.position, o.loose ? o.rb.linearVelocity : o.transform.forward * o.speed, o.length)) return false; var me = Game.I.player; return !me || Free(me.rb.position, me.rb.linearVelocity, me.spec.length);
         }
         bool Gated() { foreach (var g in Island.Gates) if (g.road == road) return true; return false; }
+        // Drivers are people: some dawdle, some are late for work, and all of them would rather not be hit.
+        public static int Dodged, Yielded, Rejoined; int mood; float give, giveGoal, giveUntil, scared, noticeAt, nerve = 1; float easing;
+        public void Toot() { if (Random.value < .8f) Honk(3); }
+        void Notice(Vehicle me, Vector3 at, Vector3 f, Vector3 r)
+        {
+            if (Time.time > giveUntil) giveGoal = 0; if (Time.time < noticeAt) return; noticeAt = Time.time + .1f; var o = me.rb.position - at; o.y = 0; var far = o.magnitude; if (far > 95) return; var rel = me.rb.linearVelocity - f * speed; rel.y = 0; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, r); var same = Vector3.Dot(me.transform.forward, f);
+            // Somebody behind is leaning on the horn: move over.
+            if (Sound.Horning && z < 0 && z > -45 && Mathf.Abs(x) < 4.6f && same > .7f && Time.time > giveUntil) { giveUntil = Time.time + 3.5f; Yielded++; if (Open && Island.Roads[road].kind == 4 && lane == 0 && Room(Keep(1), at, f, r)) { lane = 1; Signal(1); nextMove = Time.time + 7; } else if (!Open && !turning && lane == 0 && whole - s > 12 && Time.time - changed > 2 && Clear(at, f, r)) { Swap(); Signal(1); } else giveGoal = lane == 0 && !Open ? .6f : 1.1f; if (mood == 2 && Random.value < .35f) Honk(4); }
+            // On a line that ends in this car: brake, honk and swerve away, if they are quick enough.
+            var closing = -Vector3.Dot(rel, o / Mathf.Max(.1f, far)); if (closing < 12) return; var t = Mathf.Max(0, far - 4.5f) / closing; if (t > 1.7f || t < .12f || Time.time < scared) return; var miss = Vector3.Dot(o + rel * t, r); if (Mathf.Abs(miss) > (width + me.spec.width) / 2 + .7f) return;
+            scared = Time.time + 1.3f; if (Random.value > nerve) return; Dodged++; giveGoal = (Mathf.Abs(miss) < .15f ? 1 : -Mathf.Sign(miss)) * 1.9f; giveUntil = Time.time + 1.2f; Honk(1.5f);
+        }
+        /// Shaken but still running: back on to the road and off again.
+        bool Rejoin()
+        {
+            if (rb.linearVelocity.sqrMagnitude > 1.5f || transform.up.y < .93f) return false; var me = Game.I.player; if (me && (me.rb.position - rb.position).sqrMagnitude < 30) return false; var here = rb.position; var f = transform.forward; f.y = 0; f.Normalize();
+            if (Island.Out(here.x, here.z) > 14)
+            {
+                var n = Island.Nearest(here); var way = Island.Along(n); way.y = 0; way.Normalize(); var d = Vector3.Dot(way, f); if (Mathf.Abs(d) < .5f || !Join(n, d > 0 ? 1 : -1, 1)) return false; shift = here - Rail(s); if (shift.sqrMagnitude > 90) { road = -1; return false; }
+            }
+            else
+            {
+                var c_ = City.I; var north = Mathf.Abs(f.z) > Mathf.Abs(f.x); if (Mathf.Max(Mathf.Abs(f.z), Mathf.Abs(f.x)) < .8f) return false; int x = north ? 0 : (int)Mathf.Sign(f.x), z = north ? (int)Mathf.Sign(f.z) : 0; Game.I.Nearest(here, out var i, out var j); if (north ? (here.z - c_.rz[j]) * z < 0 : (here.x - c_.rx[i]) * x < 0) { i -= x; j -= z; } if (i < 0 || j < 0 || i + x < 0 || i + x >= c_.NX || j + z < 0 || j + z >= c_.NZ || i >= c_.NX || j >= c_.NZ) return false;
+                var right = north ? (here.x - c_.rx[i]) * z : -(here.z - c_.rz[j]) * x; if (right < -1 || right > 9 || !Join(i, j, x, z, right > 3.7f ? 1 : 0, .5f)) return false; s = Vector2.Dot(new Vector2(here.x, here.z) - a, (b - a).normalized); if (s < 1 || s > whole - 3) return false; slide = Vector2.zero; slide = new Vector2(here.x, here.z) - At(s);
+            }
+            loose = false; rb.isKinematic = true; speed = 0; waiting = 0; signal = 0; easing = Time.time + 2.5f; Rejoined++; return true;
+        }
         void Signal(int way) { signal = way; signalUntil = Time.time + 3; }
 
         public void Setup(string id, Color paint)
@@ -121,26 +148,26 @@ namespace PMW
         void Swap() { var old = Side(di, dj); lane = 1 - lane; var now = Side(di, dj); a += now - old; b += now - old; c += now - old; slide += old - now; changed = Time.time; }
         Vector2 Heading() { var t = Mathf.Clamp01(s / Mathf.Max(.01f, whole)); return (turning ? 2 * (1 - t) * (c - a) + 2 * t * (b - c) : b - a).normalized; }
 
-        public void Settle() { loose = false; rb.isKinematic = true; slide = Vector2.zero; changed = 0; cruise = Random.Range(10.5f, 16.5f) * (mass > 4000 ? .8f : 1) * (Open ? Island.Roads[road].kind == 4 ? 1.7f : 1.15f : 1); speed = cruise * .7f; waiting = 0; fresh = true; signal = 0; angry = 0; nextMove = Time.time + Random.Range(2f, 9); Pose(out var p, out var q); fresh = false; transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; }
-        void Pose(out Vector3 p, out Quaternion q) { if (Open) { p = Rail(s) + shift; var w = Rail(s + 2.2f) - Rail(s - 2.2f); w += new Vector3(w.z, 0, -w.x).normalized * drifted; if (w.sqrMagnitude < .01f) { q = rb.rotation; return; } q = Quaternion.LookRotation(w); if (!fresh) q = Quaternion.Slerp(rb.rotation, q, 1 - Mathf.Exp(-7 * Time.fixedDeltaTime)); return; } var x = At(s); var h = Heading(); p = City.On(x.x, x.y, .02f); var f = City.On(x.x + h.x * 1.3f, x.y + h.y * 1.3f, .02f) - City.On(x.x - h.x * 1.3f, x.y - h.y * 1.3f, .02f); var r = new Vector2(h.y, -h.x); var side = City.On(x.x + r.x, x.y + r.y) - City.On(x.x - r.x, x.y - r.y); q = Quaternion.LookRotation(f, Vector3.Cross(f, side)); }
+        public void Settle() { loose = false; rb.isKinematic = true; slide = Vector2.zero; changed = 0; var who = Random.value; mood = who < .22f ? 0 : who < .75f ? 1 : 2; nerve = mood == 0 ? .6f : .88f; give = giveGoal = scared = 0; cruise = (mood == 0 ? Random.Range(8.5f, 11) : mood == 1 ? Random.Range(11.5f, 14.5f) : Random.Range(15f, 18.5f)) * (mass > 4000 ? .8f : 1) * (Open ? Island.Roads[road].kind == 4 ? 1.7f : 1.15f : 1); speed = cruise * .7f; waiting = 0; fresh = true; signal = 0; angry = 0; nextMove = Time.time + Random.Range(2f, 9); Pose(out var p, out var q); fresh = false; transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; }
+        void Pose(out Vector3 p, out Quaternion q) { if (Open) { p = Rail(s) + shift; var w = Rail(s + 2.2f) - Rail(s - 2.2f); w += new Vector3(w.z, 0, -w.x).normalized * drifted; if (w.sqrMagnitude < .01f) { q = rb.rotation; return; } q = Quaternion.LookRotation(w); if (!fresh) q = Quaternion.Slerp(rb.rotation, q, 1 - Mathf.Exp(-7 * Time.fixedDeltaTime)); return; } var x = At(s); var h = Heading(); p = City.On(x.x, x.y, .02f); var f = City.On(x.x + h.x * 1.3f, x.y + h.y * 1.3f, .02f) - City.On(x.x - h.x * 1.3f, x.y - h.y * 1.3f, .02f); var r = new Vector2(h.y, -h.x); var side = City.On(x.x + r.x, x.y + r.y) - City.On(x.x - r.x, x.y - r.y); q = Quaternion.LookRotation(f, Vector3.Cross(f, side)); if (!fresh) { var lean = Vector2.Dot(slide - lastSlide, new Vector2(h.y, -h.x)) / Time.fixedDeltaTime; lastSlide = slide; swing = Mathf.Lerp(swing, Mathf.Clamp(lean / Mathf.Max(5, speed), -.3f, .3f) * Mathf.Rad2Deg, .12f); q *= Quaternion.Euler(0, swing, 0); if (Time.time < easing) q = Quaternion.Slerp(rb.rotation, q, 1 - Mathf.Exp(-3 * Time.fixedDeltaTime)); } else { lastSlide = slide; swing = 0; } }
 
         void FixedUpdate()
         {
-            if (loose || over) return; var dt = Time.fixedDeltaTime; var me = Game.I.player; Vector3 at = rb.position, f = rb.rotation * Vector3.forward, r = rb.rotation * Vector3.right; var want = turning ? Mathf.Min(cruise, 7.5f) : cruise;
+            var dt = Time.fixedDeltaTime; if (loose && !over && Time.time - looseAt > 4 + turnOrder % 5 && Time.time > noticeAt) { noticeAt = Time.time + .5f; if (!Rejoin()) return; } if (loose || over) return; var me = Game.I.player; Vector3 at = rb.position, f = rb.rotation * Vector3.forward, r = rb.rotation * Vector3.right; if (me) Notice(me, at, f, r); give = Mathf.MoveTowards(give, giveGoal, (Time.time < scared ? 3.4f : .9f) * Mathf.Clamp01(speed / 4) * dt); var want = turning ? Mathf.Min(cruise, 7.5f) : cruise;
             if (Open)
             {
-                shift = Vector3.MoveTowards(shift, Vector3.zero, Mathf.Max(3, speed * .32f) * dt); var aim = Keep(lane); var now = Mathf.MoveTowards(off, aim, Mathf.Clamp(speed * .11f, .5f, 2.3f) * Mathf.Clamp01(Mathf.Abs(aim - off) * 1.2f + .25f) * dt); drifted = (now - off) / dt / Mathf.Max(5, speed) * 4.4f; off = now;
+                shift = Vector3.MoveTowards(shift, Vector3.zero, Mathf.Max(3, speed * .32f) * dt); var aim = Keep(lane) + give; var now = Mathf.MoveTowards(off, aim, (Time.time < scared ? 3.4f : Mathf.Clamp(speed * .11f, .5f, 2.3f)) * Mathf.Clamp01(Mathf.Abs(aim - off) * 1.2f + .25f) * dt); drifted = (now - off) / dt / Mathf.Max(5, speed) * 4.4f; off = now;
                 var look = 10 + speed * 1.3f; Vector3 d0 = Rail(s + 2) - Rail(s), d1 = Rail(s + look + 2) - Rail(s + look); var bend = Vector3.Angle(d0, d1) * Mathf.Deg2Rad / look; if (bend > .002f) want = Mathf.Min(want, Mathf.Max(6, Mathf.Sqrt(4.6f / bend))); var rest = whole - s; want = Mathf.Min(want, Mathf.Sqrt(40 + 2 * 2.6f * Mathf.Max(0, rest)));
             }
             // The light, and the corner after it.
             if (!turning && !Open) { var left = whole - s; want = Mathf.Min(want, Mathf.Sqrt(49 + 2 * 3 * left)); if (!Traffic.Go(gi, gj, dj != 0) && left < 30 && left > speed * speed / 18) want = Mathf.Min(want, Mathf.Sqrt(2 * 3.2f * Mathf.Max(0, left - .8f))); }
             // Follow whoever is ahead going the same way. Crossing cars settle it by who is nearer the middle, never both waiting; oncoming ones have their own side.
-            Rigidbody block = null; slide = Vector2.MoveTowards(slide, Vector2.zero, Mathf.Min(speed, 9) * .28f * dt);
+            Rigidbody block = null; { var h = Heading(); slide = Vector2.MoveTowards(slide, Open ? Vector2.zero : new Vector2(h.y, -h.x) * give, (Time.time < scared ? 3.4f : Mathf.Min(speed, 9) * .28f) * dt); } if (Time.time < scared && giveGoal != 0) want = Mathf.Min(want, Mathf.Max(2, cruise * .45f));
             void Mind(Rigidbody who, Vector3 v, float len, float wide, bool obstacle, bool mine)
             {
-                var o = who.position - at; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, r); if (z < 0 || z > 34 || Mathf.Abs(x) > (width + wide) / 2 + (obstacle ? .45f : .2f)) return; var same = Vector3.Dot(who.rotation * Vector3.forward, f);
+                var o = who.position - at; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, r); if (obstacle && who != me?.rb && z > 0 && z < 26 && Mathf.Abs(x) < 8) want = Mathf.Min(want, 7); if (z < 0 || z > 34 || Mathf.Abs(x) > (width + wide) / 2 + (obstacle ? .45f : .2f)) return; var same = Vector3.Dot(who.rotation * Vector3.forward, f);
                 if (!obstacle && same < -.4f) return; if (!obstacle && same < .6f && mine) return;
-                var gap = z - ((same > .6f || same < -.6f ? len : wide) + length) / 2 - 1.8f; var limit = Mathf.Max(0, Vector3.Dot(v, f)) + Mathf.Max(0, gap) * .7f; if (limit < want) { want = limit; block = who; }
+                var gap = z - ((same > .6f || same < -.6f ? len : wide) + length) / 2 - 1.8f; var limit = Mathf.Max(0, Vector3.Dot(v, f)) + Mathf.Max(0, gap - (mood == 0 ? 2.5f : 0)) * (mood == 2 ? .95f : .7f); if (limit < want) { want = limit; block = who; }
             }
             foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && (o.rb.position - at).sqrMagnitude < 1300) Mind(o.rb, o.loose ? o.rb.linearVelocity : o.transform.forward * o.speed, o.length, o.width, o.loose, turning && !o.turning || turning == o.turning && turnOrder < o.turnOrder);
             if (me) { Mind(me.rb, me.rb.linearVelocity, me.spec.length, me.spec.width, true, false); Brace(me.rb, me.spec.length, me.spec.width, at, f, r); if (loose) return; }
@@ -153,6 +180,8 @@ namespace PMW
             // Do not enter a junction that is still full, and go round a wreck or a parked player when the other lane is free.
             waiting = speed < .5f && block ? waiting + dt : Mathf.Max(0, waiting - dt * 3);
             if (waiting > 1.6f && !turning && !Open && Time.time - changed > 3 && whole - s > 8 && Clear(at, f, r)) { Swap(); waiting = 0; }
+            // In a hurry, stuck behind a slow one, and the other lane is free.
+            if (mood == 2 && !turning && !Open && block && block != me?.rb && want < cruise - 2.5f && speed > 3 && Time.time - changed > 4 && whole - s > 28 && Clear(at, f, r)) { Signal(lane == 0 ? 1 : -1); Swap(); Passes++; }
             if (waiting > 9) { want = 4; if (waiting > 12) waiting = 0; }
             speed = Mathf.MoveTowards(speed, want, (want > speed ? 3.2f : 9) * dt); s += speed * dt; if (Open && s >= whole - (sign < 0 && s > whole - 8 && Gated() ? 7 : 0)) { if (!Onward()) { over = true; return; } } if (s >= whole) { var over = s - whole; if (turning) { int i = gi - di, j = gj - dj; Straight(i, j); } else if (Random.value < .75f && LeaveCity()) { over = 0; } else Corner(); if (!Open) s = over; }
             Pose(out var p, out var q); rb.MovePosition(p); rb.MoveRotation(q);
@@ -179,6 +208,6 @@ namespace PMW
             var steer = pace > 1 ? Mathf.Clamp(yawRate * Mathf.Deg2Rad * 2.7f / pace * Mathf.Rad2Deg, -32, 32) : 0; foreach (var w in wheels) w.localRotation = Quaternion.Euler(0, w.localPosition.z > 0 ? steer : 0, 0) * Quaternion.Euler(spin % 360, 0, 0);
             if (!loose) paint.SetFloat("_Tail", slowing < -1.1f || pace < .4f ? 9 : 1.1f); var on = Time.time * 1.5f % 1 < .55f; var hazard = loose && Time.time - looseAt > .6f; if (signal != 0 && Time.time > signalUntil) signal = 0; var l = on && (hazard || signal < 0); var r = on && (hazard || signal > 0); if (blinkL.activeSelf != l) blinkL.SetActive(l); if (blinkR.activeSelf != r) blinkR.SetActive(r);
         }
-        float heading;
+        float heading, swing; Vector2 lastSlide;
     }
 }
