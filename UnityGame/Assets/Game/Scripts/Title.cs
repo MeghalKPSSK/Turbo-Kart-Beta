@@ -241,6 +241,13 @@ namespace PMW
         }
         void OnDestroy() => Open = false;
         /// Where the camera sits meanwhile: a slow walk round the car, which stands to the right of the logo.
-        public static void Camera(Transform cam, Transform car) { var now = Time.unscaledTime; var a = now * 9 + 150; var at = car.position + Quaternion.Euler(0, a, 0) * new Vector3(0, 0, 6.4f); at.y = City.Height(at.x, at.z) + 1.15f + .35f * Mathf.Sin(now * .17f); cam.position = at; cam.rotation = Quaternion.LookRotation(car.position + Vector3.up * .75f - cam.right * 1.7f - at); }
+        static Vector3 lookedAt = Vector3.one * 1e6f; static float arc = 360, mid = 0;
+        /// Which way round the car there is room for the camera: the widest stretch with no wall in it.
+        static void Room(Vector3 car)
+        {
+            if ((car - lookedAt).sqrMagnitude < 1) return; lookedAt = car; const int n = 36; var open = new bool[n]; var all = true; for (var i = 0; i < n; i++) { open[i] = !Physics.SphereCast(car + Vector3.up * 1.3f, .35f, Quaternion.Euler(0, i * 360f / n, 0) * Vector3.forward, out _, 7f, ~(1 << 2 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | 1 << 10), QueryTriggerInteraction.Ignore); all &= open[i]; }
+            arc = 360; mid = 0; if (all) return; var best = 0; for (var i = 0; i < n; i++) { if (!open[i] || open[(i + n - 1) % n]) continue; var k = 0; while (k < n && open[(i + k) % n]) k++; if (k > best) { best = k; mid = (i + (k - 1) / 2f) * 360 / n; } } arc = best == 0 ? 360 : Mathf.Max(0, best - 2) * 360f / n;
+        }
+        public static void Camera(Transform cam, Transform car) { Room(car.position); var now = Time.unscaledTime; var a = arc >= 360 ? now * 9 + 150 : mid + arc / 2 * Mathf.Sin(now * 18 / Mathf.Max(arc, 20)); var at = car.position + Quaternion.Euler(0, a, 0) * new Vector3(0, 0, 6.4f); at.y = City.Height(at.x, at.z) + 1.15f + .35f * Mathf.Sin(now * .17f); cam.position = at; cam.rotation = Quaternion.LookRotation(car.position + Vector3.up * .75f - cam.right * 1.7f - at); }
     }
 }
