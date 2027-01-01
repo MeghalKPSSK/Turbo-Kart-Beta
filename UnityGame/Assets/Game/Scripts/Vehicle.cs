@@ -12,7 +12,7 @@ namespace PMW
         public Spec Copy() { var c = (Spec)MemberwiseClone(); c.up = (int[])up.Clone(); return c; } public float TurnBase => bike ? 2.13f : wheelbase;
         public static readonly Dictionary<string, Spec> All = new() {
             ["car_apex_gp"] = Car("car_apex_gp", "Apex GT", 2.66f, .795f, .345f, 4.52f, 1.93f, 1.17f, 5, 4, 4, 3, 0xff7a24), ["car_vector_gp"] = Car("car_vector_gp", "Vector RS", 2.56f, .795f, .33f, 4.11f, 1.91f, 1.42f, 4, 5, 5, 3, 0x138e7a),
-            ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb),
+            ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.505f, .815f, .35f, 4.56f, 2.06f, 1.19f, 5, 4, 4, 4, 0x176bdb),
             ["car_kitsune"] = Car("car_kitsune", "Kitsune R", 2.62f, .805f, .338f, 4.5f, 1.92f, 1.31f, 4, 5, 5, 3, 0xe8e6df), ["car_regent"] = Car("car_regent", "Regent S8", 2.92f, .815f, .36f, 4.95f, 1.93f, 1.42f, 5, 4, 3, 5, 0x1c2026),
             ["car_bastion"] = Car("car_bastion", "Bastion XR", 2.96f, .83f, .395f, 4.88f, 2.02f, 1.72f, 3, 4, 3, 6, 0x3d4a3a), ["car_brigand"] = Car("car_brigand", "Brigand 71", 2.76f, .785f, .35f, 4.78f, 1.9f, 1.3f, 4, 5, 2, 5, 0x7a1420),
             ["car_pip"] = Car("car_pip", "Pip GTi", 2.42f, .725f, .302f, 3.74f, 1.74f, 1.4f, 3, 4, 5, 2, 0xd8b016), ["car_tempest"] = Car("car_tempest", "Tempest LM", 2.56f, .815f, .345f, 4.36f, 2, 1.09f, 6, 5, 4, 2, 0xb3122a),
@@ -29,7 +29,7 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4], loads = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust, engineSmoke; Nitro flame; public Color smokeColour = new(.86f,.82f,.78f); readonly System.Collections.Generic.HashSet<string> shed = new(); readonly System.Collections.Generic.Dictionary<string,(Vector3 pos,Vector3 scale)> straight = new(); float bent; float dirt; readonly List<(MeshFilter mf,Mesh mesh,Vector3[] orig)> crumple=new(); public bool offRoad; public float offRoadMix;
+        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4], loads = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust, engineSmoke; Nitro flame; public Color smokeColour = new(.86f,.82f,.78f); readonly System.Collections.Generic.HashSet<string> shed = new(); readonly System.Collections.Generic.Dictionary<string,(Vector3 pos,Vector3 scale)> straight = new(); float bent; float dirt; readonly List<Skin> crumple = new(); bool sectional; class Skin { public MeshFilter mf; public Mesh mesh; public Vector3[] orig, normal, v, n; }; public bool offRoad; public float offRoadMix;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
@@ -44,7 +44,7 @@ namespace PMW
             rb = gameObject.AddComponent<Rigidbody>(); rb.mass = s.mass; rb.useGravity = false; rb.linearDamping = .02f; rb.angularDamping = .9f; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; rb.maxAngularVelocity = 12; rb.sleepThreshold = 0;
             var grip = new PhysicsMaterial { dynamicFriction = .18f, staticFriction = .18f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Minimum }; void Box(Vector3 size, Vector3 c) { var b = gameObject.AddComponent<BoxCollider>(); b.size = size; b.center = c; b.material = grip; }
             if (s.bike) { Box(new(.62f, .55f, s.length), new(0, .6f, 0)); Box(new(.55f, .85f, .9f), new(0, 1.25f, -.15f)); } else { Box(new(s.width - .1f, .5f, s.length - .1f), new(0, .52f, 0)); Box(new(s.width * .76f, s.roof - .7f, s.length * .45f), new(0, (s.roof + .74f) / 2, -.15f)); } float il = s.bike ? 3.3f : s.length, iw = s.bike ? 1.16f : s.width; rb.automaticCenterOfMass = false; rb.centerOfMass = new(0, .42f, 0); rb.automaticInertiaTensor = false; rb.inertiaTensor = new(s.mass * (il * il / 12 + .08f) * 1.1f, s.mass * (il * il + iw * iw) / 12 * .78f, s.mass * (iw * iw + 1) / 12 * 1.2f); rb.inertiaTensorRotation = Quaternion.identity;
-            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, npc ? 9 : 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); if(!npc) PrepareCrumple(); Effects(); lastV = Vector3.zero;
+            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, npc ? 9 : 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); sectional = visual.Find("Frame"); if (npc && sectional && Art.Has("kit_" + model)) Art.Parts("kit_" + model, visual, n => n is "hood_" || n.EndsWith("_stock"), m => m.name.Contains(":CarBody") ? body : null, 9); Effects(); lastV = Vector3.zero;
         }
         readonly List<float> trackAt = new(); float drop, camber, wide;
         // Each visual part's rest position (its .bytes pivot; origin for older models).
@@ -59,7 +59,7 @@ namespace PMW
         /// Visual damage stages: bent/loose kit parts, then parts shed as debris. Garage.Fit rebuilds the kit, so repair is clean.
         public void ApplyDamageVisual()
         {
-            bent = Damage; foreach (var gone in shed) Cave(gone.Split('_')[0]); var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
+            Gather(); if (sectional) { Panels(); return; } bent = Damage; foreach (var gone in shed) Cave(gone.Split('_')[0]); var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
             foreach (Transform part in kit)
             {
                 var n = part.name; if (shed.Contains(n)) { part.gameObject.SetActive(false); Cave(n.Split('_')[0]); continue; }
@@ -77,7 +77,7 @@ namespace PMW
         /// the factory shape under it is caved in and a dark cavity shows where it was. Bonnet off = bonnetless.
         void ShedPart()
         {
-            var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
+            if (sectional) return; var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
             string[] order = { "wing", "front", "rear", "hood", "skirt", "arch", "roof", "exh" };
             foreach (var want in order) foreach (Transform part in kit)
             {
@@ -101,7 +101,7 @@ namespace PMW
             Vector3 at = want == "hood" ? new(0, spec.roof * .72f, L * .30f) : want == "front" ? new(0, .42f, L * .50f) : want == "rear" ? new(0, .48f, -L * .50f) : want == "wing" ? new(0, spec.roof * .92f, -L * .46f) : new(0, .3f, 0);
             Vector3 size = want == "hood" ? new(W * .78f, .10f, L * .34f) : want == "front" || want == "rear" ? new(W * .92f, .5f, .12f) : new(W * .7f, .08f, .4f);
             if (want == "hood" || want == "front" || want == "rear")
-                foreach (var (mf, mesh, orig) in crumple) { if (!mf) continue; var verts = mesh.vertices; var touched = false;
+                foreach (var k in crumple) { var (mf, mesh, orig) = (k.mf, k.mesh, k.orig); if (!mf) continue; var verts = k.v; var touched = false;
                     for (var i = 0; i < verts.Length; i++) { var v = mf.transform.TransformPoint(orig[i]); var local = visual.InverseTransformPoint(v);
                         bool inside = want == "hood" ? Mathf.Abs(local.x) < W * .40f && local.z > L * .12f && local.z < L * .48f && local.y > spec.roof * .55f
                             : want == "front" ? local.z > L * .42f && local.y < .85f : local.z < -L * .42f && local.y < .9f;
@@ -117,14 +117,77 @@ namespace PMW
         }
         void Uncave() { caved.Clear(); if (!visual) return; for (var i = visual.childCount - 1; i >= 0; i--) { var c = visual.GetChild(i); if (c.name.StartsWith("cavity_")) { c.gameObject.SetActive(false); Destroy(c.gameObject); } } }
 
-        /// Body crumpling: clone the body meshes once, dent vertices inward on impact, restore on repair.
-        void PrepareCrumple(){ foreach(var mf in visual.GetComponentsInChildren<MeshFilter>()){ var t=mf.transform; var skip=false; for(var q=t;q&&q!=visual;q=q.parent) if(wheels.Contains(q)||q.name=="Rider") skip=true; if(skip||!mf.sharedMesh) continue; var mesh=Instantiate(mf.sharedMesh); mesh.MarkDynamic(); mf.sharedMesh=mesh; crumple.Add((mf,mesh,mesh.vertices)); } }
-        void Crumple(Vector3 point,Vector3 normal,float hit){ var depth=Mathf.Min(.30f,(hit-3)*.020f); if(depth<=.01f) return; var radius=Mathf.Clamp(.75f+hit*.045f,.8f,1.5f);
-            foreach(var (mf,mesh,orig) in crumple){ if(!mf) continue; var at=mf.transform.InverseTransformPoint(point); var dir=mf.transform.InverseTransformDirection(-normal).normalized; var verts=mesh.vertices; var touched=false;
-                for(var i=0;i<verts.Length;i++){ var d=Vector3.Distance(verts[i],at); if(d>radius) continue; var f=1-d/radius; f=f*f*(3-2*f); var hash=Mathf.Sin(i*12.9898f)*43758.547f; hash-=Mathf.Floor(hash); var crinkle=new Vector3(hash-.5f,(hash*7%1)-.5f,(hash*13%1)-.5f)*depth*.45f*f; var want=verts[i]+dir*depth*f+crinkle; var fromOrig=want-orig[i]; if(fromOrig.magnitude>.48f) want=orig[i]+fromOrig.normalized*.48f; verts[i]=want; touched=true; }
-                if(touched){ mesh.vertices=verts; mesh.RecalculateNormals(); mesh.RecalculateBounds(); } } }
-        void Uncrumple(float fraction){ foreach(var (mf,mesh,orig) in crumple){ if(!mf) continue; var verts=mesh.vertices; for(var i=0;i<verts.Length;i++) verts[i]=Vector3.Lerp(verts[i],orig[i],fraction); mesh.vertices=verts; mesh.RecalculateNormals(); mesh.RecalculateBounds(); } }
-        public void Repair(float fraction = 1) { health = Mathf.Clamp01(health + Damage * Mathf.Clamp01(fraction)); Uncrumple(Mathf.Clamp01(fraction)); if (health > .995f) { health = 1; dirt = 0; shed.Clear(); straight.Clear(); Uncave(); } }
+        /// Body crumpling: every panel gets its own copy of its mesh, and only the ones near a blow are touched.
+        void Gather()
+        {
+            if (npc || !visual) return; crumple.RemoveAll(k => !k.mf);
+            foreach (var mf in visual.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!mf.sharedMesh || crumple.Exists(k => k.mf == mf)) continue; var skip = false; for (var q = mf.transform; q && q != visual; q = q.parent) if (wheels.Contains(q) || q.name is "Rider" or "gone" or "rim" || q.name.StartsWith("cavity_")) skip = true; if (skip) continue;
+                var mesh = Instantiate(mf.sharedMesh); mesh.MarkDynamic(); mf.sharedMesh = mesh; var k = new Skin { mf = mf, mesh = mesh, orig = mesh.vertices, normal = mesh.normals }; k.v = (Vector3[])k.orig.Clone(); k.n = (Vector3[])k.normal.Clone(); crumple.Add(k);
+            }
+        }
+        void Crumple(Vector3 point, Vector3 normal, float hit)
+        {
+            var depth = Mathf.Min(.30f, (hit - 3) * .020f); if (depth <= .01f) return; var radius = Mathf.Clamp(.75f + hit * .045f, .8f, 1.5f);
+            foreach (var k in crumple)
+            {
+                if (!k.mf || !k.mf.gameObject.activeInHierarchy) continue; var at = k.mf.transform.InverseTransformPoint(point); if (k.mesh.bounds.SqrDistance(at) > radius * radius) continue; var dir = k.mf.transform.InverseTransformDirection(normal).normalized; if (Vector3.Dot(dir, at - new Vector3(0, at.y, 0)) > 0) dir = -dir; var touched = false; var wide = radius * radius;
+                for (var i = 0; i < k.v.Length; i++)
+                {
+                    var away = k.v[i] - at; var d2 = away.sqrMagnitude; if (d2 > wide) continue; var d = Mathf.Sqrt(d2); var u = 1 - d / radius; var f = u * u * (3 - 2 * u); var o = k.orig[i]; float h = Mathf.Sin(o.x * 37.1f + o.y * 21.7f + o.z * 29.3f), h2 = Mathf.Sin(o.x * 17.3f - o.y * 41.1f + o.z * 23.9f);
+                    var want = k.v[i] + dir * (depth * f * (1 + h * .35f)) + new Vector3(h2, h, -h2) * (depth * .10f * f); var off = want - o; if (off.sqrMagnitude > .2304f) want = o + off.normalized * .48f; k.v[i] = want;
+                    var tilt = 6 * u * (1 - u) / radius * depth; k.n[i] = (k.n[i] + away / Mathf.Max(d, .01f) * (tilt * Vector3.Dot(dir, k.n[i])) + new Vector3(h, h2, h) * (depth * f * .9f)).normalized; touched = true;
+                }
+                if (touched) { k.mesh.vertices = k.v; k.mesh.normals = k.n; k.mesh.RecalculateBounds(); }
+            }
+        }
+        void Uncrumple(float fraction) { foreach (var k in crumple) { if (!k.mf) continue; for (var i = 0; i < k.v.Length; i++) { k.v[i] = Vector3.Lerp(k.v[i], k.orig[i], fraction); k.n[i] = Vector3.Lerp(k.n[i], k.normal[i], fraction).normalized; } k.mesh.vertices = k.v; k.mesh.normals = k.n; k.mesh.RecalculateBounds(); } }
+
+        // ------------------------------------------------------------------ panels: the one that is hit takes the strain, works loose and goes
+        static readonly string[] Bolted = { "front", "rear", "hood", "skirt", "wing", "exh", "roof", "arch", "Door_L", "Door_R", "Mirror_L", "Mirror_R", "Boot" };
+        static float Weak(string n) => n.StartsWith("Mirror") ? 3.2f : n is "wing" or "skirt" or "roof" or "exh" ? 1.3f : n is "front" or "rear" ? 1.05f : n is "hood" or "Boot" ? .8f : .6f;
+        readonly Dictionary<string, float> strain = new();
+        IEnumerable<Transform> Of(string panel) { foreach (Transform c in visual) if (c.name == panel) yield return c; var kit = visual.Find("Kit"); if (kit) foreach (Transform c in kit) if (c.name.StartsWith(panel + "_")) yield return c; }
+        /// Shows every panel as it now is: bolted on, hanging or gone.
+        void Panels()
+        {
+            foreach (var n in Bolted)
+            {
+                var s = strain.TryGetValue(n, out var q) ? q : 0; var gone = shed.Contains(n);
+                foreach (var t in Of(n))
+                {
+                    t.gameObject.SetActive(!gone); if (gone || t.parent == visual) continue; var k = Mathf.Clamp01((s - .35f) / .65f); if (k <= 0) { t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; continue; }
+                    float L = spec.length / 2, W = spec.width / 2; var side = bentTo < 0 ? -1 : 1; var (at, turn) = n switch { "hood" => (new Vector3(0, .85f, L * .46f), Quaternion.Euler(-9 * k, 0, 2 * k * side)), "front" => (new Vector3(-W * side, .5f, L * .78f), Quaternion.Euler(2 * k, 2 * k * side, -5 * k * side)), "rear" => (new Vector3(-W * side, .5f, -L * .8f), Quaternion.Euler(-2 * k, -2 * k * side, -5 * k * side)), "wing" => (new Vector3(W * .4f * side, .85f, -L * .88f), Quaternion.Euler(0, 3 * k * side, 11 * k * side)), _ => (new Vector3(0, .3f, 0), Quaternion.Euler(0, 0, 1.5f * k * side)) };
+                    t.localRotation = turn; t.localPosition = at - turn * at;
+                }
+            }
+            body.SetFloat("_Dirt", Mathf.Max(dirt, Damage * .5f));
+        }
+        float bentTo;
+        void Strain(Vector3 point, float hit, float armour)
+        {
+            var at = visual.InverseTransformPoint(point); bentTo = at.x; var reach = .25f + hit * .022f;
+            foreach (var n in Bolted)
+            {
+                if (shed.Contains(n)) continue; var near = 9f; foreach (var t in Of(n)) { var f = t.GetComponent<MeshFilter>(); if (f && f.sharedMesh && t.gameObject.activeSelf) near = Mathf.Min(near, Mathf.Sqrt(f.sharedMesh.bounds.SqrDistance(t.InverseTransformPoint(point)))); } if (near > reach) continue;
+                strain.TryGetValue(n, out var s); s += (hit - 3) * .026f * Weak(n) * armour * (1 - near / reach * .7f); strain[n] = s; if (s >= 1) Shed(n);
+            }
+            Panels();
+        }
+        /// The panel itself comes away, with a back to it, and leaves what was behind it on show.
+        void Shed(string n)
+        {
+            var all = new List<Transform>(Of(n)); all.RemoveAll(t => !t.gameObject.activeSelf || !t.GetComponent<MeshFilter>()); if (all.Count == 0) return; shed.Add(n); var mid = Vector3.zero; foreach (var t in all) mid += t.GetComponent<MeshRenderer>().bounds.center; mid /= all.Count; var junk = new GameObject(n + " debris") { layer = 2 }; junk.transform.SetPositionAndRotation(mid, visual.rotation); var box = new Bounds(); var first = true;
+            foreach (var t in all)
+            {
+                var c = new GameObject(t.name) { layer = 2 }; c.transform.SetPositionAndRotation(t.position, t.rotation); c.transform.SetParent(junk.transform, true); var mesh = Backed(t.GetComponent<MeshFilter>().sharedMesh); c.AddComponent<MeshFilter>().sharedMesh = mesh; var mats = new List<Material>(t.GetComponent<MeshRenderer>().sharedMaterials) { Art.Plain("panelback", new Color(.05f, .05f, .055f), .3f, .2f) }; c.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+                var b = mesh.bounds; foreach (var q in new[] { b.min, b.max }) { var p = junk.transform.InverseTransformPoint(t.TransformPoint(q)); if (first) { box = new Bounds(p, Vector3.zero); first = false; } else box.Encapsulate(p); } Destroy(mesh, 15);
+            }
+            var col = junk.AddComponent<BoxCollider>(); col.center = box.center; col.size = Vector3.Max(box.size * .9f, new Vector3(.1f, .06f, .1f)); var r = junk.AddComponent<Rigidbody>(); r.mass = 9; var outward = (mid - transform.position); outward.y = 0; r.linearVelocity = rb.linearVelocity * .6f + Vector3.up * Random.Range(2.5f, 4.5f) + outward.normalized * Random.Range(1.5f, 3.5f); r.angularVelocity = Random.insideUnitSphere * 7; Destroy(junk, 14); Fx.Sparks(mid, Vector3.up, 24);
+        }
+        static Mesh Backed(Mesh m) { var b = Instantiate(m); var tris = new List<int>(); for (var i = 0; i < m.subMeshCount; i++) tris.AddRange(m.GetTriangles(i)); for (var i = 0; i < tris.Count; i += 3) (tris[i], tris[i + 1]) = (tris[i + 1], tris[i]); b.subMeshCount = m.subMeshCount + 1; b.SetTriangles(tris, m.subMeshCount); return b; }
+        public void Repair(float fraction = 1) { health = Mathf.Clamp01(health + Damage * Mathf.Clamp01(fraction)); Uncrumple(Mathf.Clamp01(fraction)); if (health > .995f) { health = 1; dirt = 0; shed.Clear(); strain.Clear(); straight.Clear(); Uncave(); if (sectional) Panels(); } }
         public void Pipes(Transform kit) => flame.Pipes(kit);
         /// A flash from the pipe when it bangs on the overrun.
         public void Pop() { if (flame && !nitroOn) flame.Pop(); }
@@ -206,7 +269,7 @@ namespace PMW
             var flat = new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude; var pull = grounded > 0 ? courseRate * flat : 0; var want = -Mathf.Clamp(Mathf.Atan(pull / G) * Mathf.Rad2Deg * 1.08f + steer * 5 * Mathf.Clamp01(flat / 10), -54, 54); bank = Mathf.Lerp(bank, want, 1 - Mathf.Exp(-7.5f * dt));
             var a = Vector3.Dot(rb.linearVelocity - before, transform.forward) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a * -.22f, -4.5f, 3.5f), dt * 5); visual.localRotation = Quaternion.Euler(leanX, 0, bank); if (rider) rider.localRotation = Quaternion.Euler(0, 0, bank * .11f);
         }
-        Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { var before = Damage; var armour = 1 - Mathf.Clamp01((spec.armor + spec.up[4]) * .045f); health = Mathf.Max(0, health - (hit - 3) * .0075f * armour); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(48, hit * 2.4f)); if (!npc) { Crumple(c.GetContact(0).point,c.GetContact(0).normal,hit); ApplyDamageVisual(); foreach (var t in new[] { .38f, .58f, .78f }) if (before < t && Damage >= t) ShedPart(); } } Hit?.Invoke(c, hit); }
+        Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { var before = Damage; var armour = 1 - Mathf.Clamp01((spec.armor + spec.up[4]) * .045f); health = Mathf.Max(0, health - (hit - 3) * .0075f * armour); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(48, hit * 2.4f)); if (!npc) { Crumple(c.GetContact(0).point, c.GetContact(0).normal, hit); if (sectional) Strain(c.GetContact(0).point, hit, armour); else ApplyDamageVisual(); foreach (var t in new[] { .38f, .58f, .78f }) if (before < t && Damage >= t) ShedPart(); } } Hit?.Invoke(c, hit); }
         void OnCollisionStay(Collision c) { rubbing = Mathf.Max(rubbing, c.relativeVelocity.magnitude); if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
     }
 

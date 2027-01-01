@@ -30,12 +30,13 @@ namespace PMW
         Text MenuChoice(string words, float y, System.Action action, bool enabled = true)
         {
             var t = Ui.Strip(transform, enabled ? "yellow" : "black", words, Ui.Anton, 34, enabled ? Color.black : new Color(1, 1, 1, .35f), new(.5f, .5f), new(260, y), 0, 360);
-            choices.Add((t.rectTransform.parent as RectTransform, enabled ? action : () => { }, enabled));
+            strips.Add(t.rectTransform.parent.gameObject); choices.Add((t.rectTransform.parent as RectTransform, enabled ? action : () => { }, enabled));
             return t;
         }
+        readonly System.Collections.Generic.List<GameObject> strips = new();
         void BuildMenu()
         {
-            choices.Clear();
+            foreach (var o in strips) if (o) Destroy(o); strips.Clear(); foreach (var b in slotBoxes) if (b) Destroy(b.gameObject); choices.Clear();
             MenuChoice("NEW GAME", 190, () => ChooseNew());
             MenuChoice("CONTINUE", 120, () => ChooseContinue(), SaveSystem.AutoExists);
             MenuChoice("LOAD GAME", 50, () => OpenLoadMenu(), SaveSystem.HasManualSave());
@@ -48,7 +49,7 @@ namespace PMW
                 var slot = i + 1;
                 var at = 190 - i * 58;
                 var save = SaveSystem.ReadSlot(slot);
-                var text = Ui.Strip(transform, save != null ? "yellow" : "black", save != null ? $"SAVE {slot}  -  {save.savedAt}" : $"SAVE {slot}  -  EMPTY", Ui.Anton, 30, save != null ? Color.black : new Color(1, 1, 1, .35f), new(.5f, .5f), new(260, at), 0, 650);
+                var text = Ui.Strip(transform, save != null ? "yellow" : "black", save != null ? $"{slot}   {SaveSystem.Line(save)}" : $"SAVE {slot}  -  EMPTY", Ui.Anton, 30, save != null ? Color.black : new Color(1, 1, 1, .35f), new(.5f, .5f), new(260, at), 0, 650);
                 slotTexts[i] = text;
                 slotBoxes[i] = text.rectTransform.parent as RectTransform;
                 slotBoxes[i].gameObject.SetActive(false);
@@ -199,103 +200,27 @@ namespace PMW
             var key = Keyboard.current;
             if (t > .5f)
             {
-                if (confirming)
+                var pad = Gamepad.current; var mouse = Mouse.current;
+                if (key != null && key.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) { if (confirming) { CloseNewGamePrompt(); return; } if (loading) { CloseLoadMenu(); return; } }
+                var move = 0; if (key != null) move = (key.downArrowKey.wasPressedThisFrame || key.rightArrowKey.wasPressedThisFrame || key.sKey.wasPressedThisFrame ? 1 : 0) - (key.upArrowKey.wasPressedThisFrame || key.leftArrowKey.wasPressedThisFrame || key.wKey.wasPressedThisFrame ? 1 : 0);
+                if (pad != null)
                 {
-                    if (key != null && key.escapeKey.wasPressedThisFrame)
-                    {
-                        CloseNewGamePrompt();
-                        return;
-                    }
-                    var pad = Gamepad.current;
-                    if (key != null)
-                    {
-                        var move = (key.downArrowKey.wasPressedThisFrame ? 1 : 0) - (key.upArrowKey.wasPressedThisFrame ? 1 : 0);
-                        if (move == 0)
-                            move = (key.rightArrowKey.wasPressedThisFrame ? 1 : 0) - (key.leftArrowKey.wasPressedThisFrame ? 1 : 0);
-                        if (move != 0 && choices.Count > 0)
-                        {
-                            selected = (selected + move + choices.Count) % choices.Count;
-                            UpdateChoiceHighlight();
-                        }
-                        if ((key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame || key.spaceKey.wasPressedThisFrame) &&
-                            selected >= 0 && selected < choices.Count)
-                            choices[selected].action();
-                    }
-                    if (pad != null)
-                    {
-                        var move = pad.dpad.right.wasPressedThisFrame ? 1 : pad.dpad.left.wasPressedThisFrame ? -1 : 0;
-                        if (move == 0)
-                            move = pad.leftStick.ReadValue().x > .5f ? 1 : pad.leftStick.ReadValue().x < -.5f ? -1 : 0;
-                        if (move != 0 && choices.Count > 0)
-                        {
-                            selected = (selected + move + choices.Count) % choices.Count;
-                            UpdateChoiceHighlight();
-                        }
-                        if (pad.buttonSouth.wasPressedThisFrame && selected >= 0 && selected < choices.Count)
-                            choices[selected].action();
-                        if (pad.buttonEast.wasPressedThisFrame)
-                            CloseNewGamePrompt();
-                    }
-                    if (confirmPanel)
-                    {
-                        confirmPanel.localScale = Vector3.Lerp(confirmPanel.localScale, Vector3.one, Time.unscaledDeltaTime * 8);
-                        for (var i = 0; i < choices.Count; i++)
-                        {
-                            var target = i == selected ? 1.07f : 1f;
-                            choices[i].box.localScale = Vector3.Lerp(choices[i].box.localScale, Vector3.one * target, Time.unscaledDeltaTime * 10);
-                        }
-                    }
+                    if (pad.dpad.down.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame) move = 1; if (pad.dpad.up.wasPressedThisFrame || pad.dpad.left.wasPressedThisFrame) move = -1;
+                    var push = pad.leftStick.ReadValue(); var lean = Mathf.Abs(push.y) > Mathf.Abs(push.x) ? -push.y : push.x; if (Mathf.Abs(lean) < .35f) pushed = false; else if (!pushed && Mathf.Abs(lean) > .6f) { pushed = true; move = lean > 0 ? 1 : -1; }
                 }
-                else if (loading)
-                {
-                    if (key != null && key.escapeKey.wasPressedThisFrame)
-                    {
-                        CloseLoadMenu();
-                        return;
-                    }
-                    if (key != null)
-                    {
-                        var move = (key.downArrowKey.wasPressedThisFrame ? 1 : 0) - (key.upArrowKey.wasPressedThisFrame ? 1 : 0);
-                        if (move != 0 && choices.Count > 0)
-                        {
-                            selected = (selected + move + choices.Count) % choices.Count;
-                            UpdateChoiceHighlight();
-                        }
-                        if ((key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame || key.spaceKey.wasPressedThisFrame) && selected >= 0 && selected < choices.Count)
-                            choices[selected].action();
-                    }
-                }
-                else if (key != null)
-                {
-                    var move = (key.downArrowKey.wasPressedThisFrame ? 1 : 0) - (key.upArrowKey.wasPressedThisFrame ? 1 : 0);
-                    if (move != 0)
-                    {
-                        var count = choices.Count;
-                        if (count > 0) selected = (selected + move + count) % count;
-                        UpdateChoiceHighlight();
-                    }
-                    if (key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame || key.spaceKey.wasPressedThisFrame)
-                    {
-                        if (selected >= 0 && selected < choices.Count) choices[selected].action();
-                    }
-                }
-                var mouse = Mouse.current;
+                if (move != 0 && choices.Count > 0) { for (var i = 0; i < choices.Count; i++) { selected = (selected + move + choices.Count) % choices.Count; if (choices[selected].enabled) break; } UpdateChoiceHighlight(); }
                 if (mouse != null)
                 {
-                    for (var i = 0; i < choices.Count; i++)
-                    {
-                        var c = choices[i];
-                        if (!c.box.gameObject.activeInHierarchy) continue;
-                        if (RectTransformUtility.RectangleContainsScreenPoint(c.box, mouse.position.ReadValue(), null))
-                        {
-                            selected = i;
-                            UpdateChoiceHighlight();
-                            if (mouse.leftButton.wasPressedThisFrame) c.action();
-                        }
-                    }
+                    // The mouse only takes over when it is moved, so a resting one leaves the keys alone.
+                    var at = mouse.position.ReadValue(); var stirred = (at - mouseAt).sqrMagnitude > 4; var click = mouse.leftButton.wasPressedThisFrame; if (stirred) mouseAt = at;
+                    if (stirred || click) for (var i = 0; i < choices.Count; i++) { var c = choices[i]; if (!c.enabled || !c.box.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(c.box, at, null)) continue; if (selected != i) { selected = i; UpdateChoiceHighlight(); } if (click) { c.action(); return; } break; }
                 }
+                if (confirmPanel && confirming) confirmPanel.localScale = Vector3.Lerp(confirmPanel.localScale, Vector3.one, Time.unscaledDeltaTime * 8);
+                for (var i = 0; i < choices.Count; i++) choices[i].box.localScale = Vector3.Lerp(choices[i].box.localScale, Vector3.one * (i == selected ? 1.07f : 1), Time.unscaledDeltaTime * 10);
+                if ((key != null && (key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame || key.spaceKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) && selected >= 0 && selected < choices.Count) choices[selected].action();
             }
         }
+        bool pushed; Vector2 mouseAt;
         void UpdateChoiceHighlight()
         {
             for (var i = 0; i < choices.Count; i++)

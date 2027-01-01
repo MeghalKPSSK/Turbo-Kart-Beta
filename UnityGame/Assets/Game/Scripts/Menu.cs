@@ -148,10 +148,10 @@ namespace PMW
                 var slot = i + 1;
                 var at = 190 - i * 100f;
                 Label(saveSheet, "tape", $"SAVE {slot}", 30, Mid, new(-220, at), i % 2 == 0 ? -1 : 1, 220, 3, () => SaveToSlot(slot));
-                var meta = Ui.Say(saveSheet, "-", Ui.Typed, 24, Ui.Paper, Mid, new(160, at), TextAnchor.MiddleLeft);
+                var meta = Ui.Say(saveSheet, "-", Ui.Typed, 22, Ui.Paper, Mid, new(190, at), TextAnchor.MiddleLeft); ((RectTransform)meta.transform).sizeDelta = new(660, 60);
                 meta.name = "SlotMeta" + slot;
             }
-            Label(saveSheet, "pink", "BACK", 28, Mid, new(0, -290), -2, 140, 3, CloseSave);
+            Label(saveSheet, "pink", "BACK", 28, Mid, new(-170, -310), -2, 140, 3, CloseSave); Label(saveSheet, "yellow", "OPEN SAVE FOLDER", 26, Mid, new(130, -310), 2, 300, 3, SaveSystem.ShowFolder);
             saveSheet.gameObject.SetActive(false);
 
             saveConfirmSheet = Ui.Fill(page, "OverwriteConfirmation");
@@ -180,7 +180,7 @@ namespace PMW
             {
                 var meta = saveSheet.Find("SlotMeta" + i)?.GetComponent<Text>();
                 var save = SaveSystem.ReadSlot(i);
-                if (meta) meta.text = save == null ? "EMPTY" : $"{save.savedAt}";
+                if (meta) meta.text = SaveSystem.Line(save);
             }
         }
 
@@ -309,7 +309,7 @@ namespace PMW
                 if (k != null && k.escapeKey.wasPressedThisFrame) { CloseSave(); return; }
             }
 
-            Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
+            Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse) && !(controlsOpen && b.page == 2 && !b.box.IsChildOf(controlsSheet))) hot = b;
             foreach (var b in buttons) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
             if (controlsOpen || saveOpen) return;
             if (tab == 0) Chart(mouse, k); var was = typing; if (Shopping) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (Spots.Visiting != "") return;

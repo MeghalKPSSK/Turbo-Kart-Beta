@@ -109,7 +109,7 @@ namespace PMW
         }
         public void StartNewGame()
         {
-            SaveSystem.NewGame();
+            Police.Forget(); Spots.Drop(); SaveSystem.NewGame();
             var at = Spawn(4, 2, out var turn);
             Drive(Garage.SelectedRide, at, turn);
             eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f;
@@ -142,8 +142,8 @@ namespace PMW
 
         void ApplyLoadedSave(SaveData save)
         {
-            SaveSystem.Restore(save);
-            if (!Spec.All.ContainsKey(save.ride)) return;
+            Police.Forget(); Spots.Drop(); SaveSystem.Restore(save);
+            if (save.ride == null || !Spec.All.ContainsKey(save.ride)) save.ride = Garage.DefaultRide;
             var at = new Vector3(save.positionX, save.positionY, save.positionZ);
             if (!float.IsFinite(at.x) || !float.IsFinite(at.y) || !float.IsFinite(at.z))
                 at = Spawn(4, 2, out _);
@@ -203,7 +203,7 @@ namespace PMW
             if (Menu.Open) { hud.gameObject.SetActive(Menu.Choosing); return; }
             if (Intro.Playing || Title.Open) { hud.gameObject.SetActive(false); player.throttle = player.brake = player.steerInput = 0; player.hold = true; return; }
             if (menuShut) { menuShut = false; return; }
-            var esc = Keyboard.current; if (!Intro.Playing && !Title.Open && esc != null && (esc.escapeKey.wasPressedThisFrame || esc.mKey.wasPressedThisFrame)) { Menu.Show(1); menuShut = true; return; }
+            var esc = Keyboard.current; if (!Intro.Playing && !Title.Open && esc != null && (esc.escapeKey.wasPressedThisFrame || esc.mKey.wasPressedThisFrame)) { Menu.Show(esc.mKey.wasPressedThisFrame ? 0 : 2); menuShut = true; return; }
             var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
             if (k != null) { if (ControlBindings.IsPressed(k, ControlAction.Accelerate) || k.upArrowKey.isPressed) a = 1; if (ControlBindings.IsPressed(k, ControlAction.Brake) || k.downArrowKey.isPressed) b = 1; s = (ControlBindings.IsPressed(k, ControlAction.SteerRight) || k.rightArrowKey.isPressed ? 1 : 0) - (ControlBindings.IsPressed(k, ControlAction.SteerLeft) || k.leftArrowKey.isPressed ? 1 : 0); hand = ControlBindings.IsPressed(k, ControlAction.Handbrake); nos = ControlBindings.IsPressed(k, ControlAction.Nitro) || k.nKey.isPressed; if (k[ControlBindings.Get(ControlAction.Recover)].wasPressedThisFrame) Recover(); if ((k.cKey.wasPressedThisFrame || k.bKey.wasPressedThisFrame) && !Title.Open) hud.Say("Swap rides at a safe house, garage or dealer"); if (k.pKey.wasPressedThisFrame || k.f9Key.wasPressedThisFrame) { pilot = !pilot; auto = new Pilot(World.Waypoint == null); hud.Say(pilot ? "Look, no hands" : "Got it"); } }
             if (!Title.Open && !Intro.Playing && (k != null && k[ControlBindings.Get(ControlAction.Camera)].wasPressedThisFrame || g != null && g.dpad.up.wasPressedThisFrame)) { Options.Camera = (Options.Camera + 1) % Views.Length; hud.Say(Views[Options.Camera]); Sound.Play("tick", .5f); }

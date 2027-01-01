@@ -8,6 +8,8 @@ namespace PMW
         int rep, chain = 1; float until, air, drift, driftGap, flat, crashAt = -9, topAir; Vector3 left; Vehicle seen; readonly Dictionary<TrafficCar, float> passed = new(); readonly List<(TrafficCar c, float at, float gap)> close = new();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => I = null;
         void Awake() { I = this; rep = PlayerPrefs.GetInt("nlr.rep", 0); }
+        /// After a save is loaded or a new game begun: what it says counts.
+        public static void Reload() { if (!I) return; I.rep = PlayerPrefs.GetInt("nlr.rep", 0); I.chain = 1; I.until = 0; }
         void OnDestroy() => PlayerPrefs.Save();
 
         void Bank(string what, float points)

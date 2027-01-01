@@ -58,7 +58,7 @@ namespace PMW
         {
             var key = id + ":" + i.name + i.map; if (materials.TryGetValue(key, out var m)) return m; m = new Material(Lit) { name = key, enableInstancing = true };
             var tint = new Color(i.color[0], i.color[1], i.color[2]).gamma; if (Cloth(m, i.name, tint)) return materials[key] = m;
-            if (i.name == "CarBody") { m.SetFloat("_Kind", 1); m.SetTexture("_MainTex", Tex(id)); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); }
+            if (i.name == "CarBody") { m.SetFloat("_Kind", 1); if (id.StartsWith("kit_")) id = id[4..]; m.SetTexture("_MainTex", Tex(id)); m.SetFloat("_Line", Tex(id) && Tex(id).width <= 512 ? 1 : 0); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); }
             else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
             else
             {
@@ -97,7 +97,7 @@ namespace PMW
             {
                 var at = root.transform; var go = new GameObject(p.name) { layer = layer };
                 if (p.wheel != "") { var pivot = new GameObject(p.wheel).transform; pivot.SetParent(root.transform, false); pivot.localPosition = p.pivot; at = pivot; wheels?.Add(pivot); }
-                go.transform.SetParent(at, false); go.AddComponent<MeshFilter>().sharedMesh = p.mesh; var mats = (Material[])p.materials.Clone(); if (body) for (var k = 0; k < mats.Length; k++) if (mats[k].name.Contains(":CarBody") || mats[k].name.Contains(":VehiclePaint")) mats[k] = body;
+                go.transform.SetParent(at, false); if (p.wheel == "") go.transform.localPosition = p.pivot; go.AddComponent<MeshFilter>().sharedMesh = p.mesh; var mats = (Material[])p.materials.Clone(); if (body) for (var k = 0; k < mats.Length; k++) if (mats[k].name.Contains(":CarBody") || mats[k].name.Contains(":VehiclePaint")) mats[k] = body;
                 go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             }
             if (id.StartsWith("bike_")) { var man = new GameObject("Rider") { layer = layer }; man.transform.SetParent(root.transform, false); Parts("rider_" + id, man.transform, _ => true, m => null, layer); }

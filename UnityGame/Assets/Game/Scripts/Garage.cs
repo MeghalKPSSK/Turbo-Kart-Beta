@@ -53,7 +53,9 @@ namespace PMW
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { builds.Clear(); puff = null; }
         /// Clothes go with you, everything else with the machine.
         static string Owner(string id, string slot) => slot is "top" or "jeans" or "tone" or "lid" ? "me" : id;
-        static Dictionary<string, string> Of(string id) { if (builds.TryGetValue(id, out var b)) return b; b = new(); foreach (var p in PlayerPrefs.GetString("nlr.build." + id, "").Split(';')) { var i = p.IndexOf('='); if (i > 0) b[p[..i]] = p[(i + 1)..]; } return builds[id] = b; }
+        static Dictionary<string, string> Of(string id) { if (builds.TryGetValue(id, out var b)) return b; b = new(); foreach (var p in PlayerPrefs.GetString("nlr.build." + id, Factory(id)).Split(';')) { var i = p.IndexOf('='); if (i > 0) b[p[..i]] = p[(i + 1)..]; } return builds[id] = b; }
+        /// How a machine leaves the factory. The Northstar is the hero's: purple over white.
+        static string Factory(string id) => id == DefaultRide ? "paint=4a1a8f;second=f2f1ec;livery=2;rimcol=16161a;caliper=c81e1e" : "";
         public static string Get(string id, string slot, string otherwise = "") => Of(Owner(id, slot)).TryGetValue(slot, out var v) ? v : otherwise;
         public static void Set(string id, string slot, string value) { var o = Owner(id, slot); Of(o)[slot] = value; PlayerPrefs.SetString("nlr.build." + o, string.Join(";", Of(o).Select(p => p.Key + "=" + p.Value))); PlayerPrefs.Save(); }
         static int Int(string id, string slot, int d = 0) => int.TryParse(Get(id, slot), out var v) ? v : d;
@@ -80,8 +82,9 @@ namespace PMW
             // Bolt-on parts. The factory's own trim is one of the choices, so the piece moulded with the car goes.
             var kit = new GameObject("Kit") { layer = 8 }.transform; kit.SetParent(v.visual, false); if (Art.Has("kit_" + id))
             {
-                foreach (Transform c in v.visual) if (c.name.EndsWith("_Aero")) c.gameObject.SetActive(false); var want = new HashSet<string>(Slots.Where(s => s.kit).Select(s => s.id + "_" + Current(s, id))); Material coat = null; var carbon = Get(id, "skin") == "carbon";
-                Art.Parts("kit_" + id, kit, want.Contains, m => { if (m.name.Contains(":VehiclePaint")) return body; if (!m.name.Contains(":Kit_Paint")) return null; if (carbon) return Carbon(id); if (!coat) { coat = new Material(m); Coat(coat); } return coat; }, 8);
+                foreach (Transform c in v.visual) if (c.name.EndsWith("_Aero")) c.gameObject.SetActive(false); var want = new HashSet<string>(Slots.Where(s => s.kit).Select(s => s.id + "_" + Current(s, id))); if (Art.Load("kit_" + id).parts.Exists(p => p.name == "hood_")) want.Add("hood_"); Material coat = null; var carbon = Get(id, "skin") == "carbon";
+                Art.Parts("kit_" + id, kit, want.Contains, m => { if (m.name.Contains(":VehiclePaint") || m.name.Contains(":CarBody")) return body; if (!m.name.Contains(":Kit_Paint")) return null; if (carbon) return Carbon(id); if (!coat) { coat = new Material(m); Coat(coat); } return coat; }, 8);
+                if (Current(Slots.First(q => q.id == "hood"), id) == "carbon") { var skin = kit.Find("hood_"); if (skin) { var r = skin.GetComponent<MeshRenderer>(); var l = r.sharedMaterials; for (var k = 0; k < l.Length; k++) if (l[k] == body) l[k] = Carbon(id); r.sharedMaterials = l; } }
             }
             v.Pipes(kit); Wheels(v, id); v.Stance(new[] { 0, -.030f, -.055f, .055f }[Mathf.Clamp(Int(id, "stance"), 0, 3)], new[] { 0, 2.6f, 6 }[Mathf.Clamp(Int(id, "camber"), 0, 2)], new[] { 0, .020f, .045f }[Mathf.Clamp(Int(id, "width"), 0, 2)] + (Current(Slots.First(s => s.id == "arch"), id) == "bolt" ? .022f : 0)); v.Colours(Tint(id, "smoke") ?? new Color(.86f, .82f, .78f), Tint(id, "flame") ?? new Color(.25f, .5f, 1));
             if (!bike) Tag(kit, id); Glow(kit, v, Tint(id, "glow")); Clothe(id, bike); v.ApplyDamageVisual();

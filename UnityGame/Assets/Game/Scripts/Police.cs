@@ -73,6 +73,8 @@ namespace PMW
         }
         bool Shown(Vector3 at) { var v = Game.I.cam.WorldToViewportPoint(at + Vector3.up); return v.z > 0 && v.x > -.05f && v.x < 1.05f && v.y > 0 && v.y < 1 && Clear(Game.I.cam.transform.position, at); }
         void Drop(Cop c) { if (c.car) Destroy(c.car.gameObject); cops.Remove(c); }
+        /// A loaded or new game starts with nobody after you.
+        public static void Forget() { if (I && I.on) I.Over(); }
         void Over() { for (var i = cops.Count - 1; i >= 0; i--) Drop(cops[i]); on = hiding = false; level = 0; freeAt = Time.time + 9; panel.gameObject.SetActive(false); }
         void Stamp(string words, Color paper) { fine.text = words; stamp.color = paper; stampAt = Time.unscaledTime; Sound.Play("stamp", 1, .7f); }
 
