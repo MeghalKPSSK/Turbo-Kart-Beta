@@ -37,7 +37,7 @@ def grey(pos, nor, src):
 def spread(hv, ht, lab, K, far):
     """How much of each material lies within about `far` metres of every corner."""
     return wrap.fields(hv, ht, lab, K, soft=far)
-def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None):
+def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None, low=0.):
     """kinds: per triangle, None or a fixed material name. Writes the sheet and its glow."""
     unwrap(s, px); y, x, i, pos, nor = spots(s, px); g = grey(pos, nor, src); c, f = hv[ht].mean(1), wrap.faces(hv, ht); d, j = cKDTree(c).query(pos, k=5, workers=-1); sc = d + .03 * np.clip(.6 - (f[j] * nor[:, None]).sum(2), 0, 2); near = j[np.arange(len(j)), sc.argmin(1)]; X = spread(hv, ht, lab, 6, .030)[ht].mean(1)[near]; S = spread(hv, ht, lab, 6, .008)[ht].mean(1)[near]
     # what the texture itself says, kept only where it forms a solid shape: no hairlines, no highlights along dark edges
@@ -47,6 +47,7 @@ def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None)
     for a, k, lo_ in ((led, 4, .44), (tail, 5, .36)):   # the drawn strip inside that patch, where the texture shows one
         near_ = np.clip((X[:, k] - .05) / .05, 0, 1) * (reachP < .5); b = near_ * np.clip((g - lo_) / .10, 0, 1)
         if b.sum() > .30 * a.sum() and a.sum() > 0: a[:] = b
+    size = pos[:, 1] / hv[:, 1].max(); tail *= (size > .34); led *= (reachP < .5) * (size > low); tail *= (reachP < .5)
     lamp = np.maximum(led, tail); paint = paint * (1 - lamp); glass = glass * (1 - lamp); dark = np.clip(g * .45, .05, .42); R = paint; G = glass; B = np.where(two, paint, 0) * 1. + (1 - paint) * (1 - glass) * dark; B = B * (1 - lamp) + led * .92 + tail * .47; gr, gg = tail, led
     for nm, (r_, g_, b_, t_, l_) in dict(gap=(0, 0, .05, 0, 0), trim=(0, 0, .20, 0, 0), mirror=(0, 1, 0, 0, 0)).items():
         m = kinds(nm)[i]; R[m], G[m], B[m], gr[m], gg[m] = r_, g_, b_, t_, l_
