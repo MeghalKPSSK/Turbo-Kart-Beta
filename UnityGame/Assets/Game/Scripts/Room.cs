@@ -26,7 +26,7 @@ namespace PMW
         /// Up with the walls, off with the sun.
         public static void Show(bool show, Transform car = null)
         {
-            if (show) { if (!room) Build(); room.SetActive(true); room.transform.SetPositionAndRotation(car.position, Quaternion.Euler(0, car.eulerAngles.y, 0)); }
+            if (show) { if (!room) Build(); room.SetActive(true); room.transform.SetPositionAndRotation(car.position, car.rotation);   // laid to the slope the car was left on, so all four tyres stand on it }
             if (show == on) return; on = show; var g = Game.I; if (show) { sky = RenderSettings.ambientSkyColor; mid = RenderSettings.ambientEquatorColor; ground = RenderSettings.ambientGroundColor; fog = RenderSettings.fog; sun = g.sun.intensity; RenderSettings.ambientSkyColor = new Color(.13f, .135f, .16f); RenderSettings.ambientEquatorColor = new Color(.10f, .10f, .115f); RenderSettings.ambientGroundColor = new Color(.06f, .06f, .065f); RenderSettings.fog = false; g.sun.intensity = 0; g.sun.enabled = false; }
             else { if (room) room.SetActive(false); RenderSettings.ambientSkyColor = sky; RenderSettings.ambientEquatorColor = mid; RenderSettings.ambientGroundColor = ground; RenderSettings.fog = fog; if (g && g.sun) { g.sun.enabled = true; g.sun.intensity = sun; } }
         }
