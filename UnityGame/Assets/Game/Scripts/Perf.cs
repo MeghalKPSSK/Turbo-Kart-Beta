@@ -26,7 +26,8 @@ namespace PMW
 #if UNITY_EDITOR
             worst = Mathf.Max(worst, dt); if (dt > .030f && Time.frameCount > 200) { log.Clear(); log.AppendFormat("   hitch {0:0} ms at {1:0} s:", dt * 1000, Time.unscaledTime); for (var i = 0; i < watch.Length; i++) if (watch[i].Valid && watch[i].LastValue > 1000000) log.AppendFormat("  {0} {1:0.0}", Watch[i], watch[i].LastValue / 1e6f); log.Append('\n'); try { File.AppendAllText("Logs/perf.txt", log.ToString()); } catch { } }
             // for measuring only, never in the built game: ] puts the car in the middle of town
-            var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
+            var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
+            if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
 #endif
             if (since < 1) return; var f = all / n; var g = gpu / n / 1000f; var c = cpu / n / 1000f; change -= since; since = 0;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open)
