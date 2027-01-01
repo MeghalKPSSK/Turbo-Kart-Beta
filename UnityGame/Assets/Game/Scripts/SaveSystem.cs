@@ -206,7 +206,7 @@ namespace PMW
         public static SaveData AutoSave(string reason = "")
         {
             var data = Capture(string.IsNullOrEmpty(reason) ? "AUTO SAVE" : "AUTO SAVE - " + reason);
-            Write(data, AutoFile);
+            if (!Perf.Testing) Write(data, AutoFile);   // trying things out in the editor never touches the real save
             return data;
         }
 

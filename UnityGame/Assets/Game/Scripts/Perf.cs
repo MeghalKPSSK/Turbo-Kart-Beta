@@ -6,7 +6,7 @@ namespace PMW
     public class Perf : MonoBehaviour
     {
         const float Aim = 1 / 60f, Least = .72f; static readonly FrameTiming[] last = new FrameTiming[1]; float gpu, cpu, all, since, change; int n; public static float Cut = 1; public static bool Testing; bool sweeping;
-        public static void Begin(GameObject on) { if (!on.GetComponent<Perf>()) on.AddComponent<Perf>(); }
+        public static void Begin(GameObject on) { Testing = false; if (!on.GetComponent<Perf>()) on.AddComponent<Perf>(); }
 #if UNITY_EDITOR
         ProfilerRecorder draws, passes, tris, shadow; static readonly string[] Watch = { "GC.Collect", "FixedBehaviourUpdate", "BehaviourUpdate", "LateBehaviourUpdate", "Physics.Simulate", "RenderPipelineManager.DoRenderLoop_Internal()", "Gfx.WaitForPresentOnGfxThread", "EditorLoop", "Camera.Render", "Mesh.CreateMesh", "Shader.CreateGPUProgram" }; readonly ProfilerRecorder[] watch = new ProfilerRecorder[Watch.Length]; float noted; float worst; readonly StringBuilder log = new();
         void OnEnable() { for (var i = 0; i < Watch.Length; i++) watch[i] = new ProfilerRecorder(Watch[i], 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.StartImmediately); draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"); passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count"); tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"); shadow = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Shadow Casters Count"); }
@@ -40,6 +40,7 @@ namespace PMW
             worst = Mathf.Max(worst, dt); if (dt > .030f && Time.frameCount > 200) { log.Clear(); log.AppendFormat("   hitch {0:0} ms at {1:0} s:", dt * 1000, Time.unscaledTime); for (var i = 0; i < watch.Length; i++) if (watch[i].Valid && watch[i].LastValue > 1000000) log.AppendFormat("  {0} {1:0.0}", Watch[i], watch[i].LastValue / 1e6f); log.Append('\n'); try { File.AppendAllText("Logs/perf.txt", log.ToString()); } catch { } }
             // for measuring only, never in the built game: ] puts the car in the middle of town
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
+            if (k != null && !Title.Open) foreach (var q in new[] { k.digit0Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key }) if (q.wasPressedThisFrame) Testing = true;
             if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
             if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, k.shiftKey.isPressed ? -90 : 0, 0), 0); }
 #endif
