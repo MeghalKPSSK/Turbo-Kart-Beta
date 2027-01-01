@@ -255,7 +255,7 @@ namespace PMW
             }
             if (!Title.Open && !Intro.Playing)
             {
-                nextAutoSave -= Time.unscaledDeltaTime;
+                if (!Perf.Testing) nextAutoSave -= Time.unscaledDeltaTime;
                 if (nextAutoSave <= 0)
                 {
                     nextAutoSave = AutoSaveInterval;
