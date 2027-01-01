@@ -4,12 +4,12 @@ namespace PMW
     /// The ten looks, from tools/unity/hud/skins.py. Angles run clockwise from straight down; every layer has the gauge's full size.
     public static class Skins
     {
-        [Serializable] public class Layer { public string art, what; public float start, sweep; public int steps; public bool bar; }
-        [Serializable] public class Dial { public string what, font, color; public float r, start, sweep; public int size; }
-        [Serializable] public class Word { public string what, font, color; public int size, align; public float x, y; }
-        [Serializable] public class Chart { public string frame, hole, tint; public bool round; public float r; }
-        [Serializable] public class Skin { public string id, name, face, labelFont, labelColor, plate; public float w, h; public int labelSize; public Layer[] fills, needles; public Dial[] dials; public Word[] texts; public Chart map; }
-        [Serializable] class Book { public Skin[] skins; } static Skin[] all; static string[] names;
+        [Serializable, UnityEngine.Scripting.Preserve] public class Layer { [UnityEngine.Scripting.Preserve] public string art, what; [UnityEngine.Scripting.Preserve] public float start, sweep; [UnityEngine.Scripting.Preserve] public int steps; [UnityEngine.Scripting.Preserve] public bool bar; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Dial { [UnityEngine.Scripting.Preserve] public string what, font, color; [UnityEngine.Scripting.Preserve] public float r, start, sweep; [UnityEngine.Scripting.Preserve] public int size; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Word { [UnityEngine.Scripting.Preserve] public string what, font, color; [UnityEngine.Scripting.Preserve] public int size, align; [UnityEngine.Scripting.Preserve] public float x, y; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Chart { [UnityEngine.Scripting.Preserve] public string frame, hole, tint; [UnityEngine.Scripting.Preserve] public bool round; [UnityEngine.Scripting.Preserve] public float r; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Skin { [UnityEngine.Scripting.Preserve] public string id, name, face, labelFont, labelColor, plate; [UnityEngine.Scripting.Preserve] public float w, h; [UnityEngine.Scripting.Preserve] public int labelSize; [UnityEngine.Scripting.Preserve] public Layer[] fills, needles; [UnityEngine.Scripting.Preserve] public Dial[] dials; [UnityEngine.Scripting.Preserve] public Word[] texts; [UnityEngine.Scripting.Preserve] public Chart map; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Book { [UnityEngine.Scripting.Preserve] public Skin[] skins; } static Skin[] all; static string[] names;
         public static Skin[] All => all ??= JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("UI/hud/skins").text).skins;
         public static string[] Names { get { if (names == null) { names = new string[All.Length]; for (var i = 0; i < names.Length; i++) names[i] = All[i].name; } return names; } }
         public static Skin Now => All[Mathf.Clamp(Options.Skin, 0, All.Length - 1)];
@@ -77,7 +77,12 @@ namespace PMW
         void Torn()
         {
             dash = Ui.Box(all, "Dash", BR, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", Mid, new(0, -6), new(492, 236), null, 34); Ui.Pic(dash, "tape", Mid, new(-196, 108), new(120, 30), null, 0, 34);
-            speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, Mid, new(98, -4), TextAnchor.MiddleRight); unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, Mid, new(152, -34), TextAnchor.MiddleCenter, -4); tile = Ui.Pic(dash, "tile", Mid, new(-112, 4), new(104, 104), null, 0, -7).rectTransform; gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, Mid, new(0, 2)); lastGear = -1;
+            speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, Mid, new(68, -4), TextAnchor.MiddleRight);
+            ((RectTransform)speed.transform).sizeDelta = new(260, 150);
+            unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, Mid, new(152, -34), TextAnchor.MiddleCenter, -4);
+            tile = Ui.Pic(dash, "tile", Mid, new(-176, 48), new(104, 104), null, 0, -7).rectTransform;
+            gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, Mid, new(0, 2));
+            lastGear = -1;
             for (var i = 0; i < Bars; i++) { var t = i / (Bars - 1f); revs[i] = Ui.Pic(dash, "bar", Mid, new(-204 + i * 19.4f, 88 + t * t * 12), new(23, 34 + t * t * 26)); } Ui.Pic(dash, "nos_swipe", Mid, new(36, -90), new(372, 54), new Color(1, 1, 1, .13f)); Image Swipe(Color c) { var q = Ui.Pic(dash, "nos_swipe", Mid, new(36, -90), new(372, 54), c); q.type = Image.Type.Filled; q.fillMethod = Image.FillMethod.Horizontal; return q; } gasLost = Swipe(Ui.Paper); gas = Swipe(Ui.Pink); gasTip = Ui.Pic(dash, "nos_spark", Mid, new(0, -90), new(120, 120), Color.clear); can = Ui.Pic(dash, "nos_can", Mid, new(-206, -62), new(70, 125), null, 0, 12).rectTransform; gasSays = Ui.Say(dash, "", Ui.Marker, 26, Ui.Ink, Mid, new(36, -89), TextAnchor.MiddleCenter, 2);
         }
         public void Say(string t) { said = t.ToUpperInvariant(); Ui.Refit(title, said); titleAt = Time.unscaledTime; }

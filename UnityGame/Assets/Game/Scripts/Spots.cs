@@ -9,7 +9,7 @@ namespace PMW
         public static Spots I; static readonly HashSet<string> Races = new() { "street", "circuit", "drag", "offroad", "boss" }, Loads = new() { "mall", "port" }; readonly List<Spot> all = new(); Spot near; Job run; int leg, hits; float clock, startAt, cardAt = -99, fuelAt = -99, black; bool inside, holdFire, shooting, helped; GameObject gate; Transform gateSign, gateRing;
         Text prompt, about, timer, big, card; Image fade; static Mesh tube, disc, quad; static Texture2D beam, halo, puff;
         /// What kind of place the player is parked in, while its doors are open: "garage", "safe", "cars", "bikes" or nothing.
-        public static string Visiting { get; private set; } = ""; public static bool Running => I && I.run != null; public static bool Holding => I && (I.run != null && Time.time < I.startAt || I.inside);
+        public static string Visiting { get; private set; } = ""; public static bool Running => I && I.run != null; public static string RunKind => I && I.run != null ? I.run.kind : ""; public static bool ClosedEvent => RunKind is "circuit" or "drag"; public static bool Holding => I && (I.run != null && Time.time < I.startAt || I.inside);
         public static int Wins => PlayerPrefs.GetInt("nlr.wins", 0);
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; Visiting = ""; tube = disc = quad = null; beam = halo = puff = null; }
         static Color Glow(string kind) => kind switch { "garage" => new(1, .82f, .08f), "safe" => new(.12f, .95f, .75f), "cars" or "bikes" => new(.2f, .55f, 1), "boss" => new(1, .08f, .1f), "photo" => new(.75f, .5f, 1), "fuel" => new(1, .45f, .08f), "mall" or "port" => new(.35f, 1, .3f), _ => new(1, .12f, .5f) };
@@ -23,7 +23,7 @@ namespace PMW
         }
         static void Show(Text t, bool on) { if (t.transform.parent.gameObject.activeSelf != on) t.transform.parent.gameObject.SetActive(on); }
         /// The nearest bit of drivable road, in its right-hand lane, clear of the crossings in town.
-        static Vector3 On(Vector3 p)
+        public static Vector3 On(Vector3 p)
         {
             if (Island.Out(p.x, p.z) > 14) { var n = Island.Nearest(p); var w = Island.Along(n); var side = new Vector3(w.z, 0, -w.x).normalized; if (Vector3.Dot(p - Island.P[n], side) < 0) side = -side; var o = Island.P[n] + side * 3.4f; o.y = Mathf.Max(Island.P[n].y, City.Height(o.x, o.z)); return o; }
             var c = City.I; Game.I.Nearest(p, out var i, out var j); if (Mathf.Abs(c.rx[i] - p.x) < Mathf.Abs(c.rz[j] - p.z)) { var z = Mathf.Abs(p.z - c.rz[j]) < 26 ? c.rz[j] + (p.z >= c.rz[j] ? 26 : -26) : p.z; return City.On(c.rx[i] + (p.x >= c.rx[i] ? 5.2f : -5.2f), z); } var x = Mathf.Abs(p.x - c.rx[i]) < 26 ? c.rx[i] + (p.x >= c.rx[i] ? 26 : -26) : p.x; return City.On(x, c.rz[j] + (p.z >= c.rz[j] ? 5.2f : -5.2f));
@@ -75,8 +75,8 @@ namespace PMW
         void Say(string words) { Ui.Refit(card, words); cardAt = Time.unscaledTime; }
         void Finish()
         {
-            var j = run; var t = clock; var m = System.Array.FindIndex(j.times, x => t <= x); run = null; gate.SetActive(false); Show(timer, false); World.Go(null); if (helped) { Say($"{Clock(t)}   NO HANDS, NO MEDAL"); return; } var best = PlayerPrefs.GetFloat(Best(j), 0); if (best == 0 || t < best) PlayerPrefs.SetFloat(Best(j), t); if (m < 0) { Say($"{Clock(t)}   TOO SLOW"); Sound.Play("lost", .6f); return; }
-            var pay = j.pay[m]; if (Loads.Contains(j.kind)) pay = Mathf.RoundToInt(pay * (1 - hits * .15f) / 10) * 10; Stunts.Earn(pay); PlayerPrefs.SetInt("nlr.wins", Wins + 1); PlayerPrefs.Save(); Say($"{Medal[m]}   {Clock(t)}   +{pay:N0} REP"); Sound.Play("stamp", 1);
+            var j = run; var t = clock; var m = System.Array.FindIndex(j.times, x => t <= x); run = null; gate.SetActive(false); Show(timer, false); World.Go(null); if (helped) { SaveSystem.AutoSave("EVENT COMPLETE"); Say($"{Clock(t)}   NO HANDS, NO MEDAL"); return; } var best = PlayerPrefs.GetFloat(Best(j), 0); if (best == 0 || t < best) PlayerPrefs.SetFloat(Best(j), t); if (m < 0) { PlayerPrefs.Save(); SaveSystem.AutoSave("EVENT COMPLETE"); Say($"{Clock(t)}   TOO SLOW"); Sound.Play("lost", .6f); return; }
+            var pay = j.pay[m]; if (Loads.Contains(j.kind)) pay = Mathf.RoundToInt(pay * (1 - hits * .15f) / 10) * 10; Stunts.Earn(pay); PlayerPrefs.SetInt("nlr.wins", Wins + 1); PlayerPrefs.Save(); SaveSystem.AutoSave("EVENT COMPLETE"); Say($"{Medal[m]}   {Clock(t)}   +{pay:N0} REP"); Sound.Play("stamp", 1);
         }
         IEnumerator Doors(Spot s)
         {
@@ -84,7 +84,7 @@ namespace PMW
         }
         IEnumerator Snap(Spot s)
         {
-            shooting = true; yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame(); var dir = System.IO.Path.Combine(Application.persistentDataPath, "Photos"); System.IO.Directory.CreateDirectory(dir); ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{s.place.name} {System.DateTime.Now:yyyy-MM-dd HH-mm-ss}.png")); yield return new WaitForEndOfFrame(); shooting = false; Sound.Play("tick", 1); var key = "nlr.photo." + s.place.name; if (PlayerPrefs.GetInt(key, 0) == 0) { PlayerPrefs.SetInt(key, 1); Stunts.Earn(250); Say("GOT IT   +250 REP"); } else Say("ANOTHER ONE FOR THE WALL");
+            shooting = true; yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame(); var dir = System.IO.Path.Combine(Application.persistentDataPath, "Photos"); System.IO.Directory.CreateDirectory(dir); ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{s.place.name} {System.DateTime.Now:yyyy-MM-dd HH-mm-ss}.png")); yield return new WaitForEndOfFrame(); shooting = false; Sound.Play("tick", 1); var key = "nlr.photo." + s.place.name; if (PlayerPrefs.GetInt(key, 0) == 0) { PlayerPrefs.SetInt(key, 1); Stunts.Earn(250); Say("GOT IT   +250 REP"); SaveSystem.AutoSave("PHOTO COMPLETE"); } else Say("ANOTHER ONE FOR THE WALL");
         }
         /// For trying things out: through the doors from anywhere, and on to the grid of the nearest race.
         public static void Open(string kind) { var s = I.all.Find(q => q.place.kind == kind); if (s != null && !I.inside) I.StartCoroutine(I.Doors(s)); }

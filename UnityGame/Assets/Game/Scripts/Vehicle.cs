@@ -9,7 +9,7 @@ namespace PMW
         static Spec Car(string id, string name, float wb, float tr, float r, float l, float w, float roof, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, wheelbase = wb, track = tr, radius = r, length = l, width = w, roof = roof, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
         /// Bikes stand on four narrow contact points, so they never topple, and lean only to the eye. They steer like the longer machine the handling was tuned on.
         static Spec Bike(string id, string name, float wb, float r, float s, float a, float h, float ar, uint c) => new() { id = id, name = name, bike = true, mass = 460, wheelbase = wb * 1.07f, track = .3f, radius = r * 1.07f, length = wb * 1.07f + .68f, width = .8f, roof = 1.75f, speed = s, accel = a, handling = h, armor = ar, paint = new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255) };
-        public Spec Copy() => (Spec)MemberwiseClone(); public float TurnBase => bike ? 2.13f : wheelbase;
+        public Spec Copy() { var c = (Spec)MemberwiseClone(); c.up = (int[])up.Clone(); return c; } public float TurnBase => bike ? 2.13f : wheelbase;
         public static readonly Dictionary<string, Spec> All = new() {
             ["car_apex_gp"] = Car("car_apex_gp", "Apex GT", 2.66f, .795f, .345f, 4.52f, 1.93f, 1.17f, 5, 4, 4, 3, 0xff7a24), ["car_vector_gp"] = Car("car_vector_gp", "Vector RS", 2.56f, .795f, .33f, 4.11f, 1.91f, 1.42f, 4, 5, 5, 3, 0x138e7a),
             ["car_emberline_gp"] = Car("car_emberline_gp", "Emberline V8", 2.84f, .8f, .355f, 4.82f, 1.96f, 1.33f, 4, 5, 5, 4, 0xe1a333), ["car_northstar_gp"] = Car("car_northstar_gp", "Northstar S", 2.7f, .815f, .35f, 4.56f, 2, 1.01f, 5, 4, 4, 4, 0x176bdb),
@@ -17,6 +17,8 @@ namespace PMW
             ["car_bastion"] = Car("car_bastion", "Bastion XR", 2.96f, .83f, .395f, 4.88f, 2.02f, 1.72f, 3, 4, 3, 6, 0x3d4a3a), ["car_brigand"] = Car("car_brigand", "Brigand 71", 2.76f, .785f, .35f, 4.78f, 1.9f, 1.3f, 4, 5, 2, 5, 0x7a1420),
             ["car_pip"] = Car("car_pip", "Pip GTi", 2.42f, .725f, .302f, 3.74f, 1.74f, 1.4f, 3, 4, 5, 2, 0xd8b016), ["car_tempest"] = Car("car_tempest", "Tempest LM", 2.56f, .815f, .345f, 4.36f, 2, 1.09f, 6, 5, 4, 2, 0xb3122a),
             ["car_halcyon"] = Car("car_halcyon", "Halcyon GT", 2.8f, .81f, .36f, 4.7f, 1.95f, 1.26f, 5, 5, 4, 3, 0x2f5d50), ["car_norden"] = Car("car_norden", "Norden RX", 2.58f, .8f, .335f, 4.4f, 1.88f, 1.44f, 4, 5, 5, 4, 0x1b4fae),
+            ["car_rebel_gtr"] = Car("car_rebel_gtr", "Rebel GTR", 2.73f, .84f, .35f, 4.61f, 1.98f, 1.37f, 6, 6, 5, 4, 0x2a5cff),
+            ["car_meridian"] = Car("car_meridian", "Meridian 750 Spider", 2.67f, .84f, .355f, 4.56f, 2.02f, 1.19f, 7, 7, 6, 3, 0xff6a00),
             ["bike_vector"] = Bike("bike_vector", "Vector Trackbike", 1.42f, .31f, 5, 5, 4, 2, 0xc01818), ["bike_solstice"] = Bike("bike_solstice", "Solstice Endurance", 1.45f, .31f, 5, 4, 4, 3, 0xe4e4de), ["bike_wasp"] = Bike("bike_wasp", "Wasp 300", 1.36f, .30f, 3, 4, 6, 2, 0xe6b800), ["bike_phantasm"] = Bike("bike_phantasm", "Phantasm E1", 1.47f, .315f, 6, 5, 4, 2, 0x2a2f86),
             ["bike_nightjar"] = Bike("bike_nightjar", "Nightjar", 1.41f, .31f, 4, 5, 5, 3, 0xd0461a), ["bike_magpie"] = Bike("bike_magpie", "Magpie Cafe", 1.43f, .31f, 4, 4, 4, 3, 0x1f4d3a), ["bike_driftwood"] = Bike("bike_driftwood", "Driftwood Scrambler", 1.46f, .33f, 3, 4, 5, 4, 0xb06a1c), ["bike_goliath"] = Bike("bike_goliath", "Goliath", 1.66f, .325f, 4, 5, 2, 5, 0x111317) };
     }
@@ -27,7 +29,7 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust; Nitro flame; float dirt; public bool offRoad;
+        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4], loads = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust, engineSmoke; Nitro flame; public Color smokeColour = new(.86f,.82f,.78f); readonly System.Collections.Generic.HashSet<string> shed = new(); readonly System.Collections.Generic.Dictionary<string,(Vector3 pos,Vector3 scale)> straight = new(); float bent; float dirt; readonly List<(MeshFilter mf,Mesh mesh,Vector3[] orig)> crumple=new(); public bool offRoad; public float offRoadMix;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
@@ -42,12 +44,87 @@ namespace PMW
             rb = gameObject.AddComponent<Rigidbody>(); rb.mass = s.mass; rb.useGravity = false; rb.linearDamping = .02f; rb.angularDamping = .9f; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; rb.maxAngularVelocity = 12; rb.sleepThreshold = 0;
             var grip = new PhysicsMaterial { dynamicFriction = .18f, staticFriction = .18f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Minimum }; void Box(Vector3 size, Vector3 c) { var b = gameObject.AddComponent<BoxCollider>(); b.size = size; b.center = c; b.material = grip; }
             if (s.bike) { Box(new(.62f, .55f, s.length), new(0, .6f, 0)); Box(new(.55f, .85f, .9f), new(0, 1.25f, -.15f)); } else { Box(new(s.width - .1f, .5f, s.length - .1f), new(0, .52f, 0)); Box(new(s.width * .76f, s.roof - .7f, s.length * .45f), new(0, (s.roof + .74f) / 2, -.15f)); } float il = s.bike ? 3.3f : s.length, iw = s.bike ? 1.16f : s.width; rb.automaticCenterOfMass = false; rb.centerOfMass = new(0, .42f, 0); rb.automaticInertiaTensor = false; rb.inertiaTensor = new(s.mass * (il * il / 12 + .08f) * 1.1f, s.mass * (il * il + iw * iw) / 12 * .78f, s.mass * (iw * iw + 1) / 12 * 1.2f); rb.inertiaTensorRotation = Quaternion.identity;
-            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, npc ? 9 : 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); Effects(); lastV = Vector3.zero;
+            body = Art.Body(model, paint, second, livery); visual = Art.Build(model, transform, wheels, body, npc ? 9 : 8).transform; wheels.Sort((a, b) => Order(a).CompareTo(Order(b))); foreach (var t in wheels) { hub.Add(t.localPosition.y); trackAt.Add(Mathf.Abs(t.localPosition.x)); } rider = visual.Find("Rider"); if(!npc) PrepareCrumple(); Effects(); lastV = Vector3.zero;
         }
         readonly List<float> trackAt = new(); float drop, camber, wide;
+        // Each visual part's rest position (its .bytes pivot; origin for older models).
+        // Lean rotates parts about the car origin, so position must rotate with it or
+        // pivot-offset panels (bonnet/doors/bumpers/wing) would detach in corners.
+        readonly Dictionary<Transform, Vector3> partBase = new();
+        Vector3 PartBase(Transform t) { if (!partBase.TryGetValue(t, out var b)) partBase[t] = b = t.localPosition; return b; }
         /// Ride height, camber and how far out the wheels stand. Looks only: the springs do not know.
-        public void Stance(float down, float lean, float out_) { drop = down; camber = lean; wide = out_; if (spec.bike) return; for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3((i % 2 == 0 ? 1 : -1) * (trackAt[i] + wide), wheels[i].localPosition.y, wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * camber); } for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) t.localPosition = new Vector3(0, drop, 0); } }
-        public void Colours(Color tyre, Color fire) { var m = smoke.main; tyre.a = 1; m.startColor = tyre; flame.Tint(fire); }
+        public void Stance(float down, float lean, float out_) { drop = down; camber = lean; wide = out_; if (spec.bike) return; for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3((i % 2 == 0 ? 1 : -1) * (trackAt[i] + wide), wheels[i].localPosition.y, wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * camber); } for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) t.localPosition = PartBase(t) + new Vector3(0, drop, 0); } }
+        public void Colours(Color tyre, Color fire) { smokeColour = tyre; var m = smoke.main; tyre.a = 1; m.startColor = tyre; var r = smoke.GetComponent<ParticleSystemRenderer>(); r.material = new Material(r.material); r.material.SetColor("_Color", new Color(1, 1, 1, .42f)); foreach (var t in marks) if (t) { t.material = new Material(t.material); var c = Color.Lerp(new Color(.02f,.02f,.02f), smokeColour, .55f); c.a = .8f; t.material.SetColor("_Color", c); t.startColor = c; t.endColor = new Color(c.r, c.g, c.b, 0); } flame.Tint(fire); }
+        public float Damage => 1 - health; public int RepairCost => Damage < .005f ? 0 : Mathf.Max(50, Mathf.CeilToInt(Damage * 3000 / 10f) * 10);
+        /// Visual damage stages: bent/loose kit parts, then parts shed as debris. Garage.Fit rebuilds the kit, so repair is clean.
+        public void ApplyDamageVisual()
+        {
+            bent = Damage; foreach (var gone in shed) Cave(gone.Split('_')[0]); var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
+            foreach (Transform part in kit)
+            {
+                var n = part.name; if (shed.Contains(n)) { part.gameObject.SetActive(false); Cave(n.Split('_')[0]); continue; }
+                float amt = n.StartsWith("front") || n.StartsWith("rear") ? Mathf.Clamp01((bent - .08f) / .5f) : n.StartsWith("wing") || n.StartsWith("hood") ? Mathf.Clamp01((bent - .3f) / .5f) : Mathf.Clamp01((bent - .45f) / .5f);
+                if (!straight.ContainsKey(n)) straight[n] = (part.localPosition, part.localScale);
+                if (amt <= 0) continue;
+                part.localRotation = Quaternion.Euler(amt * 7, amt * 5, amt * 9);
+                part.localPosition = straight[n].pos + new Vector3(amt * .05f, -amt * .06f, (n.StartsWith("front") ? -1 : 1) * amt * .09f);
+                part.localScale = Vector3.Scale(straight[n].scale, new Vector3(1, 1 - amt * .18f, 1 - amt * .12f));
+            }
+            body.SetFloat("_Dirt", Mathf.Max(dirt, bent * .8f));
+        }
+        readonly System.Collections.Generic.HashSet<string> caved = new();
+        /// A shed part leaves the car for real: the actual part is detached (no clone left behind),
+        /// the factory shape under it is caved in and a dark cavity shows where it was. Bonnet off = bonnetless.
+        void ShedPart()
+        {
+            var kit = visual ? visual.Find("Kit") : null; if (!kit) return;
+            string[] order = { "wing", "front", "rear", "hood", "skirt", "arch", "roof", "exh" };
+            foreach (var want in order) foreach (Transform part in kit)
+            {
+                if (!part.name.StartsWith(want) || shed.Contains(part.name) || !part.gameObject.activeSelf) continue;
+                shed.Add(part.name); var debris = part.gameObject; debris.name = part.name + " debris"; debris.layer = 2;
+                debris.transform.SetParent(null, true);
+                var rb2 = debris.AddComponent<Rigidbody>(); rb2.mass = 8; rb2.linearVelocity = rb.linearVelocity * .55f + Vector3.up * 2.2f + transform.right * Random.Range(-1.5f, 1.5f); rb2.angularVelocity = Random.insideUnitSphere * 6;
+                var col = debris.AddComponent<BoxCollider>(); var b = new Bounds(debris.transform.position, Vector3.zero); foreach (var r in debris.GetComponentsInChildren<MeshRenderer>()) b.Encapsulate(r.bounds); col.center = debris.transform.InverseTransformPoint(b.center); col.size = Vector3.Max(b.size, new Vector3(.3f, .12f, .3f));
+                Destroy(debris, 14); Cave(want); return;
+            }
+            // No bolt-on part fitted (factory bonnet/bumper moulded into the body): cave that region in instead.
+            foreach (var want in new[] { "hood", "front", "rear" }) if (!shed.Contains(want)) { shed.Add(want); Cave(want); return; }
+        }
+        /// Push the body vertices where the part was down/inward and lay a dark cavity plate in the hole,
+        /// so a shed bonnet/bumper reads as missing, not as a second copy still on the car.
+        void Cave(string want)
+        {
+            if (!caved.Add(want) || !visual) return;
+            foreach (Transform c in visual) if (c.name.EndsWith("_Aero") && c.name.ToLower().Contains(want)) c.gameObject.SetActive(false);
+            float L = spec.length, W = spec.width;
+            Vector3 at = want == "hood" ? new(0, spec.roof * .72f, L * .30f) : want == "front" ? new(0, .42f, L * .50f) : want == "rear" ? new(0, .48f, -L * .50f) : want == "wing" ? new(0, spec.roof * .92f, -L * .46f) : new(0, .3f, 0);
+            Vector3 size = want == "hood" ? new(W * .78f, .10f, L * .34f) : want == "front" || want == "rear" ? new(W * .92f, .5f, .12f) : new(W * .7f, .08f, .4f);
+            if (want == "hood" || want == "front" || want == "rear")
+                foreach (var (mf, mesh, orig) in crumple) { if (!mf) continue; var verts = mesh.vertices; var touched = false;
+                    for (var i = 0; i < verts.Length; i++) { var v = mf.transform.TransformPoint(orig[i]); var local = visual.InverseTransformPoint(v);
+                        bool inside = want == "hood" ? Mathf.Abs(local.x) < W * .40f && local.z > L * .12f && local.z < L * .48f && local.y > spec.roof * .55f
+                            : want == "front" ? local.z > L * .42f && local.y < .85f : local.z < -L * .42f && local.y < .9f;
+                        if (!inside) continue; var push = want == "hood" ? new Vector3(0, -.30f, -.06f) : new Vector3(0, -.05f, want == "front" ? -.34f : .34f);
+                        verts[i] = mf.transform.InverseTransformPoint(visual.TransformPoint(local + push)); touched = true; }
+                    if (touched) { mesh.vertices = verts; mesh.RecalculateNormals(); mesh.RecalculateBounds(); } }
+            var plate = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(plate.GetComponent<Collider>()); plate.name = "cavity_" + want; plate.layer = 8;
+            plate.transform.SetParent(visual, false); plate.transform.localPosition = at; plate.transform.localScale = size;
+            if (want == "hood") plate.transform.localRotation = Quaternion.Euler(7, 0, 0);
+            var mr = plate.GetComponent<MeshRenderer>(); mr.sharedMaterial = Art.Plain("cavity", new Color(.035f, .035f, .04f), .25f, .3f); mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Engine block / inner structure hints in the hole so it does not read as a flat black slab.
+            if (want == "hood") for (var i = 0; i < 3; i++) { var lump = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(lump.GetComponent<Collider>()); lump.name = "engine"; lump.layer = 8; lump.transform.SetParent(plate.transform, false); lump.transform.localPosition = new((i - 1) * .34f, .55f, (i % 2) * .3f - .15f); lump.transform.localScale = new(.30f, .8f, .34f); lump.GetComponent<MeshRenderer>().sharedMaterial = Art.Plain("engine", new Color(.16f, .16f, .18f), .45f, .8f); }
+        }
+        void Uncave() { caved.Clear(); if (!visual) return; for (var i = visual.childCount - 1; i >= 0; i--) { var c = visual.GetChild(i); if (c.name.StartsWith("cavity_")) { c.gameObject.SetActive(false); Destroy(c.gameObject); } } }
+
+        /// Body crumpling: clone the body meshes once, dent vertices inward on impact, restore on repair.
+        void PrepareCrumple(){ foreach(var mf in visual.GetComponentsInChildren<MeshFilter>()){ var t=mf.transform; var skip=false; for(var q=t;q&&q!=visual;q=q.parent) if(wheels.Contains(q)||q.name=="Rider") skip=true; if(skip||!mf.sharedMesh) continue; var mesh=Instantiate(mf.sharedMesh); mesh.MarkDynamic(); mf.sharedMesh=mesh; crumple.Add((mf,mesh,mesh.vertices)); } }
+        void Crumple(Vector3 point,Vector3 normal,float hit){ var depth=Mathf.Min(.30f,(hit-3)*.020f); if(depth<=.01f) return; var radius=Mathf.Clamp(.75f+hit*.045f,.8f,1.5f);
+            foreach(var (mf,mesh,orig) in crumple){ if(!mf) continue; var at=mf.transform.InverseTransformPoint(point); var dir=mf.transform.InverseTransformDirection(-normal).normalized; var verts=mesh.vertices; var touched=false;
+                for(var i=0;i<verts.Length;i++){ var d=Vector3.Distance(verts[i],at); if(d>radius) continue; var f=1-d/radius; f=f*f*(3-2*f); var hash=Mathf.Sin(i*12.9898f)*43758.547f; hash-=Mathf.Floor(hash); var crinkle=new Vector3(hash-.5f,(hash*7%1)-.5f,(hash*13%1)-.5f)*depth*.45f*f; var want=verts[i]+dir*depth*f+crinkle; var fromOrig=want-orig[i]; if(fromOrig.magnitude>.48f) want=orig[i]+fromOrig.normalized*.48f; verts[i]=want; touched=true; }
+                if(touched){ mesh.vertices=verts; mesh.RecalculateNormals(); mesh.RecalculateBounds(); } } }
+        void Uncrumple(float fraction){ foreach(var (mf,mesh,orig) in crumple){ if(!mf) continue; var verts=mesh.vertices; for(var i=0;i<verts.Length;i++) verts[i]=Vector3.Lerp(verts[i],orig[i],fraction); mesh.vertices=verts; mesh.RecalculateNormals(); mesh.RecalculateBounds(); } }
+        public void Repair(float fraction = 1) { health = Mathf.Clamp01(health + Damage * Mathf.Clamp01(fraction)); Uncrumple(Mathf.Clamp01(fraction)); if (health > .995f) { health = 1; dirt = 0; shed.Clear(); straight.Clear(); Uncave(); } }
         public void Pipes(Transform kit) => flame.Pipes(kit);
         /// A flash from the pipe when it bangs on the overrun.
         public void Pop() { if (flame && !nitroOn) flame.Pop(); }
@@ -55,7 +132,7 @@ namespace PMW
         void Effects()
         {
             var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
-            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); if (!npc) flame = Nitro.On(this);
+            smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); engineSmoke = Fx.Smoke(transform, new Vector3(0, .75f, spec.length / 2 - .5f)); { var m = engineSmoke.main; m.startColor = new Color(.16f,.16f,.17f,.8f); m.startSize = new(.35f,.8f); } if (!npc) flame = Nitro.On(this);
         }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
@@ -73,7 +150,7 @@ namespace PMW
             var goal = Mathf.Clamp(steerInput, -1, 1); steer = Mathf.MoveTowards(steer, goal, (Mathf.Abs(goal) > Mathf.Abs(steer) ? 7.5f : 11) / (1 + abs / 70) * dt); steerAngle = steer * spec.Steer * Mathf.Max(.14f, 1 / (1 + Mathf.Pow(abs / 34, 1.5f))) * (1 + .18f * dr);
             var force = m * spec.Accel; var engine = 0f; if (drive > 0) { var x = Mathf.Max(0, speed) / (Top * 1.108f * (nitroOn ? Boost : 1)); engine = force * drive * (x < 1 ? 1 - Mathf.Pow(x, 2.2f) : 0) * (nitroOn ? (1.55f + .06f * spec.up[3]) * (1 + .35f * Mathf.Exp(-nitroTime / .45f)) : 1); } else if (drive < 0) { var x = Mathf.Max(0, -speed) / 15; engine = force * .5f * drive * (x < 1 ? 1 - x * x : 0); }
             // Springs.
-            grounded = 0; float load = 0; var loads = new float[4]; var n = Vector3.zero; float lo = 1e9f, hi = -1e9f;
+            grounded = 0; float load = 0; System.Array.Clear(loads, 0, loads.Length); var n = Vector3.zero; float lo = 1e9f, hi = -1e9f;
             for (var i = 0; i < 4; i++)
             {
                 var p = transform.TransformPoint(mount[i]); on[i] = Physics.Raycast(p + up * .25f, -up, out hits[i], rest + .1f + spec.radius + .25f, world, QueryTriggerInteraction.Ignore) && hits[i].normal.y > .25f; if (!on[i]) { spring[i] = Mathf.Lerp(spring[i], rest + .1f, dt * 9); continue; }
@@ -81,7 +158,7 @@ namespace PMW
                 var F = Mathf.Clamp(stiff * (rest - len) + k * rate + (len < .1f ? stiff * 20 * (.1f - len) : 0), 0, m / 4 * G * 15); spring[i] = len; loads[i] = F; load += F; rb.AddForceAtPosition(up * F, hits[i].point); grounded++; n += hits[i].normal; lo = Mathf.Min(lo, hits[i].point.y); hi = Mathf.Max(hi, hits[i].point.y);
             }
             // Tyres.
-            var com = rb.worldCenterOfMass; var gt = Mathf.Clamp01(abs / 38); var stick = 1 + .32f * gt * gt * (3 - 2 * gt); var scrub = 0f; var travel = abs > .5f ? v / abs : Vector3.zero; var stopF = stop * m * 19; var wm = m / 4; var ahead = Quaternion.AngleAxis(steerAngle * Mathf.Rad2Deg, up) * f;
+            var com = rb.worldCenterOfMass; var gt = Mathf.Clamp01(abs / 38); var stick = 1 + .32f * gt * gt * (3 - 2 * gt); var scrub = 0f; var travel = abs > .5f ? v / abs : Vector3.zero; var stopF = stop * m * 28; var wm = m / 4; var ahead = Quaternion.AngleAxis(steerAngle * Mathf.Rad2Deg, up) * f;
             for (var i = 0; i < 4; i++)
             {
                 if (!on[i]) continue; var no = hits[i].normal; var h = Vector3.ProjectOnPlane(i < 2 ? ahead : f, no).normalized; var side = Vector3.Cross(no, h); var pv = rb.GetPointVelocity(hits[i].point); float vl = Vector3.Dot(pv, h), vs = Vector3.Dot(pv, side); var rear = i > 1; spin[i] += vl / spec.radius * Mathf.Rad2Deg * dt;
@@ -117,9 +194,9 @@ namespace PMW
         void Update()
         {
             var dt = Time.deltaTime; if (spec.bike) Lean(dt); else { for (var i = 0; i < wheels.Count && i < 4; i++) { wheels[i].localPosition = new Vector3((i % 2 == 0 ? 1 : -1) * (trackAt[i] + wide), mount[i].y - spring[i], wheels[i].localPosition.z); wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steerAngle * Mathf.Rad2Deg : 0, (i % 2 == 0 ? 1 : -1) * camber) * Quaternion.Euler(spin[i] % 360, 0, 0); }
-            var a = transform.InverseTransformDirection(rb.linearVelocity - before) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a.z * -.18f, -3, 3), dt * 5); leanZ = Mathf.Lerp(leanZ, Mathf.Clamp(a.x * .2f, -4, 4), dt * 5); if (visual.childCount > 0) for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) { t.localRotation = Quaternion.Euler(leanX, 0, leanZ); t.localPosition = new Vector3(0, drop, 0); } } }
-            var skid = grounded >= 2 && (Mathf.Abs(slip) > .17f && Mathf.Abs(speed) > 8 || handbrake && speed > 6); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid && !offRoad ? 46 : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
-            var soil = 0; for (var i = 0; i < 4; i++) if (on[i] && hits[i].collider && hits[i].collider.gameObject.layer == Island.Soil) soil++; offRoad = soil >= 2; var fast = Mathf.Abs(speed); var u = dust.emission; u.rateOverTime = offRoad && fast > 5 ? Mathf.Min(70, fast * 1.6f + (skid ? 25 : 0)) : 0; if (offRoad && fast > 5) { dirt = Mathf.Min(1, dirt + fast * dt * .0011f); body.SetFloat("_Dirt", dirt); }
+            var a = transform.InverseTransformDirection(rb.linearVelocity - before) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a.z * -.18f, -3, 3), dt * 5); leanZ = Mathf.Lerp(leanZ, Mathf.Clamp(a.x * .2f, -4, 4), dt * 5); if (visual.childCount > 0) for (var i = 0; i < visual.childCount; i++) { var t = visual.GetChild(i); if (!wheels.Contains(t)) { t.localRotation = Quaternion.Euler(leanX, 0, leanZ); t.localPosition = t.localRotation * PartBase(t) + new Vector3(0, drop, 0); } } }
+            var skid = grounded >= 2 && (Mathf.Abs(slip) > .14f && Mathf.Abs(speed) > 6 || handbrake && Mathf.Abs(speed) > 3.5f); for (var i = 2; i < 4; i++) { marks[i].emitting = skid && on[i] && (!spec.bike || i == 2); if (on[i]) marks[i].transform.position = hits[i].point + hits[i].normal * .02f - (spec.bike ? transform.right * (mount[i].x) : Vector3.zero); } var e = smoke.emission; e.rateOverTime = skid && !offRoad ? (handbrake ? 90 : 60) : 0; var es = engineSmoke.emission; es.rateOverTime = health < .45f ? Mathf.Lerp(6, 42, (.45f - health) / .45f) : 0; body.SetFloat("_Tail", braking ? 9 : 1.4f);
+            var soil = 0; for (var i = 0; i < 4; i++) if (on[i] && hits[i].collider && hits[i].collider.gameObject.layer == Island.Soil) soil++; offRoad = soil >= 2; var surface = grounded > 0 ? soil / (float)grounded : offRoadMix; offRoadMix = Mathf.MoveTowards(offRoadMix, surface, dt * 4); var fast = Mathf.Abs(speed); var u = dust.emission; u.rateOverTime = offRoad && fast > 5 ? Mathf.Min(70, fast * 1.6f + (skid ? 25 : 0)) : 0; if (offRoad && fast > 5) { dirt = Mathf.Min(1, dirt + fast * dt * .0011f); body.SetFloat("_Dirt", dirt); }
         }
         readonly List<float> hub = new(); Transform rider; float bank;
         /// A bike leans until the corner and gravity balance; the rider hangs off a little further.
@@ -129,7 +206,7 @@ namespace PMW
             var flat = new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude; var pull = grounded > 0 ? courseRate * flat : 0; var want = -Mathf.Clamp(Mathf.Atan(pull / G) * Mathf.Rad2Deg * 1.08f + steer * 5 * Mathf.Clamp01(flat / 10), -54, 54); bank = Mathf.Lerp(bank, want, 1 - Mathf.Exp(-7.5f * dt));
             var a = Vector3.Dot(rb.linearVelocity - before, transform.forward) / Mathf.Max(dt, .002f); before = rb.linearVelocity; leanX = Mathf.Lerp(leanX, Mathf.Clamp(a * -.22f, -4.5f, 3.5f), dt * 5); visual.localRotation = Quaternion.Euler(leanX, 0, bank); if (rider) rider.localRotation = Quaternion.Euler(0, 0, bank * .11f);
         }
-        Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { health = Mathf.Max(0, health - (hit - 3) * .006f); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(40, hit * 2)); } Hit?.Invoke(c, hit); }
+        Vector3 before; void OnCollisionEnter(Collision c) { var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { var before = Damage; var armour = 1 - Mathf.Clamp01((spec.armor + spec.up[4]) * .045f); health = Mathf.Max(0, health - (hit - 3) * .0075f * armour); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(48, hit * 2.4f)); if (!npc) { Crumple(c.GetContact(0).point,c.GetContact(0).normal,hit); ApplyDamageVisual(); foreach (var t in new[] { .38f, .58f, .78f }) if (before < t && Damage >= t) ShedPart(); } } Hit?.Invoke(c, hit); }
         void OnCollisionStay(Collision c) { rubbing = Mathf.Max(rubbing, c.relativeVelocity.magnitude); if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
     }
 

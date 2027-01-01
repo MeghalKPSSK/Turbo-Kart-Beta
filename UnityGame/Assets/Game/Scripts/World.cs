@@ -4,11 +4,11 @@ namespace PMW
     /// The whole island on paper (tools/unity/world): its roads and places, in pixels of the design map.
     public static class World
     {
-        [Serializable] public class Place { public string kind, name; public float x, y; [NonSerialized] public bool here; }
-        [Serializable] public class Road { public string kind, name; public float[] points; }
-        [Serializable] class Data { public int width, height; public float metresPerPixel, cityX, cityY; public Place[] places; public Road[] roads; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Place { [UnityEngine.Scripting.Preserve] public string kind, name; [UnityEngine.Scripting.Preserve] public float x, y; [NonSerialized] public bool here; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Road { [UnityEngine.Scripting.Preserve] public string kind, name; [UnityEngine.Scripting.Preserve] public float[] points; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Data { [UnityEngine.Scripting.Preserve] public int width, height; [UnityEngine.Scripting.Preserve] public float metresPerPixel, cityX, cityY; [UnityEngine.Scripting.Preserve] public Place[] places; [UnityEngine.Scripting.Preserve] public Road[] roads; }
         static Data data; static List<Place> all; public static Vector2? Waypoint; public static string WaypointName; public static readonly List<Vector2> Route = new();
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { data = null; all = null; Waypoint = null; Way.Clear(); turns.Clear(); Route.Clear(); }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { data = null; all = null; Waypoint = null; Way.Clear(); turns.Clear(); Route.Clear(); Options.Reset(); }
         static Data D => data ??= JsonUtility.FromJson<Data>(Resources.Load<TextAsset>("World/world").text);
         public static Vector2 Size => new(D.width, D.height); public static float Metres => D.metresPerPixel; public static Vector2 CityAt => new(D.cityX, D.cityY);
         /// Between the game's metres and the map. The streets that exist today sit in the middle of Metro Central.
@@ -48,13 +48,102 @@ namespace PMW
     /// What the player chose in the menu, kept between games.
     public static class Options
     {
+        const string SkinOrderVersionKey = "nlr.skin-order-version";
+        static bool skinOrderChecked;
         static int Get(string k, int d) => PlayerPrefs.GetInt("nlr." + k, d); static void Set(string k, int v) { PlayerPrefs.SetInt("nlr." + k, v); PlayerPrefs.Save(); }
+        internal static void Reset() => skinOrderChecked = false;
+        static void MigrateSkinOrder()
+        {
+            if (skinOrderChecked) return;
+            skinOrderChecked = true;
+            if (PlayerPrefs.GetInt(SkinOrderVersionKey, 0) != 0) return;
+            const string key = "nlr.skin";
+            if (PlayerPrefs.HasKey(key))
+            {
+                var stored = PlayerPrefs.GetString(key, null);
+                var oldIndex = stored == null ? PlayerPrefs.GetInt(key, -1)
+                    : int.TryParse(stored, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : -1;
+                if (oldIndex is >= 0 and <= 9) PlayerPrefs.SetInt(key, oldIndex == 9 ? 0 : oldIndex + 1);
+            }
+            PlayerPrefs.SetInt(SkinOrderVersionKey, 1);
+            PlayerPrefs.Save();
+        }
         public static int Sound { get => Get("sound", 8); set => Set("sound", value); } public static int Mirror { get => Get("mirror", 1); set => Set("mirror", value); } public static int Music { get => Get("music", 6); set => Set("music", value); } public static int Miles { get => Get("miles", 0); set => Set("miles", value); } public static int Cars { get => Get("traffic", 2); set => Set("traffic", value); }
-        public static int Camera { get => Get("camera", 1); set => Set("camera", value); } public static int NorthUp { get => Get("north", 0); set => Set("north", value); } public static int Skin { get => Get("skin", 0); set => Set("skin", value); } public static int Quality { get => Get("quality", 2); set => Set("quality", value); }
+        public static int Camera { get => Get("camera", 1); set => Set("camera", value); } public static int NorthUp { get => Get("north", 0); set => Set("north", value); } public static int Skin { get { MigrateSkinOrder(); return Get("skin", 0); } set { MigrateSkinOrder(); Set("skin", value); } } public static int Quality { get => Get("quality", 2); set => Set("quality", value); }
         public static int Clock { get => Get("clock", 0); set => Set("clock", value); } public static int Weather { get => Get("weather", 0); set => Set("weather", value); }
         public static float Speed(float mps) => mps * (Miles == 1 ? 2.23694f : 3.6f); public static string Unit => Miles == 1 ? "MPH" : "KM/H";
         public static string Far(float metres) => Miles == 1 ? (metres < 400 ? $"{Mathf.RoundToInt(metres * 1.09361f / 10) * 10} YD" : $"{metres / 1609.34f:0.0} MI") : metres < 1000 ? $"{Mathf.RoundToInt(metres / 10) * 10} M" : $"{metres / 1000:0.0} KM";
         public static float Back => new[] { .8f, 1, 1.35f }[Mathf.Clamp(Camera, 0, 2)]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];
-        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { rp.renderScale = new[] { .67f, .85f, 1 }[Quality]; rp.shadowDistance = new[] { 80, 120, 150 }[Quality]; } }
+        // Sharpness: Balanced is native resolution, Best supersamples a little; below native, FSR upscaling (with its sharpening pass) replaces the soft bilinear upscale. MSAA 4x on Balanced/Best keeps paint/glass edges crisp without SMAA having to blur them.
+        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = new[] { .8f, 1, 1.1f }[q]; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.upscalingFilter = UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
+    }
+
+    public enum ControlAction
+    {
+        Accelerate,
+        Brake,
+        SteerLeft,
+        SteerRight,
+        Handbrake,
+        Nitro,
+        Recover,
+        Camera,
+        Horn
+    }
+
+    public static class ControlBindings
+    {
+        public static readonly ControlAction[] Actions =
+        {
+            ControlAction.Accelerate, ControlAction.Brake, ControlAction.SteerLeft, ControlAction.SteerRight,
+            ControlAction.Handbrake, ControlAction.Nitro, ControlAction.Recover, ControlAction.Camera, ControlAction.Horn
+        };
+
+        static readonly UnityEngine.InputSystem.Key[] Defaults =
+        {
+            UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.S,
+            UnityEngine.InputSystem.Key.A, UnityEngine.InputSystem.Key.D,
+            UnityEngine.InputSystem.Key.Space, UnityEngine.InputSystem.Key.LeftShift,
+            UnityEngine.InputSystem.Key.R, UnityEngine.InputSystem.Key.V, UnityEngine.InputSystem.Key.H
+        };
+
+        public static UnityEngine.InputSystem.Key Get(ControlAction action)
+        {
+            var i = (int)action;
+            var value = PlayerPrefs.GetString("nlr.control." + action, Defaults[i].ToString());
+            return System.Enum.TryParse<UnityEngine.InputSystem.Key>(value, out var key) ? key : Defaults[i];
+        }
+
+        public static void Set(ControlAction action, UnityEngine.InputSystem.Key key)
+        {
+            PlayerPrefs.SetString("nlr.control." + action, key.ToString());
+            PlayerPrefs.Save();
+        }
+
+        public static void Reset()
+        {
+            foreach (var action in Actions) Set(action, Defaults[(int)action]);
+        }
+
+        public static bool IsPressed(UnityEngine.InputSystem.Keyboard keyboard, ControlAction action)
+        {
+            if (keyboard == null) return false;
+            var key = keyboard[Get(action)];
+            return key != null && key.isPressed;
+        }
+
+        public static string Name(ControlAction action) => action switch
+        {
+            ControlAction.Accelerate => "ACCELERATE",
+            ControlAction.Brake => "BRAKE / REVERSE",
+            ControlAction.SteerLeft => "STEER LEFT",
+            ControlAction.SteerRight => "STEER RIGHT",
+            ControlAction.Handbrake => "HANDBRAKE",
+            ControlAction.Nitro => "NITRO",
+            ControlAction.Recover => "RECOVER",
+            ControlAction.Camera => "CHANGE CAMERA",
+            ControlAction.Horn => "HORN",
+            _ => action.ToString().ToUpperInvariant()
+        };
     }
 }

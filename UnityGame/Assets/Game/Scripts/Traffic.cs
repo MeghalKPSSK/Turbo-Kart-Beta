@@ -26,6 +26,7 @@ namespace PMW
 
         void Update()
         {
+            if (Spots.ClosedEvent) { foreach (var c in cars) if (c.gameObject.activeSelf) c.gameObject.SetActive(false); return; }
             City.I.Signals(); if (Time.time < next) return; next = Time.time + .05f; var p = Game.I.player; if (!p) return; var here = p.transform.position; GeometryUtility.CalculateFrustumPlanes(Game.I.cam, frustum);
             var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
@@ -46,6 +47,11 @@ namespace PMW
             if (Random.value < .45f) { var f = Game.I.player.transform.forward; Game.I.Nearest(here + f * 30, out var pi, out var pj); var along = Random.value < .7f; if (Mathf.Abs(f.z) > Mathf.Abs(f.x) == along) { i = pi; j = Mathf.Clamp(pj + Random.Range(-2, 3), 0, city.NZ - 1); di = 0; dj = Random.value < .5f ? 1 : -1; } else { j = pj; i = Mathf.Clamp(pi + Random.Range(-2, 3), 0, city.NX - 1); dj = 0; di = Random.value < .5f ? 1 : -1; } }
             if (i + di < 0 || i + di >= city.NX || j + dj < 0 || j + dj >= city.NZ) return false; if (!c.Join(i, j, di, dj, Random.Range(0, 2), Random.value)) return false;
             var d = Vector3.Distance(c.Spot, here); if (d < 45 || d > 220 || (d < 150 && Time.timeSinceLevelLoad > 3 && Seen(c.Spot))) return false;
+            Vector3 playerForward = Game.I.player.transform.forward; playerForward.y = 0; playerForward.Normalize();
+            Vector3 spawnOffset = c.Spot - here; spawnOffset.y = 0;
+            float ahead = Vector3.Dot(spawnOffset, playerForward);
+            float side = Mathf.Abs(Vector3.Dot(spawnOffset, Game.I.player.transform.right));
+            if (ahead > 0f && ahead < 82f && side < 7.5f) return false;
             foreach (var o in cars) if (o != c && o.gameObject.activeSelf && (o.transform.position - c.Spot).sqrMagnitude < 14 * 14) return false;
             c.gameObject.SetActive(true); c.Settle(); return true;
         }
@@ -100,12 +106,68 @@ namespace PMW
         public void Toot() { if (Random.value < .8f) Honk(3); }
         void Notice(Vehicle me, Vector3 at, Vector3 f, Vector3 r)
         {
-            if (Time.time > giveUntil) giveGoal = 0; if (Time.time < noticeAt) return; noticeAt = Time.time + .1f; var o = me.rb.position - at; o.y = 0; var far = o.magnitude; if (far > 95) return; var rel = me.rb.linearVelocity - f * speed; rel.y = 0; float z = Vector3.Dot(o, f), x = Vector3.Dot(o, r); var same = Vector3.Dot(me.transform.forward, f);
-            // Somebody behind is leaning on the horn: move over.
-            if (Sound.Horning && z < 0 && z > -45 && Mathf.Abs(x) < 4.6f && same > .7f && Time.time > giveUntil) { giveUntil = Time.time + 3.5f; Yielded++; if (Open && Island.Roads[road].kind == 4 && lane == 0 && Room(Keep(1), at, f, r)) { lane = 1; Signal(1); nextMove = Time.time + 7; } else if (!Open && !turning && lane == 0 && whole - s > 12 && Time.time - changed > 2 && Clear(at, f, r)) { Swap(); Signal(1); } else giveGoal = lane == 0 && !Open ? .6f : 1.1f; if (mood == 2 && Random.value < .35f) Honk(4); }
-            // On a line that ends in this car: brake, honk and swerve away, if they are quick enough.
-            var closing = -Vector3.Dot(rel, o / Mathf.Max(.1f, far)); if (closing < 12) return; var t = Mathf.Max(0, far - 4.5f) / closing; if (t > 1.7f || t < .12f || Time.time < scared) return; var miss = Vector3.Dot(o + rel * t, r); if (Mathf.Abs(miss) > (width + me.spec.width) / 2 + .7f) return;
-            scared = Time.time + 1.3f; if (Random.value > nerve) return; Dodged++; giveGoal = (Mathf.Abs(miss) < .15f ? 1 : -Mathf.Sign(miss)) * 1.9f; giveUntil = Time.time + 1.2f; Honk(1.5f);
+            if (Time.time > giveUntil) giveGoal = 0;
+            if (Time.time < noticeAt) return;
+            noticeAt = Time.time + .06f;
+
+            Vector3 offset = me.rb.position - at; offset.y = 0;
+            float distance = offset.magnitude;
+            if (distance > 110f) return;
+            Vector3 playerVelocity = me.rb.linearVelocity; playerVelocity.y = 0;
+            Vector3 trafficVelocity = f * speed;
+            Vector3 relativeVelocity = playerVelocity - trafficVelocity;
+            relativeVelocity.y = 0;
+            float z = Vector3.Dot(offset, f);
+            float x = Vector3.Dot(offset, r);
+            float sameDirection = Vector3.Dot(me.transform.forward, f);
+
+            // A horn from behind is a request to make room, not permission to teleport lanes.
+            if (Sound.Horning && z < 0f && z > -48f && Mathf.Abs(x) < 5f && sameDirection > .65f && Time.time > giveUntil)
+            {
+                giveUntil = Time.time + 3f;
+                bool moved = false;
+                if (Open && Island.Roads[road].kind == 4 && lane == 0 && Room(Keep(1), at, f, r))
+                { lane = 1; Signal(1); nextMove = Time.time + 7f; moved = true; }
+                else if (!Open && !turning && whole - s > 15f && Time.time - changed > 2f && Clear(at, f, r))
+                { Swap(); Signal(lane == 0 ? 1 : -1); moved = true; }
+                if (!moved) giveGoal = lane == 0 && !Open ? .45f : .8f;
+                Yielded++;
+                if (mood == 2 && Random.value < .25f) Honk(4f);
+            }
+
+            // Closest-point prediction catches fast approaches and converging trajectories.
+            float vv = relativeVelocity.sqrMagnitude;
+            if (vv < 1f || Time.time < scared) return;
+            float t = Mathf.Clamp(-Vector3.Dot(offset, relativeVelocity) / vv, 0f, 2.2f);
+            Vector3 closest = offset + relativeVelocity * t;
+            float lateral = Vector3.Dot(closest, r);
+            float longitudinal = Vector3.Dot(closest, f);
+            float safeSide = (width + me.spec.width) * .5f + .9f;
+            float safeFront = (length + me.spec.length) * .5f + 2.5f;
+            bool collisionRisk = t > .08f && Mathf.Abs(lateral) < safeSide && Mathf.Abs(longitudinal) < safeFront;
+            float closing = -Vector3.Dot(relativeVelocity, offset.normalized);
+            bool fastApproach = z < 0f && z > -75f && sameDirection > .55f && closing > 8f && Mathf.Abs(x) < 7f;
+            if (!collisionRisk && !fastApproach) return;
+            if (Random.value > nerve * (mood == 0 ? .8f : mood == 1 ? .95f : 1f)) return;
+
+            scared = Time.time + 1.4f;
+            giveUntil = Time.time + 1.5f;
+            // Move away from the player's predicted side only if the adjacent lane is clear.
+            float desiredSide = Mathf.Abs(lateral) < .2f ? (x >= 0f ? -1f : 1f) : -Mathf.Sign(lateral);
+            bool laneChanged = false;
+            if (Open && Island.Roads[road].kind == 4 && lane == 0 && Room(Keep(1), at, f, r))
+            { lane = 1; Signal(1); nextMove = Time.time + 6f; laneChanged = true; }
+            else if (!Open && !turning && whole - s > 18f && Time.time - changed > 2f && Clear(at, f, r))
+            { Signal(lane == 0 ? 1 : -1); Swap(); laneChanged = true; }
+            if (!laneChanged)
+            {
+                float shift = desiredSide * (fastApproach ? 1.35f : 1.05f);
+                if (Open && Island.Roads[road].kind == 4) shift = 0f; // never drift beyond an unverified road edge
+                giveGoal = shift;
+            }
+            if (collisionRisk) speed = Mathf.Min(speed, Mathf.Max(2f, cruise * .58f));
+            Dodged++;
+            Honk(1.5f);
         }
         /// Shaken but still running: back on to the road and off again.
         bool Rejoin()
@@ -154,8 +216,20 @@ namespace PMW
         void Straight(int i, int j) { var d = new Vector2(di, dj); a = Node(i, j) + d * Half(i, j, di) + Side(di, dj); b = Node(gi, gj) - d * Half(gi, gj, di) + Side(di, dj); c = (a + b) / 2; whole = Vector2.Distance(a, b); turning = false; s = 0; }
         void Corner()
         {
-            // Straight on, right or left; never back, never off the map.
-            int bi = 0, bj = 0; var found = 0; for (var k = 0; k < 4; k++) { int x = k == 0 ? di : k == 1 ? dj : k == 2 ? -dj : di, z = k == 0 ? dj : k == 1 ? -di : k == 2 ? di : dj; if (gi + x < 0 || gi + x >= City.I.NX || gj + z < 0 || gj + z >= City.I.NZ) continue; found++; if (Random.Range(0, found) == 0) { bi = x; bj = z; } }
+            // Prefer continuing straight. Turns are less frequent and are chosen only when the exit exists.
+            var exits = new List<(int x, int z, float weight)>();
+            int[,] dirs = { { di, dj }, { dj, -di }, { -dj, di } };
+            for (int k = 0; k < 3; k++)
+            {
+                int x = dirs[k, 0], z = dirs[k, 1];
+                if (gi + x < 0 || gi + x >= City.I.NX || gj + z < 0 || gj + z >= City.I.NZ) continue;
+                exits.Add((x, z, k == 0 ? 0.78f : 0.11f));
+            }
+            int bi = di, bj = dj;
+            float totalWeight = 0f;
+            foreach (var exit in exits) totalWeight += exit.weight;
+            float pick = Random.value * Mathf.Max(.001f, totalWeight);
+            foreach (var exit in exits) { pick -= exit.weight; if (pick <= 0f) { bi = exit.x; bj = exit.z; break; } }
             var straight = bi == di && bj == dj; if (!straight) Signal(bi == dj && bj == -di ? 1 : -1); int i = gi, j = gj; a = b; di = bi; dj = bj; gi = i + di; gj = j + dj; var end = Node(i, j) + new Vector2(di, dj) * Half(i, j, di) + Side(di, dj); c = straight ? (a + end) / 2 : di != 0 ? new Vector2(a.x, end.y) : new Vector2(end.x, a.y); b = end; whole = 0; var last = a; for (var k = 1; k <= 8; k++) { var q = Curve(k / 8f); whole += Vector2.Distance(last, q); last = q; } turning = true; s = 0;
         }
         Vector2 Curve(float t) => (1 - t) * (1 - t) * a + 2 * t * (1 - t) * c + t * t * b;
@@ -166,6 +240,29 @@ namespace PMW
         public void Settle() { loose = false; rb.isKinematic = true; slide = Vector2.zero; changed = 0; var who = Random.value; mood = who < .22f ? 0 : who < .75f ? 1 : 2; nerve = mood == 0 ? .6f : .88f; give = giveGoal = scared = 0; cruise = (mood == 0 ? Random.Range(8.5f, 11) : mood == 1 ? Random.Range(11.5f, 14.5f) : Random.Range(15f, 18.5f)) * (mass > 4000 ? .8f : bike ? 1.15f : 1) * (Open ? Island.Roads[road].kind == 4 ? 1.7f : 1.15f : 1); speed = cruise * .7f; waiting = 0; fresh = true; signal = 0; angry = 0; nextMove = Time.time + Random.Range(2f, 9); Pose(out var p, out var q); fresh = false; transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; }
         void Pose(out Vector3 p, out Quaternion q) { if (Open) { p = Rail(s) + shift; var w = Rail(s + 2.2f) - Rail(s - 2.2f); w += new Vector3(w.z, 0, -w.x).normalized * drifted; if (w.sqrMagnitude < .01f) { q = rb.rotation; return; } q = Quaternion.LookRotation(w); if (!fresh) q = Quaternion.Slerp(rb.rotation, q, 1 - Mathf.Exp(-7 * Time.fixedDeltaTime)); return; } var x = At(s); var h = Heading(); p = City.On(x.x, x.y, .02f); var f = City.On(x.x + h.x * 1.3f, x.y + h.y * 1.3f, .02f) - City.On(x.x - h.x * 1.3f, x.y - h.y * 1.3f, .02f); var r = new Vector2(h.y, -h.x); var side = City.On(x.x + r.x, x.y + r.y) - City.On(x.x - r.x, x.y - r.y); q = Quaternion.LookRotation(f, Vector3.Cross(f, side)); if (!fresh) { var lean = Vector2.Dot(slide - lastSlide, new Vector2(h.y, -h.x)) / Time.fixedDeltaTime; lastSlide = slide; swing = Mathf.Lerp(swing, Mathf.Clamp(lean / Mathf.Max(5, speed), -.3f, .3f) * Mathf.Rad2Deg, .12f); q *= Quaternion.Euler(0, swing, 0); if (Time.time < easing) q = Quaternion.Slerp(rb.rotation, q, 1 - Mathf.Exp(-3 * Time.fixedDeltaTime)); } else { lastSlide = slide; swing = 0; } }
 
+        // At a city junction, let the vehicle already closest to the conflict point go first.
+        // A stable turnOrder tie-break prevents two cars from making the same decision differently.
+        bool JunctionBlocked(Vector3 at)
+        {
+            if (Open || turning || whole - s > 19f) return false;
+            Vector2 node = Node(gi, gj);
+            Vector3 center = City.On(node.x, node.y, .02f);
+            float myDistance = Vector3.Distance(at, center);
+            foreach (var other in Traffic.I.cars)
+            {
+                if (other == this || !other.gameObject.activeSelf || other.loose || other.over || other.Open) continue;
+                Vector3 op = other.rb.position;
+                if (Mathf.Abs(op.y - center.y) > 3f) continue;
+                float otherDistance = Vector3.Distance(op, center);
+                if (otherDistance > 12f) continue;
+                // A car inside the junction has priority; otherwise the nearer approach wins.
+                if (other.turning || otherDistance < myDistance - .65f ||
+                    (Mathf.Abs(otherDistance - myDistance) <= .65f && other.turnOrder < turnOrder))
+                    return true;
+            }
+            return false;
+        }
+
         void FixedUpdate()
         {
             var dt = Time.fixedDeltaTime; if (loose && !over && Time.time - looseAt > 4 + turnOrder % 5 && Time.time > noticeAt) { noticeAt = Time.time + .5f; if (!Rejoin()) return; } if (loose || over) return; var me = Game.I.player; Vector3 at = rb.position, f = rb.rotation * Vector3.forward, r = rb.rotation * Vector3.right; if (me) Notice(me, at, f, r); give = Mathf.MoveTowards(give, giveGoal, (Time.time < scared ? 3.4f : .9f) * Mathf.Clamp01(speed / 4) * dt); var want = turning ? Mathf.Min(cruise, 7.5f) : cruise;
@@ -175,7 +272,16 @@ namespace PMW
                 var look = 10 + speed * 1.3f; Vector3 d0 = Rail(s + 2) - Rail(s), d1 = Rail(s + look + 2) - Rail(s + look); var bend = Vector3.Angle(d0, d1) * Mathf.Deg2Rad / look; if (bend > .002f) want = Mathf.Min(want, Mathf.Max(6, Mathf.Sqrt(4.6f / bend))); var rest = whole - s; want = Mathf.Min(want, Mathf.Sqrt(40 + 2 * 2.6f * Mathf.Max(0, rest)));
             }
             // The light, and the corner after it.
-            if (!turning && !Open) { var left = whole - s; want = Mathf.Min(want, Mathf.Sqrt(49 + 2 * 3 * left)); var light = Traffic.Light(gi, gj, dj != 0); if (light > 0 && left < 34 && left > speed * speed / (light == 1 ? 9 : 14) - .5f) want = Mathf.Min(want, Mathf.Sqrt(2 * 3.2f * Mathf.Max(0, left - .8f))); }
+            if (!turning && !Open)
+            {
+                var left = whole - s;
+                want = Mathf.Min(want, Mathf.Sqrt(49 + 2 * 3 * left));
+                var light = Traffic.Light(gi, gj, dj != 0);
+                if (light > 0 && left < 34 && left > speed * speed / (light == 1 ? 9 : 14) - .5f)
+                    want = Mathf.Min(want, Mathf.Sqrt(2 * 3.2f * Mathf.Max(0, left - .8f)));
+                if (JunctionBlocked(at) && left < 19f)
+                    want = Mathf.Min(want, Mathf.Sqrt(2 * 4.2f * Mathf.Max(0f, left - 2.2f)));
+            }
             // Follow whoever is ahead going the same way. Crossing cars settle it by who is nearer the middle, never both waiting; oncoming ones have their own side.
             Rigidbody block = null; { var h = Heading(); slide = Vector2.MoveTowards(slide, Open ? Vector2.zero : new Vector2(h.y, -h.x) * give, (Time.time < scared ? 3.4f : Mathf.Min(speed, 9) * .28f) * dt); } if (Time.time < scared && giveGoal != 0) want = Mathf.Min(want, Mathf.Max(2, cruise * .45f));
             void Mind(Rigidbody who, Vector3 v, float len, float wide, bool obstacle, bool mine)
@@ -198,13 +304,30 @@ namespace PMW
             // In a hurry, stuck behind a slow one, and the other lane is free.
             if (mood == 2 && !turning && !Open && block && block != me?.rb && want < cruise - 2.5f && speed > 3 && Time.time - changed > 4 && whole - s > 28 && Clear(at, f, r)) { Signal(lane == 0 ? 1 : -1); Swap(); Passes++; }
             if (waiting > 9) { want = 4; if (waiting > 12) waiting = 0; }
-            speed = Mathf.MoveTowards(speed, want, (want > speed ? 3.2f : 9) * dt); s += speed * dt; if (Open && s >= whole - (sign < 0 && s > whole - 8 && Gated() ? 7 : 0)) { if (!Onward()) { over = true; return; } } if (s >= whole) { var over = s - whole; if (turning) { int i = gi - di, j = gj - dj; Straight(i, j); } else if (Random.value < .75f && LeaveCity()) { over = 0; } else Corner(); if (!Open) s = over; }
+            float acceleration = mood == 0 ? 2.3f : mood == 1 ? 3.1f : 3.8f;
+            float braking = mood == 0 ? 7.5f : mood == 1 ? 9f : 10.5f;
+            speed = Mathf.MoveTowards(speed, want, (want > speed ? acceleration : braking) * dt);
+            s += speed * dt; if (Open && s >= whole - (sign < 0 && s > whole - 8 && Gated() ? 7 : 0)) { if (!Onward()) { over = true; return; } } if (s >= whole) { var over = s - whole; if (turning) { int i = gi - di, j = gj - dj; Straight(i, j); } else if (Random.value < .75f && LeaveCity()) { over = 0; } else Corner(); if (!Open) s = over; }
             Pose(out var p, out var q); rb.MovePosition(p); rb.MoveRotation(q);
         }
         bool Clear(Vector3 at, Vector3 f, Vector3 r)
         {
-            var over = lane == 0 ? 3.55f : -3.55f; bool Free(Vector3 p, float len) { var o = p - at; return Mathf.Abs(Vector3.Dot(o, r) - over) > 2.2f || Vector3.Dot(o, f) > 18 + len || Vector3.Dot(o, f) < -14; }
-            foreach (var o in Traffic.I.cars) if (o != this && o.gameObject.activeSelf && !Free(o.rb.position, 0)) return false; var me = Game.I.player; return !me || Free(me.rb.position, 0);
+            float targetOffset = lane == 0 ? 3.55f : -3.55f;
+            bool Free(Vector3 p, Vector3 velocity, float len, float wide)
+            {
+                Vector3 delta = p - at;
+                float lateral = Vector3.Dot(delta, r) - targetOffset;
+                float longitudinal = Vector3.Dot(delta, f);
+                if (Mathf.Abs(lateral) > (width + wide) * .5f + .8f) return true;
+                float relativeLongitudinalSpeed = Vector3.Dot(velocity - f * speed, f);
+                float frontGap = 17f + (length + len) * .5f + Mathf.Max(0f, -relativeLongitudinalSpeed) * 1.1f;
+                float rearGap = 13f + (length + len) * .5f + Mathf.Max(0f, relativeLongitudinalSpeed) * 1.3f;
+                return longitudinal > frontGap || longitudinal < -rearGap;
+            }
+            foreach (var other in Traffic.I.cars)
+                if (other != this && other.gameObject.activeSelf && !Free(other.rb.position, other.loose ? other.rb.linearVelocity : other.transform.forward * other.speed, other.length, other.width)) return false;
+            var player = Game.I.player;
+            return !player || Free(player.rb.position, player.rb.linearVelocity, player.spec.length, player.spec.width);
         }
         /// Let go of the rails just before a hit lands, so it lands on a real car and not on a wall.
         void Brace(Rigidbody other, float len, float wide, Vector3 at, Vector3 f, Vector3 r)

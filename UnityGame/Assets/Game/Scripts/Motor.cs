@@ -22,7 +22,9 @@ namespace PMW
             new() { id = "vtwin", level = 0.36f, idle = 820, red = 5900, fire = Deg(0, 315), bank = new[] { 0, 1 }, pulse = 27, pipe = 2.1f, bright = 1.5f, bass = 1.5f, rough = .2f, growl = .5f, crackle = .9f, ring = new[] { 82f, 190, 420 } },
             new() { id = "single", level = 0.14f, idle = 1500, red = 10500, fire = Even(1), bank = new int[1], pulse = 26, pipe = 1.4f, bright = 1.7f, bass = 1, rough = .17f, growl = .7f, crackle = .8f, ring = new[] { 130f, 330, 720 } },
             new() { id = "small", level = 0.21f, idle = 800, red = 6200, fire = Even(4), bank = new int[4], pulse = 26, pipe = 3.6f, bright = .7f, bass = .9f, rough = .08f, growl = .3f, crackle = 0, ring = new[] { 90f, 190, 380 } },
-            new() { id = "diesel", level = 0.58f, idle = 650, red = 2700, fire = Even(6), bank = new int[6], pulse = 15, pipe = 4.4f, bright = .75f, bass = 1.4f, rough = .14f, growl = .2f, turbo = .5f, whine = .05f, crackle = 0, ring = new[] { 62f, 140, 320 } } };
+            new() { id = "diesel", level = 0.58f, idle = 650, red = 2700, fire = Even(6), bank = new int[6], pulse = 15, pipe = 4.4f, bright = .75f, bass = 1.4f, rough = .14f, growl = .2f, turbo = .5f, whine = .05f, crackle = 0, ring = new[] { 62f, 140, 320 } },
+            new() { id = "v12", level = 0.78f, idle = 750, red = 8500, fire = Even(12), bank = Turns(12), pulse = 12, pipe = 2.4f, bright = 1.35f, bass = 1.15f, rough = 0.035f, growl = 0.9f, turbo = 0, whine = 0.16f, crackle = 0.65f, ring = new[] { 145f, 360, 850 } },
+        };
         public static Kind Of(string id) { foreach (var k in All) if (k.id == id) return k; return All[0]; }
 
         /// The same engine through a different exhaust: 1 sport, 2 straight pipe, 3 quiet.
@@ -31,11 +33,11 @@ namespace PMW
         // Set from the game.
         public volatile float Rpm = 900, Load, Cabin, Volume = 1; public volatile bool Cut;
 
-        readonly Kind k; readonly float rate; readonly float[] age, amp, gas; double phase; int next; float rpm, load, cabin, vol, wander, drift; uint seed = 22695477;
+        readonly Kind k; readonly float rate, one; readonly float[] age, amp, gas; double phase; int next; float rpm, load, cabin, vol, wander, drift; uint seed = 22695477;
         readonly float[][] tube = new float[2][]; readonly int[] tubeAt = new int[2]; readonly float[] back = new float[2], flow = new float[2], slow = new float[2], soft = new float[2], soft2 = new float[2], bassL = new float[2], cab = new float[2], cab2 = new float[2], dc = new float[2];
         readonly float[,,] res = new float[2, 3, 2]; float dirt1, dirt2, airLow, airBand, tick, spool, whistle, whinePhase, valve, blow, blowPhase, hiss, lastLoad, overrun;
 
-        public Motor(Kind kind, float sampleRate) { k = kind; rate = sampleRate; var n = k.fire.Length; age = new float[n]; amp = new float[n]; gas = new float[n]; for (var i = 0; i < n; i++) age[i] = 9; for (var b = 0; b < 2; b++) tube[b] = new float[(int)(rate * .06f)]; rpm = k.idle; }
+        public Motor(Kind kind, float sampleRate) { k = kind; rate = sampleRate; one = k.bank.Length > 1 && Array.IndexOf(k.bank, 1) >= 0 ? .18f : .5f; var n = k.fire.Length; age = new float[n]; amp = new float[n]; gas = new float[n]; for (var i = 0; i < n; i++) age[i] = 9; for (var b = 0; b < 2; b++) tube[b] = new float[(int)(rate * .06f)]; rpm = k.idle; }
         float Noise() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (int)seed / 2147483648f; }
 
         /// Adds nothing, replaces the buffer: interleaved, any number of channels.
@@ -73,7 +75,7 @@ namespace PMW
                 airLow += f0 * 260 * (1 + high) * airBand; var hp = air * load - airLow - .45f * airBand; airBand += f0 * 260 * (1 + high) * hp; var intake = airBand * k.growl * .5f; hiss = Noise(); valve *= 1 - dt * 900; tick += (hiss * valve - tick) * .45f; var clatter = (hiss * valve - tick) * (.012f + .02f * high) * (k.id == "diesel" ? 5 : 1);
                 var extra = intake + clatter; if (k.turbo > 0) { spool += ((load * (.25f + .75f * high)) - spool) * dt * (load > spool ? 2.2f : 3.5f); whistle += f0 * (2200 + 6800 * spool); if (whistle > 6.28318f) whistle -= 6.28318f; extra += (float)Math.Sin(whistle) * spool * spool * .012f * k.turbo + hiss * spool * spool * .012f * k.turbo; if (blow > .01f) { blowPhase += dt; blow *= 1 - dt * 5.5f; extra += (hiss * .6f + tick) * blow * .13f * k.turbo * (.6f + .4f * (float)Math.Sin(blowPhase * 6.28318f * (27 - 20 * blowPhase))); } }
                 if (k.whine > 0) { whinePhase += f0 * rpm / 60 * 11.3f; if (whinePhase > 6.28318f) whinePhase -= 6.28318f; extra += ((float)Math.Sin(whinePhase) + .4f * (float)Math.Sin(2 * whinePhase)) * k.whine * (.15f + .85f * high) * (.3f + .7f * load) * .22f; }
-                var one = k.bank.Length > 1 && Array.IndexOf(k.bank, 1) >= 0 ? .18f : .5f; float l = left * (1 - one) + right * one + extra, r2 = right * (1 - one) + left * one + extra; if (one == .5f) l = r2 = left + extra;
+                float l = left * (1 - one) + right * one + extra, r2 = right * (1 - one) + left * one + extra; if (one == .5f) l = r2 = left + extra;
                 var push = 1.5f * k.level * (1 + 2.2f * (1 - load) * (1 - high) * (1 - high)); l = Tanh(l * push); r2 = Tanh(r2 * push);
                 // Through the glass: the top goes, the boom stays.
                 if (cabin > .001f) { cab[0] += (l - cab[0]) * f0 * 900; cab2[0] += (cab[0] - cab2[0]) * f0 * 1500; cab[1] += (r2 - cab[1]) * f0 * 900; cab2[1] += (cab[1] - cab2[1]) * f0 * 1500; l += (cab2[0] * 1.15f + extra * .5f - l) * cabin; r2 += (cab2[1] * 1.15f + extra * .5f - r2) * cabin; }

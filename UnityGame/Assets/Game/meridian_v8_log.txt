@@ -1,0 +1,34 @@
+dims L W H WB 4.543 1.93 1.196 2.67 axles 1.252 -1.418
+blueprints set, ref exists: True
+BodyShell crease edges weighted at profile [2, 5, 8, 11, 14, 17, 22]
+body stations done
+arch cutouts done
+Glasshouse crease edges weighted at profile [3, 8]
+glasshouse done
+model built, objects: 203
+blend saved /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/meridian_750_v8.blend
+v7 backup saved /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/car_meridian_v7_backup.bytes
+part Body pivot (0, 0, 0) verts 20809 tris 31160
+part Bonnet pivot (0, 0.7, 1.06) verts 192 tris 252
+part Door_L pivot (-0.87, 0.55, 0.7) verts 1836 tris 1148
+part Door_R pivot (0.87, 0.55, 0.7) verts 1836 tris 1148
+part FrontBumper_Aero pivot (0, 0.32, 1.95) verts 2908 tris 1460
+part RearBumper_Aero pivot (0, 0.5, -1.95) verts 6200 tris 3104
+part Exhausts_Aero pivot (0, 0.665, -2.05) verts 2816 tris 4704
+part RearWing_Aero pivot (0, 0.92, -1.86) verts 1704 tris 1104
+part SideSkirts_Aero pivot (0, 0.18, 0.0) verts 456 tris 232
+part Glasshouse pivot (0, 0.8, 0.0) verts 4075 tris 5416
+part WheelMesh_Wheel_Front_L pivot (-0.755, 0.355, 1.252) verts 3932 tris 3308
+part WheelMesh_Wheel_Front_R pivot (0.755, 0.355, 1.252) verts 3932 tris 3308
+part WheelMesh_Wheel_Rear_L pivot (-0.84, 0.375, -1.418) verts 3932 tris 3308
+part WheelMesh_Wheel_Rear_R pivot (0.84, 0.375, -1.418) verts 3932 tris 3308
+bytes written /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/Resources/Models/car_meridian.bytes 3102010
+kit sync front_stock <- FrontBumper_Aero verts 2908
+kit sync skirt_stock <- SideSkirts_Aero verts 456
+kit sync rear_stock <- RearBumper_Aero verts 6200
+kit sync wing_stock <- RearWing_Aero verts 1704
+kit sync exh_stock <- Exhausts_Aero verts 2816
+kit bytes written /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/Resources/Models/kit_car_meridian.bytes 828847
+render saved /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/meridian_v8_preview.png
+render saved /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/meridian_v8_side.png
+render saved /Users/meghal.k.p.s.s.k/Coding/Turbo-Kart-Beta/UnityGame/Assets/Game/meridian_v8_rear.png

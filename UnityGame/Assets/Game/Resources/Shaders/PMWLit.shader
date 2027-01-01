@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -20,14 +20,14 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
-        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
-        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float4 col : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; float4 col : TEXCOORD6; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
-            o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); return o; }
+            o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); o.col = i.col; return o; }
         void clipped(V i) { if (_Cut > 0) clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut); }
         ENDHLSL
         Pass
@@ -49,9 +49,9 @@ Shader "PMW/Lit"
             // Parallax occlusion: walks the view ray down into the wall's relief, so windows sit back in it.
             float2 relief(V i, float3 n, out float shade)
             {
-                shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 48) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
-                float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((48 - away) / 16); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
-                const int steps = 8; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .62, saturate(t * 1.2) * saturate(last - h + .4)); return uv;
+                shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 72) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
+                float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((72 - away) / 24); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
+                const int steps = 12; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .48, saturate(t * 1.25) * saturate(last - h + .45)); return uv;
             }
             float3 bump(V i, float3 n)
             {
@@ -60,6 +60,7 @@ Shader "PMW/Lit"
                 float3 p2 = cross(dp2, n), p1 = cross(n, dp1); float3 T = p2 * d1.x + p1 * d2.x, B = p2 * d1.y + p1 * d2.y; float m = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
                 return normalize(T * m * t.x + B * m * t.y + n * t.z);
             }
+            float hash21(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); clipped(i);
@@ -69,21 +70,24 @@ Shader "PMW/Lit"
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
                 {
-                    float paint = m.r, glass = m.g, room = lerp(.28, 1, i.uv1.x); float3 body = _Paint.rgb;
+                    float paintRaw = m.r, glassRaw = m.g; float paint = smoothstep(.35, .65, paintRaw), glass = smoothstep(.35, .65, glassRaw);   // sharpen the sheet's masks: bilinear/mip bleed at paint-glass-trim borders is what made edges look moulded/toy-like
+                    float gap = max(paintRaw * (1 - paintRaw), glassRaw * (1 - glassRaw)) * 4 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 45);   // panel-gap line where the mask crosses over, faded out with distance so far cars don't darken whole
+                    float room = lerp(.28, 1, i.uv1.x); float3 body = _Paint.rgb;
                     float x = abs(i.os.x), z = i.os.z, y = i.os.y;
                     if (_Livery > .5 && _Livery < 1.5) body = (x > .09 && x < .3) ? _Paint2.rgb : body;                       // twin stripes
                     else if (_Livery < 2.5 && _Livery > 1.5) body = y < .52 + z * .07 ? _Paint2.rgb : body;                      // two-tone
                     else if (_Livery < 3.5 && _Livery > 2.5) body = abs(frac((z * .9 + y * 1.6) * .8) - .5) < .13 && x > .6 ? _Paint2.rgb : body;   // slashes
                     else if (_Livery > 3.5) body = z > -.95 && z < .85 && x > .55 ? _Paint2.rgb : (z > -1 && z < .4 && y > 1.1 ? _Paint2.rgb : body);     // police doors and roof
                     float facing = saturate(dot(n, GetWorldSpaceNormalizeViewDir(i.ws))); body = lerp(body, _Paint2.rgb, _Pearl * pow(1 - facing, 1.6)); float3 grain = floor(i.os * 520); float fleck = frac(sin(dot(grain, float3(12.99, 78.23, 37.7))) * 43758.5); body *= 1 + _Flake * step(.965, fleck) * 2.2 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 9);
-                    s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint) + _Film.rgb * step(.98, glass) * step(m.b, .05)) * room;
-                    s.smoothness = lerp(lerp(.38, .95, glass), lerp(.8, .42, _Matte), paint); s.metallic = lerp(lerp(.45, .8, _Flake), .1, _Matte) * paint;
-                    s.clearCoatMask = max(glass, paint * (1 - _Matte)) * room; s.clearCoatSmoothness = .97;
+                    s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint) + _Film.rgb * step(.98, glass) * step(m.b, .05)) * room * (1 - .32 * gap);
+                    s.smoothness = lerp(lerp(.34, .97, glass), lerp(.95, .45, _Matte), paint); s.metallic = lerp(lerp(.22, .55, _Flake), .05, _Matte) * paint;   // trim less plasticky, paint deeper/tighter highlight: more contrast between the two n = normalize(n + paint * (1 - _Matte) * .012 * float3(sin(i.os.y * 210.0), sin(i.os.z * 190.0), sin(i.os.x * 230.0))); // orange-peel clearcoat wobble
+                    s.clearCoatMask = max(glass, paint * (1 - _Matte)) * room; s.clearCoatSmoothness = .99;
                     float3 g = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb; s.emission = _Lamp.rgb * g.g * _Head + float3(1, .03, .02) * g.r * _Tail;
                 }
                 else
                 {
-                    s.albedo = m.rgb * _Color.rgb * sunk; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    s.albedo = m.rgb * _Color.rgb * sunk * i.col.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    if (_Clear > .5) { s.clearCoatMask = 1 - _Matte; s.clearCoatSmoothness = .99; s.smoothness = lerp(s.smoothness, .92, 1 - _Matte); }   // VehiclePaint (bikes/bus/traffic): same lacquer cars get, instead of flat plastic
                     if (_Land > .5)     // the island: colour from its map, grain from the texture, bare rock where it is steep
                     {
                         float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb; float mean = max(SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, i.uv, 9).g, .02), away = saturate(distance(i.ws, _WorldSpaceCameraPos) / 220);
@@ -95,12 +99,30 @@ Shader "PMW/Lit"
                     if (_Burnt > 0) { float h = frac(i.uv.y * .9 + i.uv.x * .4); s.albedo = lerp(float3(.55, .36, .20), lerp(float3(.45, .20, .48), float3(.16, .30, .62), saturate(h * 2 - 1)), saturate(h * 2)); }
                     if (_Macro > 0)
                     {
-                        float a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.xz * .013).g, b = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.ws.zx * .0041 + .3).g;
+                        float2 mc = abs(normalize(i.n).y) > .5 ? i.ws.xz : (abs(normalize(i.n).x) > abs(normalize(i.n).z) ? i.ws.zy : i.ws.xy); float a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mc * .013).g, b = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mc.yx * .0041 + .3).g;
                         s.albedo *= lerp(1, saturate(.45 + (a + b) * 1.5), _Macro); float damp = _Wet * smoothstep(.27, .4, b * .65 + a * .35);
                         s.albedo *= 1 - .45 * damp; s.smoothness = lerp(s.smoothness, .9, damp); n = normalize(lerp(n, normalize(i.n), damp * .85));
                     }
-                    if (_UseAlpha > .5) s.metallic = step(.8, m.a) * .55;
-                    s.emission = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
+                    float glowK = 1;
+                    if (_UseAlpha > .5)   // facade / shopfront glass (alpha is the window mask)
+                    {
+                        float win = smoothstep(.72, .88, m.a); float3 vd = GetWorldSpaceNormalizeViewDir(i.ws);
+                        float fres = pow(1 - saturate(dot(n, vd)), 3); float day = 1 - saturate(_Emit.a * .75);
+                        s.metallic = win * .35; s.smoothness = lerp(s.smoothness, .97, win); s.clearCoatMask = win; s.clearCoatSmoothness = .98;
+                        s.albedo *= lerp(1, .5, win);
+                        s.emission += win * fres * float3(.30, .42, .55) * .5 * day;   // sky reflected in glass at grazing angles
+                        if (_Facade > .5)   // 8x8 windows per tile: each one its own interior
+                        {
+                            float2 cell = floor(i.uv * 8); float h1 = hash21(cell), h2 = hash21(cell + 19.7);
+                            s.albedo *= lerp(1, .68 + .62 * h2, win);                                   // varied glass / blinds darkness
+                            s.albedo = lerp(s.albedo, s.albedo * float3(1.18, .94, .74) + float3(.035, .018, 0), win * step(.55, h1) * .4 * day);   // warm lived-in interiors by day
+                            float fy = frac(i.uv.y * 8);
+                            s.albedo *= 1 - .3 * smoothstep(.18, .02, fy) * (1 - win);                  // shadow line under each floor slab
+                            s.albedo *= 1 - .16 * smoothstep(.72, .96, hash21(float2(cell.x, floor(i.uv.y * 2)))) * smoothstep(.55, 0, fy) * (1 - win);   // grime streaks down the wall
+                            glowK = lerp(.3, 1.8, h2) * step(.18, h1);                                  // at night some windows lit bright, some dark
+                        }
+                    }
+                    s.emission += SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a * glowK + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
                 }
                 if (_Soak > .004 && _Kind < .5 && _Cut <= 0 && _Skin <= 0)      // rain: everything darker, and water lying in the low spots
                 {

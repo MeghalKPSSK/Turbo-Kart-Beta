@@ -4,33 +4,38 @@ namespace PMW
     /// Materials and models. Models come from Blender through tools/unity/export_models.py.
     public static class Art
     {
-        [Serializable] class MatInfo { public string name, map; public float[] color; public float metal, rough; public bool cut; }
-        [Serializable] class Part { public string name, wheel; public float[] pivot; public int verts, indices; public int[] subs; public bool skin; } [Serializable] class Joint { public string name; public float[] at; }
-        [Serializable] class Header { public Part[] parts; public MatInfo[] materials; public Joint[] bones; }
+        [Serializable, UnityEngine.Scripting.Preserve] class MatInfo { [UnityEngine.Scripting.Preserve] public string name, map; [UnityEngine.Scripting.Preserve] public float[] color; [UnityEngine.Scripting.Preserve] public float metal, rough; [UnityEngine.Scripting.Preserve] public bool cut; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Part { [UnityEngine.Scripting.Preserve] public string name, wheel; [UnityEngine.Scripting.Preserve] public float[] pivot; [UnityEngine.Scripting.Preserve] public int verts, indices; [UnityEngine.Scripting.Preserve] public int[] subs; [UnityEngine.Scripting.Preserve] public bool skin; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Joint { [UnityEngine.Scripting.Preserve] public string name; [UnityEngine.Scripting.Preserve] public float[] at; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Header { [UnityEngine.Scripting.Preserve] public Part[] parts; [UnityEngine.Scripting.Preserve] public MatInfo[] materials; [UnityEngine.Scripting.Preserve] public Joint[] bones; }
         public class ModelPart { public Mesh mesh; public Material[] materials; public string name, wheel; public Vector3 pivot; public BoneWeight[] weights; }
         public class Model { public List<ModelPart> parts = new(); public Dictionary<string, Vector3> places = new(); public List<Vector3> joints = new(); }
 
         static readonly Dictionary<string, Model> models = new(); static readonly Dictionary<string, Material> materials = new(); static Shader lit;
         public static Shader Lit => lit ? lit : lit = Resources.Load<Shader>("Shaders/PMWLit");
-        public static Texture2D Tex(string n) => Resources.Load<Texture2D>("Textures/" + n);
+        /// Every texture, sharpened once on first load: full anisotropic filtering, trilinear mips, and a -0.5 mip bias so detail holds a step further away instead of going soft/toy-like. (ImportRules sets the same for future imports; this covers textures already imported.)
+        public static Texture2D Tex(string n) { var t = Resources.Load<Texture2D>("Textures/" + n); if (t && t.anisoLevel < 16) { t.anisoLevel = 16; t.filterMode = FilterMode.Trilinear; t.mipMapBias = -.5f; } return t; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { models.Clear(); materials.Clear(); lit = null; red = null; }
 
         public static Material Plain(string key, Color c, float smooth = .4f, float metal = 0, float emit = 0)
         {
-            if (materials.TryGetValue(key, out var m)) return m;
+            key = key + c + smooth + metal + emit; if (materials.TryGetValue(key, out var m)) return m;
             m = new Material(Lit) { name = key, enableInstancing = true }; m.SetColor("_Color", c); m.SetFloat("_Smooth", smooth); m.SetFloat("_Metal", metal);
             if (emit > 0) m.SetColor("_Emit", new Color(c.r, c.g, c.b, -emit)); return materials[key] = m;
         }
         public static Material Surface(string set, Color tint, float scale, float smooth, float bump = 1, float macro = 0, float wet = 0)
         {
-            var key = set + tint; if (materials.TryGetValue(key, out var m)) return m;
+            var key = set + tint + scale + smooth + bump + macro + wet; if (materials.TryGetValue(key, out var m)) return m;
             m = new Material(Lit) { name = key, enableInstancing = true }; m.SetTexture("_MainTex", Tex(set + "_diff")); m.SetTexture("_Bump", Tex(set + "_nor_gl")); m.SetFloat("_BumpAmount", bump);
             m.SetColor("_Color", tint); m.SetFloat("_Scale", scale); m.SetFloat("_Smooth", smooth); m.SetFloat("_Macro", macro); m.SetFloat("_Wet", wet); return materials[key] = m;
         }
-        public static Material Front(string name, float glow)
+        public static Material Front(string name, float glow, Color? tint = null)
         {
-            if (materials.TryGetValue(name, out var m)) return m;
-            m = new Material(Lit) { name = name, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); if (name.StartsWith("f_")) { m.SetTexture("_Bump", Tex(name + "_nor_gl")); m.SetFloat("_BumpAmount", .9f); m.SetTexture("_Height", Tex(name + "_h")); m.SetFloat("_Parallax", .2f); } m.SetColor("_Emit", new Color(1, 1, 1, glow)); return materials[name] = m;
+            var key = name + glow + tint; if (materials.TryGetValue(key, out var m)) return m;
+            // PBR facade: roughness/metal by type, normal + parallax depth, macro noise variation so repeats don't read as wallpaper.
+            m = new Material(Lit) { name = key, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); if (tint.HasValue) m.SetColor("_Color", tint.Value);
+            m.SetFloat("_Smooth", name.Contains("glass") ? .94f : name.Contains("office") ? .66f : .42f); m.SetFloat("_Metal", name.Contains("glass") ? .35f : .06f); m.SetFloat("_Macro", .55f); if (name.StartsWith("f_")) m.SetFloat("_Facade", 1);
+            if (name.StartsWith("f_")) { m.SetTexture("_Bump", Tex(name + "_nor_gl")); m.SetFloat("_BumpAmount", 1.6f); m.SetTexture("_Height", Tex(name + "_h")); m.SetFloat("_Parallax", .7f); } m.SetColor("_Emit", new Color(1, 1, 1, glow)); return materials[key] = m;
         }
 
         public static Model Load(string id)
@@ -57,7 +62,7 @@ namespace PMW
             else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
             else
             {
-                var c = new Color(i.color[0], i.color[1], i.color[2]).gamma; m.SetColor("_Color", c); m.SetFloat("_Metal", i.metal); m.SetFloat("_Smooth", 1 - i.rough);
+                var c = new Color(i.color[0], i.color[1], i.color[2]).gamma; m.SetColor("_Color", c); m.SetFloat("_Metal", i.metal); m.SetFloat("_Smooth", 1 - i.rough); if (i.name == "VehiclePaint") m.SetFloat("_Clear", 1);   // bike/bus/traffic paint gets the same clearcoat cars have
                 if (i.name == "Lamp_Head") m.SetColor("_Emit", new Color(1, .94f, .82f, -3)); if (i.name == "Lamp_Tail") m.SetColor("_Emit", new Color(1, .04f, .02f, -2));
             }
             return materials[key] = m;
@@ -101,16 +106,16 @@ namespace PMW
         public static Material Body(string id, Color paint, Color? second = null, int livery = 0, float matte = 0)
         {
             Material source = null; foreach (var p in Load(id).parts) foreach (var m in p.materials) if (m.name.Contains(":CarBody") || m.name.Contains(":VehiclePaint")) source = m;
-            var b = new Material(source); b.SetColor("_Paint", paint); if (!source.name.Contains("CarBody")) b.SetColor("_Color", paint); b.SetColor("_Paint2", second ?? Color.white); b.SetFloat("_Livery", livery); b.SetFloat("_Matte", matte); return b;
+            var b = new Material(source); b.SetColor("_Paint", paint); if (!source.name.Contains("CarBody")) b.SetColor("_Color", paint); b.SetColor("_Paint2", second ?? Color.white); b.SetFloat("_Livery", livery); b.SetFloat("_Matte", matte); b.SetFloat("_Clear", 1); return b;   // _Clear: clearcoat for VehiclePaint (bikes/bus/traffic), which unlike CarBody had none and read as flat toy plastic
         }
     }
 
     /// Collects quads and triangles by material and turns them into one mesh.
     public class Sheet
     {
-        readonly List<Vector3> v = new(), n = new(); readonly List<Vector2> t = new(); readonly Dictionary<Material, List<int>> sub = new();
+        readonly List<Vector3> v = new(), n = new(); readonly List<Vector2> t = new(); readonly List<Color> col = new(); readonly Dictionary<Material, List<int>> sub = new();
         List<int> Of(Material m) { if (!sub.TryGetValue(m, out var l)) sub[m] = l = new List<int>(); return l; }
-        public int Vertex(Vector3 p, Vector3 normal, Vector2 uv) { v.Add(p); n.Add(normal); t.Add(uv); return v.Count - 1; }
+        public int Vertex(Vector3 p, Vector3 normal, Vector2 uv, Color c = default) { v.Add(p); n.Add(normal); t.Add(uv); col.Add(c == default ? Color.white : c); return v.Count - 1; }
         public void Tri(Material m, int a, int b, int c) { var l = Of(m); l.Add(a); l.Add(b); l.Add(c); }
         /// The same, turned whichever way its corners' normals say is out.
         public void Out(Material m, int a, int b, int c) { if (Vector3.Dot(Vector3.Cross(v[b] - v[a], v[c] - v[a]), n[a] + n[b] + n[c]) < 0) Tri(m, a, c, b); else Tri(m, a, b, c); }
@@ -118,17 +123,19 @@ namespace PMW
         public void Quad(Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
         { var no = Vector3.Cross(b - a, c - a).normalized; int i = Vertex(a, no, ua), j = Vertex(b, no, ub), k = Vertex(c, no, uc), l = Vertex(d, no, ud); Tri(m, i, j, k); Tri(m, i, k, l); }
         public void Quad(Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => Quad(m, a, b, c, d, new(0, 0), new(0, 1), new(1, 1), new(1, 0));
-        public void Box(Material m, Vector3 lo, Vector3 hi, float scale = .25f, bool top = true)
+        public void Quad(Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Color ca, Color cb, Color cc, Color cd)
+        { var no = Vector3.Cross(b - a, c - a).normalized; int i = Vertex(a, no, ua, ca), j = Vertex(b, no, ub, cb), k = Vertex(c, no, uc, cc), l = Vertex(d, no, ud, cd); Tri(m, i, j, k); Tri(m, i, k, l); }
+        public void Box(Material m, Vector3 lo, Vector3 hi, float scale = .25f, bool top = true, Color tint = default)
         {
             Vector3 P(float x, float y, float z) => new(x, y, z); float w = (hi.x - lo.x) * scale, h = (hi.y - lo.y) * scale, d = (hi.z - lo.z) * scale;
-            Quad(m, P(lo.x, lo.y, lo.z), P(lo.x, hi.y, lo.z), P(hi.x, hi.y, lo.z), P(hi.x, lo.y, lo.z), new(0, 0), new(0, h), new(w, h), new(w, 0)); Quad(m, P(hi.x, lo.y, hi.z), P(hi.x, hi.y, hi.z), P(lo.x, hi.y, hi.z), P(lo.x, lo.y, hi.z), new(0, 0), new(0, h), new(w, h), new(w, 0));
+            Quad(m, P(lo.x, lo.y, lo.z), P(lo.x, hi.y, lo.z), P(hi.x, hi.y, lo.z), P(hi.x, lo.y, lo.z), new(0, 0), new(0, h), new(w, h), new(w, 0), tint, tint, tint, tint); Quad(m, P(hi.x, lo.y, hi.z), P(hi.x, hi.y, hi.z), P(lo.x, hi.y, hi.z), P(lo.x, lo.y, hi.z), new(0, 0), new(0, h), new(w, h), new(w, 0), tint, tint, tint, tint);
             Quad(m, P(lo.x, lo.y, hi.z), P(lo.x, hi.y, hi.z), P(lo.x, hi.y, lo.z), P(lo.x, lo.y, lo.z), new(0, 0), new(0, h), new(d, h), new(d, 0)); Quad(m, P(hi.x, lo.y, lo.z), P(hi.x, hi.y, lo.z), P(hi.x, hi.y, hi.z), P(hi.x, lo.y, hi.z), new(0, 0), new(0, h), new(d, h), new(d, 0));
-            if (top) Quad(m, P(lo.x, hi.y, lo.z), P(lo.x, hi.y, hi.z), P(hi.x, hi.y, hi.z), P(hi.x, hi.y, lo.z), new(0, 0), new(0, d), new(w, d), new(w, 0));
+            if (top) Quad(m, P(lo.x, hi.y, lo.z), P(lo.x, hi.y, hi.z), P(hi.x, hi.y, hi.z), P(hi.x, hi.y, lo.z), new(0, 0), new(0, d), new(w, d), new(w, 0), tint, tint, tint, tint);
         }
         public bool Empty => v.Count == 0;
         public Mesh Mesh(out Material[] mats)
         {
-            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, t); m.subMeshCount = sub.Count; mats = new Material[sub.Count]; var i = 0;
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, t); m.SetColors(col); m.subMeshCount = sub.Count; mats = new Material[sub.Count]; var i = 0;
             foreach (var (k, l) in sub) { mats[i] = k; m.SetTriangles(l, i++); } m.RecalculateBounds(); return m;
         }
         public GameObject Build(string name, Transform parent, bool shadows = true)

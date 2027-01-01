@@ -1,6 +1,28 @@
 {
  "skins": [
   {
+   "id": "rebel",
+   "name": "Rebel",
+   "w": 490,
+   "h": 250,
+   "face": "",
+   "fills": [],
+   "needles": [],
+   "dials": [],
+   "texts": [],
+   "map": {
+    "frame": "",
+    "hole": "",
+    "round": true,
+    "r": 165,
+    "tint": "#ffffff"
+   },
+   "labelFont": "anton",
+   "labelSize": 26,
+   "labelColor": "#121016",
+   "plate": "#121016"
+  },
+  {
    "id": "classic",
    "name": "Classic",
    "w": 360,
@@ -665,28 +687,6 @@
    "labelSize": 19,
    "labelColor": "#ffd400",
    "plate": "#0b0d11"
-  },
-  {
-   "id": "rebel",
-   "name": "Rebel",
-   "w": 490,
-   "h": 250,
-   "face": "",
-   "fills": [],
-   "needles": [],
-   "dials": [],
-   "texts": [],
-   "map": {
-    "frame": "",
-    "hole": "",
-    "round": true,
-    "r": 165,
-    "tint": "#ffffff"
-   },
-   "labelFont": "anton",
-   "labelSize": 26,
-   "labelColor": "#121016",
-   "plate": "#121016"
   }
  ]
 }

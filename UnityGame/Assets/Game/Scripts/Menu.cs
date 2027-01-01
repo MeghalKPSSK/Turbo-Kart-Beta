@@ -1,13 +1,16 @@
 using System; using System.Collections.Generic; using UnityEngine; using UnityEngine.InputSystem; using UnityEngine.UI;
 namespace PMW
 {
-    /// Esc: the world stops and the paper comes out. Map, garage, settings.
+    /// Esc: the world stops and the paper comes out. Map, garage, settings and save.
     public partial class Menu : MonoBehaviour
     {
         public static bool Open { get; private set; } public static float Rev; public static bool Shopping => Open && I.tab == 1 && Spots.Visiting != ""; public static bool Choosing => Open && I.tab == 2; static Menu I;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { Open = false; I = null; }
         class Button { public RectTransform box; public Action press; public Image back; public int page; public Color rest = Color.white; }
-        readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[3]; readonly Text[] tabs = new Text[3]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS" };
+        readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[4]; readonly Text[] tabs = new Text[4]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS", "SAVE" };
+        RectTransform controlsSheet; readonly Text[] controlLabels = new Text[ControlBindings.Actions.Length]; bool controlsOpen; int bindingAction = -1;
+        RectTransform saveSheet, saveConfirmSheet; Text saveConfirmHeading, saveConfirmMessage, saveConfirmNote;
+        Button saveConfirmOverwrite, saveConfirmCancel; bool saveOpen, saveConfirmOpen; int pendingSaveSlot, saveConfirmSelected;
 
         public static void Show(int page) { if (!I) { I = new GameObject("Menu").AddComponent<Menu>(); I.Build(); } Open = true; Sound.Play("paper", .7f); I.since = Time.frameCount; Time.timeScale = 0; I.root.gameObject.SetActive(true); I.Turn(page); I.Centre(); }
         public static void Hide() { if (!Open) return; I.typing = false; Open = false; Time.timeScale = 1; Sound.Play("paper", .5f, 1.15f); if (I && I.root) I.root.gameObject.SetActive(false); if (Spots.Visiting != "") Spots.Left(); }
@@ -18,19 +21,37 @@ namespace PMW
 
         void Build()
         {
-            Ui.Canvas(gameObject, 400); root = Ui.Fill(transform, "All"); shade = Ui.Fill(root, "Shade").gameObject.AddComponent<Image>(); shade.color = new Color(.05f, .045f, .07f, .82f); shade.raycastTarget = false; for (var i = 0; i < 3; i++) pages[i] = Ui.Fill(root, Names[i]); Map(pages[0]); Cars(pages[1]); Choices(pages[2]);
+            Ui.Canvas(gameObject, 400); root = Ui.Fill(transform, "All"); shade = Ui.Fill(root, "Shade").gameObject.AddComponent<Image>(); shade.color = new Color(.05f, .045f, .07f, .82f); shade.raycastTarget = false; for (var i = 0; i < pages.Length; i++) pages[i] = Ui.Fill(root, Names[i]);
+            Map(pages[0]); Cars(pages[1]); Choices(pages[2]); BuildSaveSheet(pages[3]);
             var top = Ui.Box(root, "Top", new(.5f, 1), new(0, 0), new(10, 10)); var logo = Ui.Box(root, "Logo", TL, new(120, -62), new(176, 114)).gameObject.AddComponent<RawImage>(); logo.texture = Resources.Load<Texture2D>("Title/logo"); logo.raycastTarget = false; logo.transform.localRotation = Quaternion.Euler(0, 0, 3);
-            for (var i = 0; i < 3; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 40, TL, new(340 + i * 250, -56), i % 2 == 0 ? -1.5f : 1.5f, 220, -1, () => Turn(k)); } Label(root, "yellow", "BACK TO THE STREET", 30, TR, new(-330, -56), -1, 0, -1, Hide); Label(root, "pink", "QUIT", 30, TR, new(-92, -56), 2, 110, -1, Quit);
+            for (var i = 0; i < tabs.Length; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 40, TL, new(340 + i * 250, -56), i % 2 == 0 ? -1.5f : 1.5f, 220, -1, () => Turn(k)); }
+            Label(root, "yellow", "BACK TO THE STREET", 30, TR, new(-330, -56), -1, 0, -1, Hide); Label(root, "pink", "QUIT", 30, TR, new(-92, -56), 2, 110, -1, Quit);
         }
-        void Turn(int page) { if (tab != page) Sound.Play("paper", .6f, 1.1f); tab = page; for (var i = 0; i < 3; i++) { pages[i].gameObject.SetActive(i == page); var back = tabs[i].transform.parent.GetComponent<Image>(); back.sprite = Ui.Art(i == page ? "pink" : "black", 14); tabs[i].color = i == page ? Ui.Ink : Ui.Paper; } shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : .86f); foreach (var t in tabs) t.transform.parent.gameObject.SetActive(Spots.Visiting == ""); typing = false; if (page == 1) Open_(); }
+        void Turn(int page)
+        {
+            if (Police.Chasing && page == 3) page = 2;
+            if (tab != page) Sound.Play("paper", .6f, 1.1f);
+            tab = page; controlsOpen = false; saveOpen = page == 3; bindingAction = -1;
+            if (controlsSheet) controlsSheet.gameObject.SetActive(false);
+            if (saveSheet) saveSheet.gameObject.SetActive(page == 3);
+            for (var i = 0; i < pages.Length; i++) if (pages[i]) pages[i].gameObject.SetActive(i == page);
+            for (var i = 0; i < tabs.Length; i++)
+            {
+                var back = tabs[i].transform.parent.GetComponent<Image>();
+                back.sprite = Ui.Art(i == page ? "pink" : "black", 14);
+                tabs[i].color = i == page ? Ui.Ink : Ui.Paper;
+            }
+            tabs[3].transform.parent.gameObject.SetActive(!Police.Chasing);
+            shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : .86f);
+            if (page == 1) Open_();
+            if (page == 3) RefreshSaveSheet();
+            typing = false;
+        }
         static void Quit()
         {
             Hide();
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
+            SaveSystem.AutoSave("MAIN MENU");
+            Title.Show();
         }
 
         // ------------------------------------------------------------------ the map
@@ -77,14 +98,224 @@ namespace PMW
             var page = Ui.Box(whole, "Sheet", Mid, new(-55, 0), new(10, 10)); page.localScale = Vector3.one * .88f; Ui.Pic(page, "panel", Mid, new(0, -40), new(1120, 740), null, 34, -.4f); Ui.Pic(page, "tape", Mid, new(-480, 304), new(170, 40), null, 0, 24); var y = 262f;
             void Row(string name, string[] options, Func<int> get, Action<int> set) { var at = y; y -= 56; Ui.Say(page, name, Ui.Anton, 32, Ui.Paper, Mid, new(-480, at), TextAnchor.MiddleLeft); var t = Ui.Strip(page, "tape", options[Mathf.Clamp(get(), 0, options.Length - 1)].ToUpperInvariant(), Ui.Anton, 27, Ui.Ink, Mid, new(300, at), 0, 300); void Step(int d) { var n = (get() + d + options.Length) % options.Length; set(n); t.text = options[n].ToUpperInvariant(); Options.Apply(); } Label(page, "pink", "<", 27, Mid, new(100, at), 2, 60, 2, () => Step(-1)); Label(page, "pink", ">", 27, Mid, new(500, at), -2, 60, 2, () => Step(1)); }
             Row("SPEEDO & MAP", Skins.Names, () => Options.Skin, v => Options.Skin = v); Row("SOUND", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Sound, v => Options.Sound = v); Row("MUSIC", new[] { "Off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, () => Options.Music, v => Options.Music = v); Row("SPEED IN", new[] { "km/h", "mph" }, () => Options.Miles, v => Options.Miles = v); Row("TRAFFIC", new[] { "None", "Light", "Normal", "Heavy" }, () => Options.Cars, v => Options.Cars = v); Row("MIRROR", new[] { "Off", "On" }, () => Options.Mirror, v => Options.Mirror = v); Row("VIEW", Game.Views, () => Options.Camera, v => Options.Camera = v); Row("MINI MAP", new[] { "Turns with me", "North up" }, () => Options.NorthUp, v => Options.NorthUp = v); Row("CLOCK", new[] { "Day and night", "Always day", "Always sunset", "Always night" }, () => Options.Clock, v => Options.Clock = v); Row("WEATHER", new[] { "Changes", "Clear", "Cloudy", "Rain", "Storm", "Fog" }, () => Options.Weather, v => Options.Weather = v); Row("GRAPHICS", new[] { "Fast", "Balanced", "Best" }, () => Options.Quality, v => Options.Quality = v);
+            Label(page, "yellow", "CONTROLS", 30, Mid, new(300, y - 12), -2, 220, 2, OpenControls);
+
+            controlsSheet = Ui.Box(page, "ControlsSheet", Mid, Vector2.zero, new(1120, 740)); controlsSheet.SetAsLastSibling(); Ui.Pic(controlsSheet, "panel", Mid, Vector2.zero, new(1120, 740), null, 34, -.4f); Ui.Pic(controlsSheet, "tape", Mid, new(-430, 304), new(170, 40), null, 0, 24);
+            Ui.Say(controlsSheet, "CONTROLS", Ui.Anton, 46, Ui.Paper, Mid, new(0, 305));
+            var at = 238f;
+            for (var i = 0; i < ControlBindings.Actions.Length; i++)
+            {
+                var action = ControlBindings.Actions[i];
+                var rowAt = at - i * 58f;
+                Ui.Say(controlsSheet, ControlBindings.Name(action), Ui.Anton, 27, Ui.Paper, Mid, new(-390, rowAt), TextAnchor.MiddleLeft);
+                controlLabels[i] = Ui.Strip(controlsSheet, "tape", KeyText(ControlBindings.Get(action)), Ui.Anton, 24, Ui.Ink, Mid, new(120, rowAt), 0, 220);
+                var index = i;
+                Label(controlsSheet, "pink", "CHANGE", 22, Mid, new(390, rowAt), -2, 150, 2, () => BeginControl(index));
+            }
+            Label(controlsSheet, "yellow", "RESET", 26, Mid, new(-120, -310), 2, 140, 2, ResetControls);
+            Label(controlsSheet, "pink", "BACK", 26, Mid, new(120, -310), -2, 140, 2, CloseControls);
+            controlsSheet.gameObject.SetActive(false);
         }
+
+        static string KeyText(UnityEngine.InputSystem.Key key) => key switch
+        {
+            UnityEngine.InputSystem.Key.LeftShift => "LEFT SHIFT",
+            UnityEngine.InputSystem.Key.RightShift => "RIGHT SHIFT",
+            UnityEngine.InputSystem.Key.LeftCtrl => "LEFT CTRL",
+            UnityEngine.InputSystem.Key.RightCtrl => "RIGHT CTRL",
+            UnityEngine.InputSystem.Key.LeftAlt => "LEFT ALT",
+            UnityEngine.InputSystem.Key.RightAlt => "RIGHT ALT",
+            UnityEngine.InputSystem.Key.UpArrow => "UP ARROW",
+            UnityEngine.InputSystem.Key.DownArrow => "DOWN ARROW",
+            UnityEngine.InputSystem.Key.LeftArrow => "LEFT ARROW",
+            UnityEngine.InputSystem.Key.RightArrow => "RIGHT ARROW",
+            _ => key.ToString().ToUpperInvariant()
+        };
+
+        void OpenControls() { controlsOpen = true; bindingAction = -1; controlsSheet.gameObject.SetActive(true); controlsSheet.SetAsLastSibling(); }
+        void CloseControls() { bindingAction = -1; controlsOpen = false; controlsSheet.gameObject.SetActive(false); RefreshControls(); }
+        void BeginControl(int index) { bindingAction = index; controlLabels[index].text = "PRESS A KEY"; controlLabels[index].transform.parent.gameObject.SetActive(true); }
+        void ResetControls() { ControlBindings.Reset(); RefreshControls(); bindingAction = -1; }
+        void RefreshControls() { for (var i = 0; i < ControlBindings.Actions.Length; i++) controlLabels[i].text = KeyText(ControlBindings.Get(ControlBindings.Actions[i])); }
+
+        void BuildSaveSheet(RectTransform page)
+        {
+            saveSheet = Ui.Box(page, "SaveSheet", Mid, Vector2.zero, new(1120, 740));
+            Ui.Pic(saveSheet, "panel", Mid, Vector2.zero, new(1120, 740), null, 34, -.4f);
+            Ui.Say(saveSheet, "SAVE GAME", Ui.Anton, 46, Ui.Paper, Mid, new(0, 305));
+            for (var i = 0; i < 5; i++)
+            {
+                var slot = i + 1;
+                var at = 190 - i * 100f;
+                Label(saveSheet, "tape", $"SAVE {slot}", 30, Mid, new(-220, at), i % 2 == 0 ? -1 : 1, 220, 3, () => SaveToSlot(slot));
+                var meta = Ui.Say(saveSheet, "-", Ui.Typed, 24, Ui.Paper, Mid, new(160, at), TextAnchor.MiddleLeft);
+                meta.name = "SlotMeta" + slot;
+            }
+            Label(saveSheet, "pink", "BACK", 28, Mid, new(0, -290), -2, 140, 3, CloseSave);
+            saveSheet.gameObject.SetActive(false);
+
+            saveConfirmSheet = Ui.Fill(page, "OverwriteConfirmation");
+            var shade = saveConfirmSheet.gameObject.AddComponent<Image>();
+            shade.color = new Color(.025f, .02f, .035f, .76f);
+            shade.raycastTarget = false;
+            var panel = Ui.Pic(saveConfirmSheet, "panel", Mid, Vector2.zero, new(900, 560), null, 34, -1).rectTransform;
+            var panelImage = panel.GetComponent<Image>();
+            panelImage.color = new Color(.07f, .065f, .09f, .98f);
+            panel.gameObject.AddComponent<Shadow>().effectDistance = new(18, -18);
+            saveConfirmHeading = Ui.Say(panel, "", Ui.Anton, 50, Ui.Paper, Mid, new(0, 145));
+            var divider = Ui.Pic(panel, "yellow", Mid, new(0, 70), new(600, 8), null, 0, -1);
+            divider.raycastTarget = false;
+            saveConfirmMessage = Ui.Say(panel, "", Ui.Anton, 30, Ui.Paper, Mid, new(0, 10));
+            saveConfirmNote = Ui.Say(panel, "", Ui.Anton, 22, new(.94f, .91f, .84f, .72f), Mid, new(0, -60));
+            Label(panel, "yellow", "OVERWRITE", 34, Mid, new(-180, -180), -2, 260, 3, ConfirmSaveOverwrite);
+            saveConfirmOverwrite = buttons[buttons.Count - 1];
+            Label(panel, "pink", "CANCEL", 34, Mid, new(180, -180), 2, 220, 3, CloseSaveConfirmation);
+            saveConfirmCancel = buttons[buttons.Count - 1];
+            saveConfirmSheet.gameObject.SetActive(false);
+        }
+
+        void RefreshSaveSheet()
+        {
+            for (var i = 1; i <= 5; i++)
+            {
+                var meta = saveSheet.Find("SlotMeta" + i)?.GetComponent<Text>();
+                var save = SaveSystem.ReadSlot(i);
+                if (meta) meta.text = save == null ? "EMPTY" : $"{save.savedAt}";
+            }
+        }
+
+        void SaveToSlot(int slot)
+        {
+            if (Police.Chasing) return;
+            if (SaveSystem.SlotExists(slot))
+            {
+                OpenSaveConfirmation(slot);
+                return;
+            }
+            WriteSaveSlot(slot);
+        }
+
+        void OpenSaveConfirmation(int slot)
+        {
+            pendingSaveSlot = slot;
+            saveConfirmSelected = 1;
+            saveConfirmHeading.text = $"OVERWRITE SAVE {slot}?";
+            saveConfirmMessage.text = $"SAVE {slot} ALREADY EXISTS.";
+            saveConfirmNote.text = "OVERWRITING WILL REPLACE THIS SAVE.";
+            saveOpen = false;
+            saveConfirmOpen = true;
+            saveSheet.gameObject.SetActive(false);
+            saveConfirmSheet.gameObject.SetActive(true);
+        }
+
+        void ConfirmSaveOverwrite()
+        {
+            var slot = pendingSaveSlot;
+            CloseSaveConfirmation();
+            WriteSaveSlot(slot);
+        }
+
+        void CloseSaveConfirmation()
+        {
+            saveConfirmOpen = false;
+            saveConfirmSheet.gameObject.SetActive(false);
+            saveSheet.gameObject.SetActive(true);
+            saveOpen = true;
+        }
+
+        void WriteSaveSlot(int slot)
+        {
+            SaveSystem.SaveSlot(slot);
+            RefreshSaveSheet();
+            Sound.Play("stamp", .7f);
+            if (Game.I) Game.I.ResetAutoSaveTimer();
+        }
+        void CloseSave() => Turn(2);
 
         bool Over(Button b, Mouse mouse) => mouse != null && b.box.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(b.box, mouse.position.ReadValue(), null);
         void Update()
         {
-            if (!Open || Time.frameCount == since) return; var k = Keyboard.current; var mouse = Mouse.current; Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
-            foreach (var b in buttons.ToArray()) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
-            if (tab == 0) Chart(mouse, k); var was = typing; if (Shopping) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (Spots.Visiting != "") return; if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % 3); if (k.qKey.wasPressedThisFrame) Turn((tab + 2) % 3);
+            if (!Open || Time.frameCount == since) return; var k = Keyboard.current; var mouse = Mouse.current;
+
+            if (controlsOpen)
+            {
+                if (k != null && k.escapeKey.wasPressedThisFrame)
+                {
+                    if (bindingAction >= 0) { bindingAction = -1; RefreshControls(); }
+                    else CloseControls();
+                    return;
+                }
+                if (k != null && bindingAction >= 0)
+                {
+                    foreach (var keyControl in k.allKeys)
+                    {
+                        if (keyControl == null || !keyControl.wasPressedThisFrame) continue;
+                        var key = keyControl.keyCode;
+                        if (key == UnityEngine.InputSystem.Key.None || key == UnityEngine.InputSystem.Key.Escape) continue;
+                        var action = ControlBindings.Actions[bindingAction];
+                        for (var i = 0; i < ControlBindings.Actions.Length; i++)
+                        {
+                            if (i != bindingAction && ControlBindings.Get(ControlBindings.Actions[i]) == key)
+                            {
+                                controlLabels[bindingAction].text = "IN USE";
+                                bindingAction = -1;
+                                return;
+                            }
+                        }
+                        ControlBindings.Set(action, key);
+                        controlLabels[bindingAction].text = KeyText(key);
+                        bindingAction = -1;
+                        Sound.Play("tick", .5f);
+                        return;
+                    }
+                }
+            }
+            if (saveConfirmOpen)
+            {
+                if (k != null && k.escapeKey.wasPressedThisFrame)
+                {
+                    CloseSaveConfirmation();
+                    return;
+                }
+                if (k != null)
+                {
+                    var move = (k.rightArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame ? 1 : 0) -
+                               (k.leftArrowKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame ? 1 : 0);
+                    if (move != 0) saveConfirmSelected = (saveConfirmSelected + move + 2) % 2;
+                    if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame)
+                    {
+                        (saveConfirmSelected == 0 ? saveConfirmOverwrite : saveConfirmCancel).press();
+                        return;
+                    }
+                }
+                var confirmHot = Over(saveConfirmOverwrite, mouse) ? saveConfirmOverwrite : Over(saveConfirmCancel, mouse) ? saveConfirmCancel : null;
+                if (confirmHot != null) saveConfirmSelected = confirmHot == saveConfirmOverwrite ? 0 : 1;
+                for (var i = 0; i < 2; i++)
+                {
+                    var choice = i == 0 ? saveConfirmOverwrite : saveConfirmCancel;
+                    var focused = choice == confirmHot || choice == (saveConfirmSelected == 0 ? saveConfirmOverwrite : saveConfirmCancel);
+                    var scale = focused ? 1.07f : 1f;
+                    choice.box.localScale = Vector3.one * Mathf.Lerp(choice.box.localScale.x, scale, .35f);
+                }
+                if (confirmHot != null && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                {
+                    Sound.Play("tick", .5f);
+                    confirmHot.press();
+                }
+                return;
+            }
+            if (saveOpen)
+            {
+                if (k != null && k.escapeKey.wasPressedThisFrame) { CloseSave(); return; }
+            }
+
+            Button hot = null; foreach (var b in buttons) if ((b.page < 0 || b.page == tab) && Over(b, mouse)) hot = b;
+            foreach (var b in buttons) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
+            if (controlsOpen || saveOpen) return;
+            if (tab == 0) Chart(mouse, k); var was = typing; if (Shopping) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (Spots.Visiting != "") return;
+            var pageCount = Police.Chasing ? 3 : 4;
+            if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % pageCount);
+            if (k.qKey.wasPressedThisFrame) Turn((tab + pageCount - 1) % pageCount);
         }
     }
 }

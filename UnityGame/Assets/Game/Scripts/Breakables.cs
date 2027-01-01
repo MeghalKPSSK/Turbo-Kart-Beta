@@ -1,4 +1,5 @@
-using System.Collections.Generic; using UnityEngine;
+using System.Collections.Generic;
+using UnityEngine;
 namespace PMW
 {
     /// Lamp posts and trees. A nudge makes them shiver; a hard enough hit takes them down, and they are back up when nobody is looking.
@@ -50,18 +51,21 @@ namespace PMW
         /// What the crash does to the car, and what it looks like.
         public static void Impact(Vehicle p, Vector3 at, float hard, bool lamp)
         {
-            var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .9f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .4f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0015f : .004f)); Game.I.Shake(lamp ? .35f : .85f); var n = -v.normalized + Vector3.up; Sound.Play(lamp ? "lamp" : "tree", .95f, Random.Range(.9f, 1.08f), at); Sound.Hit(at, hard * .6f); if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); } Stunts.Smash(lamp);
+            var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .9f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .4f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0015f : .004f)); Game.I.Shake(lamp ? .35f : .85f); var n = -v.normalized + Vector3.up; Sound.Play(lamp ? "lamp" : "tree", .95f, Random.Range(.9f, 1.08f), at); Sound.Hit(at, hard * .6f); if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); }
+            Stunts.Smash(lamp);
         }
         public static Rigidbody Topple(GameObject g, Vector3 v, float hard, float mass, float tall, float thick, out Collider c)
         {
-            var k = g.AddComponent<CapsuleCollider>(); k.direction = 1; k.height = tall; k.radius = thick; k.center = new(0, tall / 2 + thick, 0); c = k; var rb = g.AddComponent<Rigidbody>(); rb.mass = mass; rb.angularDamping = .7f; rb.linearDamping = .15f; rb.interpolation = RigidbodyInterpolation.Interpolate; v.y = 0; rb.linearVelocity = v * .42f + Vector3.up * Mathf.Min(4.5f, hard * .09f); rb.angularVelocity = Vector3.Cross(Vector3.up, -v.normalized) * Mathf.Min(4, 1 + hard * .06f); return rb;
+            var k = g.GetComponent<CapsuleCollider>(); if (!k) k = g.AddComponent<CapsuleCollider>(); k.direction = 1; k.height = tall; k.radius = thick; k.center = new(0, tall / 2 + thick, 0); k.enabled = true; c = k;
+            var rb = g.GetComponent<Rigidbody>(); if (!rb) rb = g.AddComponent<Rigidbody>(); rb.isKinematic = false; rb.detectCollisions = true; rb.position = g.transform.position; rb.rotation = g.transform.rotation; rb.mass = mass; rb.angularDamping = .7f; rb.linearDamping = .15f; rb.interpolation = RigidbodyInterpolation.Interpolate; v.y = 0; rb.linearVelocity = v * .42f + Vector3.up * Mathf.Min(4.5f, hard * .09f); rb.angularVelocity = Vector3.Cross(Vector3.up, -v.normalized) * Mathf.Min(4, 1 + hard * .06f); return rb;
         }
+        internal static void Rest(Rigidbody rb, Collider loose) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; rb.detectCollisions = false; loose.enabled = false; }
         void Update()
         {
             for (var n = busy.Count - 1; n >= 0; n--)
             {
                 var s = busy[n]; if (!s.down) { var t = Time.time - s.since; s.t.rotation = Quaternion.AngleAxis(Mathf.Sin(t * 26) * s.shiver * 4 * Mathf.Exp(-t * 4), s.rest * Vector3.right) * s.rest; if (t > 1.5f) { s.t.rotation = s.rest; s.shiver = 0; busy.RemoveAt(n); } continue; }
-                if (!Game.I.player || (s.at - Game.I.player.transform.position).sqrMagnitude < 300 * 300) continue; Destroy(s.rb); Destroy(s.loose); s.t.SetPositionAndRotation(s.at, s.rest); s.t.gameObject.layer = s.lamp ? 6 : 0; s.col.enabled = true; s.down = false; s.shiver = 0; busy.RemoveAt(n);
+                if (!Game.I.player || (s.at - Game.I.player.transform.position).sqrMagnitude < 300 * 300) continue; Rest(s.rb, s.loose); s.t.SetPositionAndRotation(s.at, s.rest); s.t.gameObject.layer = s.lamp ? 6 : 0; s.col.enabled = true; s.down = false; s.shiver = 0; busy.RemoveAt(n);
             }
         }
         public delegate bool Test(Vector3 at, out float hard);

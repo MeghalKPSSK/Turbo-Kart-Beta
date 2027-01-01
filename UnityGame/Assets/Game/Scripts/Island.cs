@@ -5,9 +5,10 @@ namespace PMW
     /// only the tiles round the player are solid.
     public class Island : MonoBehaviour
     {
-        [Serializable] public class Road { public int kind, start, count; public string name; public float width; [NonSerialized] public float step; }   // 0 trail, 1 street, 2 coast, 3 mountain, 4 highway, 5 circuit
-        [Serializable] public class Gate { public int side, line, road; } [Serializable] public class Site { public string kind, name; public float x, y, z, turn, size; public int road; }
-        [Serializable] class Head { public int width, height, points, joins, buildings, trees; public float x0, z0, step; public Road[] roads; public Gate[] gates; public Site[] sites; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Road { [UnityEngine.Scripting.Preserve] public int kind, start, count; [UnityEngine.Scripting.Preserve] public string name; [UnityEngine.Scripting.Preserve] public float width; [NonSerialized] public float step; }   // 0 trail, 1 street, 2 coast, 3 mountain, 4 highway, 5 circuit
+        [Serializable, UnityEngine.Scripting.Preserve] public class Gate { [UnityEngine.Scripting.Preserve] public int side, line, road; }
+        [Serializable, UnityEngine.Scripting.Preserve] public class Site { [UnityEngine.Scripting.Preserve] public string kind, name; [UnityEngine.Scripting.Preserve] public float x, y, z, turn, size; [UnityEngine.Scripting.Preserve] public int road; }
+        [Serializable, UnityEngine.Scripting.Preserve] class Head { [UnityEngine.Scripting.Preserve] public int width, height, points, joins, buildings, trees; [UnityEngine.Scripting.Preserve] public float x0, z0, step; [UnityEngine.Scripting.Preserve] public Road[] roads; [UnityEngine.Scripting.Preserve] public Gate[] gates; [UnityEngine.Scripting.Preserve] public Site[] sites; }
         public static Island I; static Head head; static ushort[] land; public static Vector3[] P; static int[] joins; static float[] houses, trees; static byte[] flag; static int[] owner; static float halfX, halfZ;
         public static Road[] Roads => head.roads; public static Gate[] Gates => head.gates; public static Site[] Sites => head.sites; public static int Owner(int k) => owner[k];
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; head = null; land = null; }
@@ -31,7 +32,7 @@ namespace PMW
         public const int Soil = 10; const int Cells = 50; class Tile { public int i, j; public Vector3 mid; public GameObject far, near, hard, wood; public bool built, wet; public readonly List<int> roads = new(), houses = new(), trees = new(), sites = new(); }
         Tile[,] tiles; int TX, TZ; float Size => Cells * head.step; static Material wornMat; public static Material Worn { get { if (!wornMat) { wornMat = new Material(Resources.Load<Shader>("Shaders/PMWDecal")); wornMat.SetTexture("_MainTex", Art.Tex("road_decals")); } return wornMat; } }
         Material worn, ground, sea, dirt, gravel, asphalt, tile, wall; Material[] cards, paints, tins; City city; static readonly string[] Kinds = { "tree_round", "tree_tall", "tree_island" }; static readonly float[] Tall = { 4.19f, 7.45f, 4.07f }, Grow = { 1.9f, 1.6f, 1.9f };
-        readonly List<CapsuleCollider> trunks = new(); readonly List<(Transform t, int kind)> real = new(); float lookAt; readonly List<(float d, int k)> close = new();
+        readonly List<CapsuleCollider> trunks = new(); readonly List<(Transform t, int kind)> real = new(); readonly List<Tile> round = new(9); readonly int[] realUsed = new int[3]; float lookAt; readonly List<(float d, int k)> close = new();
 
         public void Generate(City c)
         {
@@ -44,7 +45,7 @@ namespace PMW
             var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); Ramps(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
         }
         Tile At(Vector3 p) => tiles[Mathf.Clamp(Mathf.FloorToInt((p.x - head.x0) / Size), 0, TX - 1), Mathf.Clamp(Mathf.FloorToInt((p.z - head.z0) / Size), 0, TZ - 1)];
-        IEnumerable<Tile> Round(Vector3 p, int n) { var c = At(p); for (var r = 0; r <= n; r++) for (var i = c.i - r; i <= c.i + r; i++) for (var j = c.j - r; j <= c.j + r; j++) if (Mathf.Max(Mathf.Abs(i - c.i), Mathf.Abs(j - c.j)) == r && i >= 0 && j >= 0 && i < TX && j < TZ) yield return tiles[i, j]; }
+        List<Tile> Round(Vector3 p, int n) { round.Clear(); var c = At(p); for (var r = 0; r <= n; r++) for (var i = c.i - r; i <= c.i + r; i++) for (var j = c.j - r; j <= c.j + r; j++) if (Mathf.Max(Mathf.Abs(i - c.i), Mathf.Abs(j - c.j)) == r && i >= 0 && j >= 0 && i < TX && j < TZ) round.Add(tiles[i, j]); return round; }
         /// The rest of the island goes up a little every frame, nearest first, while the intro and the title play.
         IEnumerator Rest()
         {
@@ -66,10 +67,10 @@ namespace PMW
             while (trunks.Count < 40) { var g = new GameObject("trunk"); g.transform.SetParent(transform, false); var c = g.AddComponent<CapsuleCollider>(); c.radius = .32f; c.height = 6; c.center = new(0, 2, 0); trunks.Add(c); }
             for (var n = 0; n < trunks.Count; n++) { var on = n < close.Count; if (trunks[n].gameObject.activeSelf != on) trunks[n].gameObject.SetActive(on); if (on) { var p = Tree(close[n].k); if (trunks[n].transform.position != p) trunks[n].transform.position = p; } }
             if (real.Count == 0) for (var n = 0; n < 24; n++) { var g = Art.Build(Kinds[n % 3] + "_far", transform, null, null, 6); g.SetActive(false); real.Add((g.transform, n % 3)); }
-            var used = new int[3]; for (var n = 0; n < Mathf.Min(close.Count, 40); n++) { var k = close[n].k; Shape(k, out var kind, out var size, out var turn); if (used[kind] >= 8) continue; var g = real[used[kind]++ * 3 + kind].t; g.gameObject.SetActive(true); g.SetPositionAndRotation(Tree(k), Quaternion.Euler(0, turn, 0)); g.localScale = Vector3.one * size; } for (var kind = 0; kind < 3; kind++) for (var n = used[kind]; n < 8; n++) real[n * 3 + kind].t.gameObject.SetActive(false);
+            System.Array.Clear(realUsed, 0, realUsed.Length); for (var n = 0; n < Mathf.Min(close.Count, 40); n++) { var k = close[n].k; Shape(k, out var kind, out var size, out var turn); if (realUsed[kind] >= 8) continue; var g = real[realUsed[kind]++ * 3 + kind].t; g.gameObject.SetActive(true); g.SetPositionAndRotation(Tree(k), Quaternion.Euler(0, turn, 0)); g.localScale = Vector3.one * size; } for (var kind = 0; kind < 3; kind++) for (var n = realUsed[kind]; n < 8; n++) real[n * 3 + kind].t.gameObject.SetActive(false);
         }
         // ------------------------------------------------------------------ trees that come down
-        readonly Dictionary<int, GameObject> fallen = new(); readonly List<int> back = new();
+        const int MaxFallenTreePool = 12; readonly Dictionary<int, GameObject> fallen = new(); readonly List<(int kind, GameObject tree)> treePool = new(); readonly List<int> back = new();
         public void Strike(Vehicle p, Breakables.Test meets)
         {
             for (var n = 0; n < close.Count && n < 24; n++) { var k = close[n].k; if (fallen.ContainsKey(k)) continue; var at = Tree(k); if (!meets(at, out var hard) || hard < Breakables.Need(at, 1)) continue; Fell(p, k, at, hard); return; }
@@ -77,11 +78,12 @@ namespace PMW
         void Fell(Vehicle p, int k, Vector3 at, float hard)
         {
             Shape(k, out var kind, out var size, out var turn); foreach (var c in trunks) if ((c.transform.position - at).sqrMagnitude < .1f) c.gameObject.SetActive(false); foreach (var (t, _) in real) if ((t.position - at).sqrMagnitude < .1f) t.gameObject.SetActive(false); Hide(k, true);
-            var g = Art.Build(Kinds[kind] + "_far", transform, null, null, 2); g.transform.SetPositionAndRotation(at, Quaternion.Euler(0, turn, 0)); g.transform.localScale = Vector3.one * size; Breakables.Topple(g, p.rb.linearVelocity, hard, 300, 5 / size, .3f / size, out _); fallen[k] = g; Breakables.Impact(p, at, hard, false);
+            GameObject g = null; for (var i = treePool.Count - 1; i >= 0; i--) if (treePool[i].kind == kind) { g = treePool[i].tree; treePool.RemoveAt(i); break; } if (!g) g = Art.Build(Kinds[kind] + "_far", transform, null, null, 2); else g.SetActive(true);
+            g.transform.SetPositionAndRotation(at, Quaternion.Euler(0, turn, 0)); g.transform.localScale = Vector3.one * size; Breakables.Topple(g, p.rb.linearVelocity, hard, 300, 5 / size, .3f / size, out _); fallen[k] = g; Breakables.Impact(p, at, hard, false);
         }
         /// Folds a tree's picture away, or puts it back.
         void Hide(int k, bool gone) { var t = At(new(trees[k * 4], 0, trees[k * 4 + 2])); if (!t.wood) return; var m = t.wood.GetComponent<MeshFilter>().sharedMesh; var v = m.vertices; var i = t.trees.IndexOf(k) * 16; if (gone) { for (var q = 0; q < 16; q++) v[i + q] = Vector3.zero + Vector3.down * 90; } else { var s = new Sheet(); Card(s, k); var w = s.Mesh(out _); w.vertices.CopyTo(v, i); Destroy(w); } m.vertices = v; }
-        void Regrow(Vector3 me) { if (fallen.Count == 0) return; back.Clear(); foreach (var (k, _) in fallen) if ((Tree(k) - me).sqrMagnitude > 350 * 350) back.Add(k); foreach (var k in back) { Destroy(fallen[k]); fallen.Remove(k); Hide(k, false); } }
+        void Regrow(Vector3 me) { if (fallen.Count == 0) return; back.Clear(); foreach (var (k, _) in fallen) if ((Tree(k) - me).sqrMagnitude > 350 * 350) back.Add(k); foreach (var k in back) { var g = fallen[k]; Shape(k, out var kind, out _, out _); Breakables.Rest(g.GetComponent<Rigidbody>(), g.GetComponent<CapsuleCollider>()); g.SetActive(false); if (treePool.Count < MaxFallenTreePool) treePool.Add((kind, g)); else Destroy(g); fallen.Remove(k); Hide(k, false); } }
         static Vector3 Tree(int k) => new(trees[k * 4], trees[k * 4 + 1] - .1f, trees[k * 4 + 2]);
         static void Shape(int k, out int kind, out float size, out float turn) { var v = trees[k * 4 + 3]; kind = Mathf.Clamp((int)v, 0, 2); var f = v - kind; size = Grow[kind] * (.75f + f * .6f); turn = f * 3600 % 360; }
 
