@@ -79,7 +79,7 @@ namespace PMW
             dash = Ui.Box(all, "Dash", BR, dashAt = new(-262, 158), new(480, 260)); dash.localRotation = Quaternion.Euler(0, 0, 2.5f); Ui.Pic(dash, "panel", Mid, new(0, -6), new(492, 236), null, 34); Ui.Pic(dash, "tape", Mid, new(-196, 108), new(120, 30), null, 0, 34);
             speed = Ui.Say(dash, "0", Ui.Anton, 136, Ui.Paper, Mid, new(68, -4), TextAnchor.MiddleRight);
             ((RectTransform)speed.transform).sizeDelta = new(260, 150);
-            unit = Ui.Say(dash, "KM/H", Ui.Marker, 28, Ui.Acid, Mid, new(152, -34), TextAnchor.MiddleCenter, -4);
+            unit = Ui.Say(dash, "KM/H", Ui.Marker, 26, Ui.Acid, Mid, new(-24, -28), TextAnchor.MiddleCenter, -4);
             tile = Ui.Pic(dash, "tile", Mid, new(-176, 48), new(104, 104), null, 0, -7).rectTransform;
             gear = Ui.Say(tile, "1", Ui.Anton, 74, Ui.Ink, Mid, new(0, 2));
             lastGear = -1;

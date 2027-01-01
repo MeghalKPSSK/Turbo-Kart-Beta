@@ -148,7 +148,7 @@ namespace PMW
                 var slot = i + 1;
                 var at = 190 - i * 100f;
                 Label(saveSheet, "tape", $"SAVE {slot}", 30, Mid, new(-220, at), i % 2 == 0 ? -1 : 1, 220, 3, () => SaveToSlot(slot));
-                var meta = Ui.Say(saveSheet, "-", Ui.Typed, 22, Ui.Paper, Mid, new(190, at), TextAnchor.MiddleLeft); ((RectTransform)meta.transform).sizeDelta = new(660, 60);
+                var meta = Ui.Say(saveSheet, "-", Ui.Typed, 22, Ui.Paper, Mid, new(252, at), TextAnchor.MiddleLeft); ((RectTransform)meta.transform).sizeDelta = new(660, 60);
                 meta.name = "SlotMeta" + slot;
             }
             Label(saveSheet, "pink", "BACK", 28, Mid, new(-170, -310), -2, 140, 3, CloseSave); Label(saveSheet, "yellow", "OPEN SAVE FOLDER", 26, Mid, new(130, -310), 2, 300, 3, SaveSystem.ShowFolder);
