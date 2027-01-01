@@ -116,7 +116,7 @@ namespace PMW
             foreach (var k in t.houses) { var o = k * 10; var kind = (int)houses[o + 6]; var h = kind == 3 ? 5 : houses[o + 5]; var g = new GameObject("house"); g.transform.SetParent(t.hard.transform, false); g.transform.SetPositionAndRotation(new(houses[o], houses[o + 8] + h / 2, houses[o + 1]), Quaternion.Euler(0, houses[o + 2] * Mathf.Rad2Deg, 0)); g.AddComponent<BoxCollider>().size = new(houses[o + 3], h + 4, houses[o + 4]); }
         }
         static Material[] cardMats; static readonly Mesh[] cardMesh = new Mesh[3];
-        static Material[] Cards { get { if (cardMats != null && cardMats[0]) return cardMats; cardMats = new Material[3]; for (var k = 0; k < 3; k++) { var m = cardMats[k] = new Material(Art.Lit) { name = "card" + k }; m.SetTexture("_MainTex", Art.Tex("card_" + Kinds[k])); m.SetFloat("_Cut", .4f); m.SetFloat("_Smooth", .1f); m.SetColor("_Color", new Color(1.05f, 1, .82f)); } return cardMats; } }
+        static Material[] Cards { get { if (cardMats != null && cardMats[0]) return cardMats; cardMats = new Material[3]; for (var k = 0; k < 3; k++) { var m = cardMats[k] = new Material(Art.Lit) { name = "card" + k }; m.SetTexture("_MainTex", Art.Tex("card_" + Kinds[k])); m.SetFloat("_Cut", .4f); m.EnableKeyword("_CUTOUT"); m.SetFloat("_Smooth", .1f); m.SetColor("_Color", new Color(1.05f, 1, .82f)); } return cardMats; } }
         /// One tree's picture on its own, for trees that have a model but are far off.
         public static GameObject CardFor(string kind, Transform parent)
         {
@@ -220,7 +220,7 @@ namespace PMW
         void Boxes(Sheet s, Vector3 at, Vector3 f, float w, float d, float y, int seed) { var r = new Vector3(f.z, 0, -f.x); var n = seed; for (var a = -w + 1.5f; a < w - 1.2f; a += 2.9f) for (var b = -d + 3.2f; b < d - 3; b += 6.8f) { n = (n * 73 + 41) % 1021; var high = n % 4 + 1; for (var q = 0; q < high; q++) Block(s, tins[(n + q * 5) % 6], at + r * a + f * b, f, 1.22f, 3.03f, y + q * 2.6f, y + q * 2.6f + 2.55f, .4f, q == high - 1); } }
 
         // ------------------------------------------------------------------ places
-        Material Sticker(string kind) { var key = "sticker_" + kind; var m = Art.Plain(key, Color.white, .2f); if (m.GetFloat("_Cut") == 0) { m.SetTexture("_MainTex", Resources.Load<Texture2D>("UI/icons/" + kind)); m.SetFloat("_Cut", .5f); m.SetFloat("_Cull", 0); } return m; }
+        Material Sticker(string kind) { var key = "sticker_" + kind; var m = Art.Plain(key, Color.white, .2f); if (m.GetFloat("_Cut") == 0) { m.SetTexture("_MainTex", Resources.Load<Texture2D>("UI/icons/" + kind)); m.SetFloat("_Cut", .5f); m.EnableKeyword("_CUTOUT"); m.SetFloat("_Cull", 0); } return m; }
         void Sign(Sheet s, Vector3 p, Vector3 f, string kind, float y0, float size, bool post = true) { var r = new Vector3(f.z, 0, -f.x) * size / 2; if (post) s.Box(city.pole, p + new Vector3(-.12f, -1, -.12f), p + new Vector3(.12f, y0 + size * .5f, .12f)); var a = p + Vector3.up * y0; var u = Vector3.up * size; for (var q = -1; q <= 1; q += 2) { var o = f * (.16f * q); var e = r * q; s.Quad(Sticker(kind), a + o + e, a + o + e + u, a + o - e + u, a + o - e); } }
         void Place(Site t)
         {

@@ -33,7 +33,7 @@ namespace PMW
         {
             var key = name + glow + tint; if (materials.TryGetValue(key, out var m)) return m;
             // PBR facade: roughness/metal by type, normal + parallax depth, macro noise variation so repeats don't read as wallpaper.
-            m = new Material(Lit) { name = key, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); if (tint.HasValue) m.SetColor("_Color", tint.Value);
+            m = new Material(Lit) { name = key, enableInstancing = true }; m.SetTexture("_MainTex", Tex(name)); m.SetTexture("_Glow", Tex(name + "_glow")); m.SetFloat("_UseAlpha", 1); m.EnableKeyword("_COAT"); if (tint.HasValue) m.SetColor("_Color", tint.Value);
             m.SetFloat("_Smooth", name.Contains("glass") ? .94f : name.Contains("office") ? .66f : .42f); m.SetFloat("_Metal", name.Contains("glass") ? .35f : .06f); m.SetFloat("_Macro", .55f); if (name.StartsWith("f_")) m.SetFloat("_Facade", 1);
             if (name.StartsWith("f_")) { m.SetTexture("_Bump", Tex(name + "_nor_gl")); m.SetFloat("_BumpAmount", 1.6f); m.SetTexture("_Height", Tex(name + "_h")); m.SetFloat("_Parallax", .7f); } m.SetColor("_Emit", new Color(1, 1, 1, glow)); return materials[key] = m;
         }
@@ -59,11 +59,11 @@ namespace PMW
         {
             var key = id + ":" + i.name + i.map; if (materials.TryGetValue(key, out var m)) return m; m = new Material(Lit) { name = key, enableInstancing = true };
             var tint = new Color(i.color[0], i.color[1], i.color[2]).gamma; if (Cloth(m, i.name, tint)) return materials[key] = m;
-            if (i.name == "CarBody") { m.SetFloat("_Kind", 1); if (id.StartsWith("kit_")) id = id[4..]; m.SetTexture("_MainTex", Tex(id)); m.SetFloat("_Line", i.map == "cut" || Tex(id) && Tex(id).width <= 512 ? 1 : 0); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); }
-            else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
+            if (i.name == "CarBody") { m.SetFloat("_Kind", 1); m.EnableKeyword("_COAT"); if (id.StartsWith("kit_")) id = id[4..]; m.SetTexture("_MainTex", Tex(id)); m.SetFloat("_Line", i.map == "cut" || Tex(id) && Tex(id).width <= 512 ? 1 : 0); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); }
+            else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.EnableKeyword("_CUTOUT"); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
             else
             {
-                var c = new Color(i.color[0], i.color[1], i.color[2]).gamma; m.SetColor("_Color", c); m.SetFloat("_Metal", i.metal); m.SetFloat("_Smooth", 1 - i.rough); if (i.name == "VehiclePaint") m.SetFloat("_Clear", 1);   // bike/bus/traffic paint gets the same clearcoat cars have
+                var c = new Color(i.color[0], i.color[1], i.color[2]).gamma; m.SetColor("_Color", c); m.SetFloat("_Metal", i.metal); m.SetFloat("_Smooth", 1 - i.rough); if (i.name == "VehiclePaint") { m.SetFloat("_Clear", 1); m.EnableKeyword("_COAT"); }   // bike/bus/traffic paint gets the same clearcoat cars have
                 if (i.name == "Lamp_Head") m.SetColor("_Emit", new Color(1, .94f, .82f, -3)); if (i.name == "Lamp_Tail") m.SetColor("_Emit", new Color(1, .04f, .02f, -2));
             }
             return materials[key] = m;
@@ -79,7 +79,7 @@ namespace PMW
                 case "Top_Cloth": Wear(m, "knit", c, 74, .55f, .06f); return true; case "Top_Rib": Wear(m, "knit", c, 5, .8f, .06f); return true; case "Jeans_Cloth": Wear(m, "denim", c, 88, .7f, .08f); m.SetTexture("_MainTex", Tex("denim_diff")); return true;
                 case "Skin": Wear(m, "skin", c, 3, .35f, .42f); m.SetTexture("_MainTex", Tex("skin_diff")); m.SetFloat("_Skin", 1); return true; case "Shoe_Upper": Wear(m, "knit", c, 7, .6f, .15f); return true; case "Shoe_Sole": Wear(m, "leather", c, 9, .3f, .25f); return true; case "Helmet_Shell": Wear(m, "leather", c, 3, 0, .62f); return true; case "Helmet_Visor": Wear(m, "leather", c, 3, 0, .97f, 0, .75f); return true;
                 case "Kit_Carbon": Wear(m, "weave", new Color(.30f, .30f, .32f), 22, .16f, .9f, 0, .3f); m.SetTexture("_MainTex", Tex("weave_diff")); return true; case "Kit_Steel": case "Kit_Alloy": case "Kit_Dish": case "Kit_Bolt": m.SetColor("_Color", c); m.SetFloat("_Metal", .92f); m.SetFloat("_Smooth", n == "Kit_Dish" ? .88f : .72f); return true; case "Kit_Burnt": m.SetColor("_Color", c); m.SetFloat("_Metal", .95f); m.SetFloat("_Smooth", .8f); m.SetFloat("_Burnt", 1); return true;
-                case "Kit_Light": m.SetColor("_Color", c); m.SetColor("_Emit", new Color(1, .95f, .85f, -5)); return true; case "Kit_Paint": m.SetFloat("_Kind", 1); m.SetTexture("_MainTex", Red); m.SetTexture("_Glow", Texture2D.blackTexture); return true;
+                case "Kit_Light": m.SetColor("_Color", c); m.SetColor("_Emit", new Color(1, .95f, .85f, -5)); return true; case "Kit_Paint": m.SetFloat("_Kind", 1); m.EnableKeyword("_COAT"); m.SetTexture("_MainTex", Red); m.SetTexture("_Glow", Texture2D.blackTexture); return true;
             }
             return false;
         }
@@ -107,7 +107,7 @@ namespace PMW
         public static Material Body(string id, Color paint, Color? second = null, int livery = 0, float matte = 0)
         {
             Material source = null; foreach (var p in Load(id).parts) foreach (var m in p.materials) if (m.name.Contains(":CarBody") || m.name.Contains(":VehiclePaint")) source = m;
-            var b = new Material(source); b.SetColor("_Paint", paint); if (!source.name.Contains("CarBody")) b.SetColor("_Color", paint); b.SetColor("_Paint2", second ?? Color.white); b.SetFloat("_Livery", livery); b.SetFloat("_Matte", matte); b.SetFloat("_Clear", 1); return b;   // _Clear: clearcoat for VehiclePaint (bikes/bus/traffic), which unlike CarBody had none and read as flat toy plastic
+            var b = new Material(source); b.SetColor("_Paint", paint); if (!source.name.Contains("CarBody")) b.SetColor("_Color", paint); b.SetColor("_Paint2", second ?? Color.white); b.SetFloat("_Livery", livery); b.SetFloat("_Matte", matte); b.SetFloat("_Clear", 1); b.EnableKeyword("_COAT"); return b;   // _Clear: clearcoat for VehiclePaint (bikes/bus/traffic), which unlike CarBody had none and read as flat toy plastic
         }
     }
 
