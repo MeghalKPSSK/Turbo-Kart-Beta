@@ -103,8 +103,8 @@ namespace PMW
         void Raise(Tile t)
         {
             if (t.built) return; t.built = true; if (!t.wet) t.far = Show($"Far {t.i},{t.j}", Land(t, 2), ground, false);
-            if (t.roads.Count > 0) { var s = new Sheet(); foreach (var k in t.roads) Stretch(s, k); s.Build($"Roads {t.i},{t.j}", transform); }
-            if (t.houses.Count > 0) { var s = new Sheet(); foreach (var k in t.houses) House(s, k); s.Build($"Houses {t.i},{t.j}", transform); }
+            if (t.roads.Count > 0) { var s = new Sheet(); foreach (var k in t.roads) Stretch(s, k); Reach.Add(s.Build($"Roads {t.i},{t.j}", transform), 420, 0); }
+            if (t.houses.Count > 0) { var s = new Sheet(); foreach (var k in t.houses) House(s, k); Reach.Add(s.Build($"Houses {t.i},{t.j}", transform), 620, 0); }
             foreach (var k in t.sites) Place(Sites[k]);
             if (t.trees.Count > 0) { var s = new Sheet(); foreach (var k in t.trees) Card(s, k); t.wood = s.Build($"Trees {t.i},{t.j}", transform); }
         }
@@ -242,7 +242,7 @@ namespace PMW
                 case "port": Yard(.66f); for (var q = -1; q <= 1; q += 2) { var c = p + r * (13 * q) - f * 12; for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) { Block(s, tins[5], c + r * (5 * a) + f * (7 * b), f, .5f, .5f, y, y + 26); Hard(c + r * (5 * a) + f * (7 * b), .5f, 5, .5f); } Block(s, tins[5], c, f, 5.6f, 7.6f, y + 25, y + 27); Block(s, tins[5], c - f * 12, f, 1, 26, y + 27, y + 28.6f); } Boxes(s, p + f * 8, f, 20, 8, y + .06f, 7); Hard(p + f * 8, 20, 5, 7); Sign(s, p + f * (z * .62f) + r * 18, f, t.kind, 6, 3); break;
                 default: Yard(.6f); if (t.name.Contains("Light") || t.name.Contains("Tower")) { var neon = t.name.Contains("Neon"); for (var q = 0; q < 7; q++) Block(s, neon ? q % 2 == 0 ? Art.Plain("neon0", Ui.Pink, .5f, 0, 2) : city.fronts["f_glass"] : q % 2 == 0 ? city.white : tins[0], p - f * 3, f, 2.6f - q * .15f, 2.6f - q * .15f, y + q * 4, y + q * 4 + 4, .1f); Block(s, city.lamp, p - f * 3, f, 1.2f, 1.2f, y + 28, y + 30); Hard(p - f * 3, 2.6f, 28, 2.6f); } else { Block(s, city.pole, p - f * 4, f, 3, 2, y, y + 2.4f); Block(s, city.pavement, p - f * 4, f, 3.6f, 2.6f, y + 2.4f, y + 2.6f); Hard(p - f * 4, 3, 2.6f, 2); } Sign(s, p + r * 5, f, t.kind, 3.5f, 2); break;
             }
-            if (!s.Empty) s.Build("Built", root);
+            if (!s.Empty) Reach.Add(s.Build("Built", root), 480, 2600); Reach.Under(root, 0, 190, "Built");   // the bikes, riders and parked cars of a place are only for those who go there
         }
 
         // ------------------------------------------------------------------ the way from anywhere to anywhere
