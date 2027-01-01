@@ -23,10 +23,10 @@ namespace PMW
             void Lamp(Vector3 at, Color c, float power, float range, bool shadow = false, float angle = 0) { var l = new GameObject("lamp").AddComponent<Light>(); l.transform.SetParent(room.transform, false); l.transform.localPosition = at; l.type = angle > 0 ? LightType.Spot : LightType.Point; if (angle > 0) { l.spotAngle = angle; l.innerSpotAngle = angle * .55f; l.transform.localRotation = Quaternion.LookRotation(new Vector3(0, .5f, 0) - at); } l.color = c; l.intensity = power; l.range = range; l.shadows = shadow ? LightShadows.Soft : LightShadows.None; l.cullingMask = 1 << 8 | 1 << Layer; }
             Lamp(new(2.5f, 3.4f, 2.6f), new(.95f, .97f, 1), 62, 13, true, 112); Lamp(new(-2.6f, 3.4f, -2.4f), new(1, .96f, .9f), 46, 13, false, 112); Lamp(new(-2.6f, 3.3f, 4.6f), new(.9f, .95f, 1), 26, 11, false, 115); Lamp(new(2.6f, 3.3f, -4.8f), new(1, .95f, .88f), 22, 11, false, 115); Lamp(new(5.9f, 2.2f, -3.6f), new(1, .15f, .5f), 9, 8); Lamp(new(-5.9f, 2.7f, -2.6f), new(1, .92f, .3f), 5, 7); Lamp(new(0, 2.6f, 6.9f), new(1, .9f, .8f), 4, 6);
         }
-        /// Up with the walls, off with the sun.
+        /// Up with the walls, off with the sun. The floor is laid to the slope the car was left on, so all four tyres stand on it.
         public static void Show(bool show, Transform car = null)
         {
-            if (show) { if (!room) Build(); room.SetActive(true); room.transform.SetPositionAndRotation(car.position, car.rotation);   // laid to the slope the car was left on, so all four tyres stand on it }
+            if (show) { if (!room) Build(); room.SetActive(true); room.transform.SetPositionAndRotation(car.position, car.rotation); }
             if (show == on) return; on = show; var g = Game.I; if (show) { sky = RenderSettings.ambientSkyColor; mid = RenderSettings.ambientEquatorColor; ground = RenderSettings.ambientGroundColor; fog = RenderSettings.fog; sun = g.sun.intensity; RenderSettings.ambientSkyColor = new Color(.13f, .135f, .16f); RenderSettings.ambientEquatorColor = new Color(.10f, .10f, .115f); RenderSettings.ambientGroundColor = new Color(.06f, .06f, .065f); RenderSettings.fog = false; g.sun.intensity = 0; g.sun.enabled = false; }
             else { if (room) room.SetActive(false); RenderSettings.ambientSkyColor = sky; RenderSettings.ambientEquatorColor = mid; RenderSettings.ambientGroundColor = ground; RenderSettings.fog = fog; if (g && g.sun) { g.sun.enabled = true; g.sun.intensity = sun; } }
         }
