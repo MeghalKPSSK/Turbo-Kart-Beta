@@ -24,10 +24,10 @@ Shader "PMW/Lit"
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
-        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float4 col : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float4 col : COLOR; float3 at : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; float4 col : TEXCOORD6; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
-            o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz; o.fog = ComputeFogFactor(o.cs.z); o.col = i.col; return o; }
+            o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz + i.at; o.fog = ComputeFogFactor(o.cs.z); o.col = i.col; return o; }
         void clipped(V i) { if (_Cut > 0) clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut); }
         ENDHLSL
         Pass

@@ -50,6 +50,7 @@ namespace PMW
                 var mesh = new Mesh { name = id + "/" + p.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = v, normals = n, uv = a, uv2 = b, subMeshCount = p.subs.Length / 2 }; var mats = new Material[p.subs.Length / 2]; var start = 0;
                 for (var s = 0; s < mats.Length; s++) { var count = p.subs[s * 2 + 1]; mesh.SetTriangles(ix, start, count, s); start += count; mats[s] = For(id, head.materials[p.subs[s * 2]]); }
                 BoneWeight[] hold = null; if (p.skin) { var w = new float[p.verts * 8]; Buffer.BlockCopy(data, at, w, 0, w.Length * 4); at += w.Length * 4; hold = new BoneWeight[p.verts]; for (int i = 0, k = 0; i < p.verts; i++, k += 8) hold[i] = new BoneWeight { boneIndex0 = (int)w[k], boneIndex1 = (int)w[k + 1], boneIndex2 = (int)w[k + 2], boneIndex3 = (int)w[k + 3], weight0 = w[k + 4], weight1 = w[k + 5], weight2 = w[k + 6], weight3 = w[k + 7] }; }
+                if (p.wheel == "" && (p.pivot[0] != 0 || p.pivot[1] != 0 || p.pivot[2] != 0)) { var at3 = new Vector3[p.verts]; Array.Fill(at3, new Vector3(p.pivot[0], p.pivot[1], p.pivot[2])); mesh.SetUVs(2, at3); }   // a door knows where on the car it hangs, so stripes run straight across it
                 mesh.RecalculateBounds(); model.parts.Add(new ModelPart { weights = hold, mesh = mesh, materials = mats, name = p.name, wheel = p.wheel, pivot = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]) });
             }
             return models[id] = model;

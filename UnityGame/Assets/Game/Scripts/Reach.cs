@@ -41,3 +41,22 @@ namespace PMW
         }
     }
 }
+namespace PMW
+{
+    /// Police and rivals: beyond 55 m the whole car is one light shape wearing the same paint.
+    public class Distant : MonoBehaviour
+    {
+        Vehicle car; MeshRenderer[] near; GameObject far; Material coat, body; bool away; float next;
+        public static void Make(Vehicle v, string model, Transform visual, Material body)
+        {
+            if (!Art.Has("far_" + model)) return; var d = v.gameObject.AddComponent<Distant>(); d.car = v; d.body = body; d.near = visual.GetComponentsInChildren<MeshRenderer>(true); var p = Art.Load("far_" + model).parts[0]; d.far = new GameObject("far") { layer = 9 }; d.far.transform.SetParent(v.transform, false); d.far.AddComponent<MeshFilter>().sharedMesh = p.mesh;
+            var mats = (Material[])p.materials.Clone(); for (var i = 0; i < mats.Length; i++) if (mats[i].name.Contains(":CarBody")) { d.coat = new Material(body); d.coat.SetTexture("_MainTex", mats[i].GetTexture("_MainTex")); d.coat.SetTexture("_Glow", mats[i].GetTexture("_Glow")); mats[i] = d.coat; } d.far.AddComponent<MeshRenderer>().sharedMaterials = mats; d.far.SetActive(false); d.next = Time.time + Random.value * .3f;
+        }
+        void LateUpdate()
+        {
+            if (Time.time < next) return; next = Time.time + .25f; var c = Camera.main; if (!c) return; var reach = away ? 50f : 55f; var want = (c.transform.position - transform.position).sqrMagnitude > reach * reach && car.Damage < .05f;
+            if (away && coat) { coat.SetFloat("_Tail", body.GetFloat("_Tail")); coat.SetFloat("_Dirt", body.GetFloat("_Dirt")); } if (want == away) return; away = want; far.SetActive(want); foreach (var r in near) if (r) r.forceRenderingOff = want;
+        }
+        void OnDestroy() { if (coat) Destroy(coat); }
+    }
+}
