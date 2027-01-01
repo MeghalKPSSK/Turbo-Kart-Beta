@@ -135,9 +135,9 @@ namespace PMW
                 if (!k.mf || !k.mf.gameObject.activeInHierarchy) continue; var at = k.mf.transform.InverseTransformPoint(point); if (k.mesh.bounds.SqrDistance(at) > radius * radius) continue; var dir = k.mf.transform.InverseTransformDirection(normal).normalized; if (Vector3.Dot(dir, at - new Vector3(0, at.y, 0)) > 0) dir = -dir; var touched = false; var wide = radius * radius;
                 for (var i = 0; i < k.v.Length; i++)
                 {
-                    var away = k.v[i] - at; var d2 = away.sqrMagnitude; if (d2 > wide) continue; var d = Mathf.Sqrt(d2); var u = 1 - d / radius; var f = u * u * (3 - 2 * u); var o = k.orig[i]; float h = Mathf.Sin(o.x * 37.1f + o.y * 21.7f + o.z * 29.3f), h2 = Mathf.Sin(o.x * 17.3f - o.y * 41.1f + o.z * 23.9f);
-                    var want = k.v[i] + dir * (depth * f * (1 + h * .35f)) + new Vector3(h2, h, -h2) * (depth * .10f * f); var off = want - o; if (off.sqrMagnitude > .2304f) want = o + off.normalized * .48f; k.v[i] = want;
-                    var tilt = 6 * u * (1 - u) / radius * depth; k.n[i] = (k.n[i] + away / Mathf.Max(d, .01f) * (tilt * Vector3.Dot(dir, k.n[i])) + new Vector3(h, h2, h) * (depth * f * .9f)).normalized; touched = true;
+                    var away = k.v[i] - at; var d2 = away.sqrMagnitude; if (d2 > wide) continue; var d = Mathf.Sqrt(d2); var u = 1 - d / radius; var f = u * u * (3 - 2 * u); var o = k.orig[i]; float h = Mathf.Sin(o.x * 9.1f + o.y * 6.7f + o.z * 11.3f), h2 = Mathf.Sin(o.x * 12.3f - o.y * 8.1f + o.z * 7.9f);
+                    var want = k.v[i] + dir * (depth * f * (1 + h * .30f)) + new Vector3(h2, h, -h2) * (depth * .06f * f); var off = want - o; var most = .16f + .10f * f; if (off.sqrMagnitude > most * most) want = o + off.normalized * most; k.v[i] = want;
+                    var tilt = 6 * u * (1 - u) / radius * depth; k.n[i] = (k.n[i] + away / Mathf.Max(d, .01f) * (tilt * Vector3.Dot(dir, k.n[i])) + new Vector3(h, h2, h) * (depth * f * .5f)).normalized; touched = true;
                 }
                 if (touched) { k.mesh.vertices = k.v; k.mesh.normals = k.n; k.mesh.RecalculateBounds(); }
             }
