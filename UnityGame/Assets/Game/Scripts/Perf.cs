@@ -12,13 +12,21 @@ namespace PMW
         void OnEnable() { for (var i = 0; i < Watch.Length; i++) watch[i] = new ProfilerRecorder(Watch[i], 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.StartImmediately); draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"); passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count"); tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"); shadow = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Shadow Casters Count"); }
         void OnDisable() { foreach (var w in watch) w.Dispose(); draws.Dispose(); passes.Dispose(); tris.Dispose(); shadow.Dispose(); }
 #endif
+#if UNITY_EDITOR
+        /// Who asks for all the drawing: every visible renderer, grouped by where it hangs.
+        static void Count()
+        {
+            var by = new System.Collections.Generic.Dictionary<string, (int n, int seen, int subs, long tris, int shadow)>(); foreach (var r in FindObjectsByType<Renderer>()) { if (!r.enabled) continue; var t = r.transform; var name = ""; while (t) { var q = System.Text.RegularExpressions.Regex.Replace(t.name, "[-0-9.,() ]+", "#"); name = name == "" ? q : (t.parent == null || t.parent.parent == null ? q + "/" : "") + name; t = t.parent; } name += " L" + r.gameObject.layer + " " + r.GetType().Name; by.TryGetValue(name, out var c); var m = r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null; long k = 0; if (m) for (var i = 0; i < m.subMeshCount; i++) k += m.GetIndexCount(i) / 3; var s = r.sharedMaterials.Length; by[name] = (c.n + 1, c.seen + (r.isVisible ? 1 : 0), c.subs + (r.isVisible ? s : 0), c.tris + (r.isVisible ? k : 0), c.shadow + (r.isVisible && r.shadowCastingMode != ShadowCastingMode.Off ? s : 0)); }
+            var l = new System.Collections.Generic.List<string>(); foreach (var (k, c) in by) l.Add($"{c.subs,6} draws  {c.seen,5}/{c.n,-5} seen  {c.tris / 1000,6} k tris  {c.shadow,5} shadow  {k}"); l.Sort((a, b) => string.CompareOrdinal(b, a)); File.WriteAllLines("Logs/scene.txt", l);
+        }
+#endif
         void Update()
         {
             FrameTimingManager.CaptureFrameTimings(); var dt = Time.unscaledDeltaTime; if (FrameTimingManager.GetLatestTimings(1, last) > 0) { gpu += (float)last[0].gpuFrameTime; cpu += (float)last[0].cpuMainThreadFrameTime; } all += dt; n++; since += dt;
 #if UNITY_EDITOR
             worst = Mathf.Max(worst, dt); if (dt > .030f && Time.frameCount > 200) { log.Clear(); log.AppendFormat("   hitch {0:0} ms at {1:0} s:", dt * 1000, Time.unscaledTime); for (var i = 0; i < watch.Length; i++) if (watch[i].Valid && watch[i].LastValue > 1000000) log.AppendFormat("  {0} {1:0.0}", Watch[i], watch[i].LastValue / 1e6f); log.Append('\n'); try { File.AppendAllText("Logs/perf.txt", log.ToString()); } catch { } }
             // for measuring only, never in the built game: ] puts the car in the middle of town
-            var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
+            var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
 #endif
             if (since < 1) return; var f = all / n; var g = gpu / n / 1000f; var c = cpu / n / 1000f; change -= since; since = 0;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open)
