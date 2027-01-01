@@ -5,7 +5,7 @@ namespace PMW
     /// In the editor it also writes what each stretch of driving cost to Logs/perf.txt.
     public class Perf : MonoBehaviour
     {
-        const float Aim = 1 / 60f, Least = .72f; static readonly FrameTiming[] last = new FrameTiming[1]; float gpu, cpu, all, since, change; int n; public static float Cut = 1; public static bool Testing;
+        const float Aim = 1 / 60f, Least = .72f; static readonly FrameTiming[] last = new FrameTiming[1]; float gpu, cpu, all, since, change; int n; public static float Cut = 1; public static bool Testing; bool sweeping;
         public static void Begin(GameObject on) { if (!on.GetComponent<Perf>()) on.AddComponent<Perf>(); }
 #if UNITY_EDITOR
         ProfilerRecorder draws, passes, tris, shadow; static readonly string[] Watch = { "GC.Collect", "FixedBehaviourUpdate", "BehaviourUpdate", "LateBehaviourUpdate", "Physics.Simulate", "RenderPipelineManager.DoRenderLoop_Internal()", "Gfx.WaitForPresentOnGfxThread", "EditorLoop", "Camera.Render", "Mesh.CreateMesh", "Shader.CreateGPUProgram" }; readonly ProfilerRecorder[] watch = new ProfilerRecorder[Watch.Length]; float noted; float worst; readonly StringBuilder log = new();
@@ -20,6 +20,17 @@ namespace PMW
             var l = new System.Collections.Generic.List<string>(); foreach (var (k, c) in by) l.Add($"{c.subs,6} draws  {c.seen,5}/{c.n,-5} seen  {c.tris / 1000,6} k tris  {c.shadow,5} shadow  {k}"); l.Sort((a, b) => string.CompareOrdinal(b, a)); File.WriteAllLines("Logs/scene.txt", l);
         }
 #endif
+#if UNITY_EDITOR
+        /// What each effect really costs: switched off one at a time, with the plain picture measured before and after.
+        System.Collections.IEnumerator Sweep()
+        {
+            Testing = sweeping = true; var rp = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline; var cam = Camera.main; var u = cam.GetUniversalAdditionalCameraData(); var post = GameObject.Find("Post").GetComponent<Volume>(); var air = FindAnyObjectByType<Air>(); var ms = rp.msaaSampleCount; var sd = rp.shadowDistance; var lights = new System.Collections.Generic.List<Light>(); var full = 0f; File.AppendAllText("Logs/perf.txt", "sweep\n");
+            void All(bool on) { foreach (var l in lights) if (l) l.enabled = on; }
+            var tries = new (string n, System.Action off, System.Action on)[] { ("as it is", null, null), ("picture .72", () => rp.renderScale = .72f, () => rp.renderScale = 1), ("picture .5", () => rp.renderScale = .5f, () => rp.renderScale = 1), ("MSAA 2", () => rp.msaaSampleCount = 2, () => rp.msaaSampleCount = ms), ("MSAA off", () => rp.msaaSampleCount = 1, () => rp.msaaSampleCount = ms), ("SMAA off", () => u.antialiasing = AntialiasingMode.None, () => u.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing), ("as it is", null, null), ("all post off", () => u.renderPostProcessing = false, () => u.renderPostProcessing = true), ("motion blur off", () => { if (post.profile.TryGet<MotionBlur>(out var b)) b.active = false; }, () => { if (post.profile.TryGet<MotionBlur>(out var b)) b.active = true; }), ("bloom off", () => { if (post.profile.TryGet<Bloom>(out var b)) b.active = false; }, () => { if (post.profile.TryGet<Bloom>(out var b)) b.active = true; }), ("air off", () => { if (air) air.enabled = false; }, () => { if (air) air.enabled = true; }), ("shadows off", () => u.renderShadows = false, () => u.renderShadows = true), ("lamps off", () => { lights.Clear(); foreach (var l in FindObjectsByType<Light>()) if (l.enabled && l.type != LightType.Directional) lights.Add(l); All(false); }, () => All(true)), ("mirror off", () => { var m = FindAnyObjectByType<Mirror>(); if (m) m.enabled = m.GetComponent<Camera>().enabled = false; }, () => { var m = FindAnyObjectByType<Mirror>(); if (m) m.enabled = true; }), ("nothing but sky", () => full = cam.farClipPlane = 1, () => cam.farClipPlane = 9000), ("as it is", null, null) };
+            rp.renderScale = 1; foreach (var t in tries) { t.off?.Invoke(); yield return new WaitForSecondsRealtime(1.2f); var from = Time.unscaledTime; var f0 = Time.frameCount; yield return new WaitForSecondsRealtime(4); var took = (Time.unscaledTime - from) / (Time.frameCount - f0); t.on?.Invoke(); File.AppendAllText("Logs/perf.txt", $"   {t.n,-18} {took * 1000:0.0} ms  {1 / took:0} fps\n"); }
+            File.AppendAllText("Logs/perf.txt", "sweep done\n"); rp.shadowDistance = sd; sweeping = false; Options.Apply();
+        }
+#endif
         void Update()
         {
             FrameTimingManager.CaptureFrameTimings(); var dt = Time.unscaledDeltaTime; if (FrameTimingManager.GetLatestTimings(1, last) > 0) { gpu += (float)last[0].gpuFrameTime; cpu += (float)last[0].cpuMainThreadFrameTime; } all += dt; n++; since += dt;
@@ -27,13 +38,14 @@ namespace PMW
             worst = Mathf.Max(worst, dt); if (dt > .030f && Time.frameCount > 200) { log.Clear(); log.AppendFormat("   hitch {0:0} ms at {1:0} s:", dt * 1000, Time.unscaledTime); for (var i = 0; i < watch.Length; i++) if (watch[i].Valid && watch[i].LastValue > 1000000) log.AppendFormat("  {0} {1:0.0}", Watch[i], watch[i].LastValue / 1e6f); log.Append('\n'); try { File.AppendAllText("Logs/perf.txt", log.ToString()); } catch { } }
             // for measuring only, never in the built game: ] puts the car in the middle of town
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
+            if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
             if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
 #endif
             if (since < 1) return; var f = all / n; var g = gpu / n / 1000f; var c = cpu / n / 1000f; change -= since; since = 0;
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open)
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open && !sweeping)
             {
-                // only when drawing is what holds the frame up; a smaller picture does nothing for a busy processor
-                var was = Cut; if (f > Aim * 1.12f && g > c * 1.05f && g > Aim * .8f && Cut > Least) Cut = Mathf.Max(Least, Cut - .07f); else if (Cut < 1 && g < Aim * .62f) Cut = Mathf.Min(1, Cut + .05f);
+                // only when drawing is what holds the frame up; a smaller picture does nothing for a busy processor. Judged by the processor's time: Macs report nonsense for the graphics card's
+                var was = Cut; if (f > Aim * 1.12f && c < Aim * .85f && Cut > Least) Cut = Mathf.Max(Least, Cut - .07f); else if (Cut < 1 && f < Aim * .85f) Cut = Mathf.Min(1, Cut + .05f);
                 if (was != Cut) { rp.renderScale = Options.Scale * Cut; change = Cut > was ? 5 : 2; }
             }
 #if UNITY_EDITOR
