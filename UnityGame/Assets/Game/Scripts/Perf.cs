@@ -33,7 +33,7 @@ namespace PMW
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open)
             {
                 // only when drawing is what holds the frame up; a smaller picture does nothing for a busy processor
-                var was = Cut; if (f > Aim * 1.12f && (g > c * 1.05f || g <= 0) && Cut > Least) Cut = Mathf.Max(Least, Cut - .07f); else if (Cut < 1 && f < Aim * 1.06f && g > 0 && g < Aim * .62f) Cut = Mathf.Min(1, Cut + .05f);
+                var was = Cut; if (f > Aim * 1.12f && g > c * 1.05f && g > Aim * .8f && Cut > Least) Cut = Mathf.Max(Least, Cut - .07f); else if (Cut < 1 && g < Aim * .62f) Cut = Mathf.Min(1, Cut + .05f);
                 if (was != Cut) { rp.renderScale = Options.Scale * Cut; change = Cut > was ? 5 : 2; }
             }
 #if UNITY_EDITOR
