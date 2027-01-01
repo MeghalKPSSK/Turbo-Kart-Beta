@@ -40,7 +40,7 @@ namespace PMW
             // for measuring only, never in the built game: ] puts the car in the middle of town
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
             if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
-            if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.identity, 0); }
+            if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, k.shiftKey.isPressed ? -90 : 0, 0), 0); }
 #endif
             if (since < 1) return; var f = all / n; var g = gpu / n / 1000f; var c = cpu / n / 1000f; change -= since; since = 0;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp && change <= 0 && !Menu.Open && !sweeping)
