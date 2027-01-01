@@ -61,7 +61,7 @@ namespace PMW
             var ground = new Sheet(); if (!outX && !outZ) Road(ground, i, j); if (!outX && !outZ) { var w = new Sheet(); for (var k = 0; k < 13; k++) { var north = R(2) == 0; var size = R(1.6f, 3.6f); var cell = R(8); if (cell == 5) size = 1.5f; var c = north ? new Vector2(rx[i] + R(-RoadX[i] / 2 + 2, RoadX[i] / 2 - 2), R(z0, z1)) : new Vector2(R(x0, x1), rz[j] + R(-RoadZ[j] / 2 + 2, RoadZ[j] / 2 - 2)); float hx = size / 2, hz = cell == 4 ? size * 1.6f : hx; if (!north) (hx, hz) = (hz, hx); Island.Wear(w, On(c.x - hx, c.y - hz, .016f), On(c.x - hx, c.y + hz, .016f), On(c.x + hx, c.y + hz, .016f), On(c.x + hx, c.y - hz, .016f), cell); } w.Build("Wear", root, false); }
             var site = outX || outZ ? 0 : i == 1 && j == 5 ? 1 : i == 5 && j == 2 ? 2 : i == 3 && j == 1 ? 3 : 0; var park = !outX && !outZ && ((i == 4 && j == 3) || site == 1); Slab(ground, area, outX || outZ ? .01f : 5.5f, park);
             var g = ground.Build("Ground", root); g.AddComponent<MeshCollider>().sharedMesh = g.GetComponent<MeshFilter>().sharedMesh; g.isStatic = true;
-            var b = new Sheet(); if (site == 1) Ground(b, area, root); else if (site == 2) Hospital(b, area, root); else if (site == 3) School(b, area, root); else if (park) { Park(area, root); Sites.Add(("photo", "Elmwood Park", On(area.center.x, area.center.y))); } else Fill(b, area, i, j, outX || outZ, root); if (!b.Empty) b.Build("Buildings", root);
+            var b = new Sheet(); fine = new Sheet(); if (site == 1) Ground(b, area, root); else if (site == 2) Hospital(b, area, root); else if (site == 3) School(b, area, root); else if (park) { Park(area, root); Sites.Add(("photo", "Elmwood Park", On(area.center.x, area.center.y))); } else Fill(b, area, i, j, outX || outZ, root); if (!b.Empty) b.Build("Buildings", root); if (!fine.Empty) fine.Build("Details", root, false).layer = Fine;
             if (!(outX && outZ)) Street(area, i, j, root, outX, outZ);
         }
         void Road(Sheet s, int i, int j)
@@ -115,6 +115,8 @@ namespace PMW
                 Tower(s, root, box, h, core, alongX ? (into > 0 ? 0 : 2) : (into > 0 ? 3 : 1)); at += w;
             }
         }
+        /// Everything on a front too small to matter from afar goes in here; the camera leaves that layer out beyond 260 m.
+        Sheet fine = new(); public const int Fine = 12;
         void Tower(Sheet s, Transform root, Rect r, float h, float core, int front = 0)
         {
             var name = h > 48 ? (R(3) > 0 ? "f_glass" : "f_office") : core > .4f ? new[] { "f_stone", "f_office", "f_brick", "f_glass" }[R(4)] : new[] { "f_brick", "f_brown", "f_stone", "f_plaster", "f_brick" }[R(5)]; var variant = R(4); var m = variant == 0 ? fronts[name] : fronts[name + variant];
@@ -127,7 +129,7 @@ namespace PMW
             Color Shade(float k) => new(tint.r * k, tint.g * k, tint.b * k, 1);
             int acLeft = 10, balLeft = home && h < 42 ? 6 : 0;
             void BoxAt(Vector2 c, Vector2 d, Vector2 o, float along, float outD, float y0, float y1, Material mat, Color tc = default)
-            { var half = new Vector2(Mathf.Abs(d.x) * along + Mathf.Abs(o.x) * outD, Mathf.Abs(d.y) * along + Mathf.Abs(o.y) * outD) / 2; s.Box(mat, new(c.x - half.x, y0, c.y - half.y), new(c.x + half.x, y1, c.y + half.y), .25f, true, tc); }
+            { var half = new Vector2(Mathf.Abs(d.x) * along + Mathf.Abs(o.x) * outD, Mathf.Abs(d.y) * along + Mathf.Abs(o.y) * outD) / 2; fine.Box(mat, new(c.x - half.x, y0, c.y - half.y), new(c.x + half.x, y1, c.y + half.y), .25f, true, tc); }
             void Ledge(Rect rr, float yy, float o, float t, float k = .92f) => s.Box(glassy ? pole : trim, new Vector3(rr.xMin - o, yy, rr.yMin - o), new Vector3(rr.xMax + o, yy + t, rr.yMax + o), .25f, true, Shade(k));
             // One wall: recessed shopfront with piers/awnings/signs at street level, then facade cells
             // carrying baked AO (dark at the foot, under the cornice, at the corners) and bay variation.
@@ -149,9 +151,9 @@ namespace PMW
                         if (detail == 2 && !glassy && R(10) < 6) // real sloped awning under the painted sign
                         {
                             var aw = awnings[R(awnings.Length)]; float x0 = dist + .45f, x1 = dist + seg - .45f;
-                            s.Quad(aw, Pt(x0, street + 3.2f, .05f), Pt(x1, street + 3.2f, .05f), Pt(x1, street + 2.58f, 1.55f), Pt(x0, street + 2.58f, 1.55f), new(0, 0), new(seg, 0), new(seg, 1), new(0, 1), Shade(1), Shade(1), Shade(.92f), Shade(.92f));
-                            s.Quad(aw, Pt(x0, street + 2.58f, 1.55f), Pt(x1, street + 2.58f, 1.55f), Pt(x1, street + 3.2f, .05f), Pt(x0, street + 3.2f, .05f), new(0, 0), new(seg, 0), new(seg, 1), new(0, 1), Shade(.45f), Shade(.45f), Shade(.45f), Shade(.45f)); // shaded underside
-                            s.Quad(aw, Pt(x0, street + 2.58f, 1.55f), Pt(x0, street + 2.2f, 1.55f), Pt(x1, street + 2.2f, 1.55f), Pt(x1, street + 2.58f, 1.55f), new(0, 0), new(0, .4f), new(seg, .4f), new(seg, 0), Shade(.85f), Shade(.85f), Shade(.85f), Shade(.85f)); // valance
+                            fine.Quad(aw, Pt(x0, street + 3.2f, .05f), Pt(x1, street + 3.2f, .05f), Pt(x1, street + 2.58f, 1.55f), Pt(x0, street + 2.58f, 1.55f), new(0, 0), new(seg, 0), new(seg, 1), new(0, 1), Shade(1), Shade(1), Shade(.92f), Shade(.92f));
+                            fine.Quad(aw, Pt(x0, street + 2.58f, 1.55f), Pt(x1, street + 2.58f, 1.55f), Pt(x1, street + 3.2f, .05f), Pt(x0, street + 3.2f, .05f), new(0, 0), new(seg, 0), new(seg, 1), new(0, 1), Shade(.45f), Shade(.45f), Shade(.45f), Shade(.45f)); // shaded underside
+                            fine.Quad(aw, Pt(x0, street + 2.58f, 1.55f), Pt(x0, street + 2.2f, 1.55f), Pt(x1, street + 2.2f, 1.55f), Pt(x1, street + 2.58f, 1.55f), new(0, 0), new(0, .4f), new(seg, .4f), new(seg, 0), Shade(.85f), Shade(.85f), Shade(.85f), Shade(.85f)); // valance
                         }
                         if (detail == 2 && R(10) < 3) BoxAt(At(dist + .5f, .8f), d, o, .14f, 1.5f, street + 2.75f, street + 4.35f, signs[R(signs.Length)]); // blade sign sticking out over the pavement
                     }
@@ -194,8 +196,8 @@ namespace PMW
                         {
                             acLeft--; var g = R(.75f, 1.05f);
                             BoxAt(At(dist, .2f), d, o, .95f, .4f, yy + .32f, yy + 1.0f, metal, new Color(g, g, g * 1.02f, 1));
-                            s.Quad(dark, Pt(dist - .38f, yy + .4f, .41f), Pt(dist - .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .4f, .41f));
-                            s.Quad(trim, Pt(dist - .26f, yy - .85f, .015f), Pt(dist - .26f, yy + .32f, .015f), Pt(dist + .26f, yy + .32f, .015f), Pt(dist + .26f, yy - .85f, .015f), new(0, 0), new(0, 1), new(1, 1), new(1, 0), Shade(.42f), Shade(.55f), Shade(.55f), Shade(.42f));
+                            fine.Quad(dark, Pt(dist - .38f, yy + .4f, .41f), Pt(dist - .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .4f, .41f));
+                            fine.Quad(trim, Pt(dist - .26f, yy - .85f, .015f), Pt(dist - .26f, yy + .32f, .015f), Pt(dist + .26f, yy + .32f, .015f), Pt(dist + .26f, yy - .85f, .015f), new(0, 0), new(0, 1), new(1, 1), new(1, 0), Shade(.42f), Shade(.55f), Shade(.55f), Shade(.42f));
                         }
                     }
             }
@@ -238,10 +240,10 @@ namespace PMW
                 if (R(10) < 3) // railing just inside the parapet
                 {
                     float x0 = rr.xMin + .8f, x1 = rr.xMax - .8f, z0 = rr.yMin + .8f, z1 = rr.yMax - .8f;
-                    for (var x = x0; x <= x1; x += 3) { s.Box(pole, new(x - .04f, yy, z0 - .04f), new(x + .04f, yy + 1, z0 + .04f)); s.Box(pole, new(x - .04f, yy, z1 - .04f), new(x + .04f, yy + 1, z1 + .04f)); }
-                    for (var z = z0; z <= z1; z += 3) { s.Box(pole, new(x0 - .04f, yy, z - .04f), new(x0 + .04f, yy + 1, z + .04f)); s.Box(pole, new(x1 - .04f, yy, z - .04f), new(x1 + .04f, yy + 1, z + .04f)); }
-                    s.Box(pole, new(x0, yy + .95f, z0 - .04f), new(x1, yy + 1.03f, z0 + .04f)); s.Box(pole, new(x0, yy + .95f, z1 - .04f), new(x1, yy + 1.03f, z1 + .04f));
-                    s.Box(pole, new(x0 - .04f, yy + .95f, z0), new(x0 + .04f, yy + 1.03f, z1)); s.Box(pole, new(x1 - .04f, yy + .95f, z0), new(x1 + .04f, yy + 1.03f, z1));
+                    for (var x = x0; x <= x1; x += 3) { fine.Box(pole, new(x - .04f, yy, z0 - .04f), new(x + .04f, yy + 1, z0 + .04f)); fine.Box(pole, new(x - .04f, yy, z1 - .04f), new(x + .04f, yy + 1, z1 + .04f)); }
+                    for (var z = z0; z <= z1; z += 3) { fine.Box(pole, new(x0 - .04f, yy, z - .04f), new(x0 + .04f, yy + 1, z + .04f)); fine.Box(pole, new(x1 - .04f, yy, z - .04f), new(x1 + .04f, yy + 1, z + .04f)); }
+                    fine.Box(pole, new(x0, yy + .95f, z0 - .04f), new(x1, yy + 1.03f, z0 + .04f)); fine.Box(pole, new(x0, yy + .95f, z1 - .04f), new(x1, yy + 1.03f, z1 + .04f));
+                    fine.Box(pole, new(x0 - .04f, yy + .95f, z0), new(x0 + .04f, yy + 1.03f, z1)); fine.Box(pole, new(x1 - .04f, yy + .95f, z0), new(x1 + .04f, yy + 1.03f, z1));
                 }
                 if (h > 60) // antenna with crossbars and a warning light
                 {
@@ -261,13 +263,13 @@ namespace PMW
             Wall(r, first, breakY, true);
             Ledge(r, first - .2f, .3f, .32f, 1); // fascia over the shopfronts
             var step = home || name == "f_stone" ? 7f : 10.5f;
-            for (var yy = first + step; yy < breakY - 2.5f; yy += step) Ledge(r, yy, .15f, .2f, .86f); // string courses
+            for (var yy = first + step; yy < breakY - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(r.xMin - .15f, yy, r.yMin - .15f), new Vector3(r.xMax + .15f, yy + .2f, r.yMax + .15f), .25f, true, Shade(.86f)); // string courses
             if (tiered)
             {
                 Ledge(r, breakY - .55f, .48f, .42f, .95f); Ledge(r, breakY - .14f, .28f, .28f, 1); // stepped cornice at the setback
                 Roof(r, breakY, true);
                 Wall(upper, breakY, top, false);
-                for (var yy = breakY + step; yy < top - 2.5f; yy += step) Ledge(upper, yy, .15f, .2f, .86f);
+                for (var yy = breakY + step; yy < top - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(upper.xMin - .15f, yy, upper.yMin - .15f), new Vector3(upper.xMax + .15f, yy + .2f, upper.yMax + .15f), .25f, true, Shade(.86f));
             }
             var crown = tiered ? upper : r;
             Ledge(crown, top - .62f, .52f, .44f, .95f); Ledge(crown, top - .18f, .3f, .3f, 1); // main cornice
