@@ -50,6 +50,7 @@ def build(id_):
     for x in o:    # a circle through the top of each dark opening
         m_ = l == l[x][a[x]][0] if False else None; cols = np.arange(x[1].start, x[1].stop); lab_ = np.bincount(l[x][l[x] > 0]).argmax(); tp = np.array([np.argmax(l[:, i_] == lab_) for i_ in cols]); q_ = np.c_[L / 2 - cols / c.shape[1] * L, (1 - tp / c.shape[0]) * H]; q_ = q_[q_[:, 1] > .30 * H]; w_ = np.ones(len(q_))
         for _ in range(15): S_ = np.c_[2 * q_, np.ones(len(q_))] * w_[:, None]; sol = np.linalg.lstsq(S_, (q_ ** 2).sum(1) * w_, rcond=None)[0]; r = float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 1e-6))); w_ = 1 / (1 + (np.abs(np.hypot(*(q_ - sol[:2]).T) - r) / .015) ** 2)
+        if r > .112 * L: sol[1], r = sol[1] + r - .092 * L, .092 * L    # too little of the rim was drawn to trust its curve
         A.append((float(sol[0]), float(sol[1]), r))
     assert A[0][0] - A[1][0] > L * .45 and all(.28 < a_[2] < .56 for a_ in A), f'arches misread {A}'
     m0, m1, wb_, hb, wg = C['mirror']; isM = lambda c, n: (c[:, 2] < Z(m0) + .03) & (c[:, 2] > Z(m1) - .03) & ((c[:, 0] > wb_ * W + .012) & (c[:, 1] > (hb - .12) * H) | (c[:, 0] > wg * W) & (c[:, 1] > hb * H))
