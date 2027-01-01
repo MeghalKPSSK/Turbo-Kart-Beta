@@ -75,7 +75,8 @@ namespace PMW
         public static string Far(float metres) => Miles == 1 ? (metres < 400 ? $"{Mathf.RoundToInt(metres * 1.09361f / 10) * 10} YD" : $"{metres / 1609.34f:0.0} MI") : metres < 1000 ? $"{Mathf.RoundToInt(metres / 10) * 10} M" : $"{metres / 1000:0.0} KM";
         public static float Back => new[] { .8f, 1, 1.35f }[Mathf.Clamp(Camera, 0, 2)]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];
         // Sharpness: Balanced is native resolution, Best supersamples a little; below native, FSR upscaling (with its sharpening pass) replaces the soft bilinear upscale. MSAA 4x on Balanced/Best keeps paint/glass edges crisp without SMAA having to blur them.
-        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = new[] { .8f, 1, 1.1f }[q]; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.upscalingFilter = UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
+        public static float Scale => new[] { .8f, 1, 1 }[Mathf.Clamp(Quality, 0, 2)];
+        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.upscalingFilter = UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
     }
 
     public enum ControlAction

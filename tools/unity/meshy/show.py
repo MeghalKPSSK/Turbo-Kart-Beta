@@ -1,5 +1,5 @@
 """Pictures of a car as the game holds it, with the chosen parts on. show.py out id [name=choice ...] [explode]"""
-import sys; sys.path.insert(0,'/home/claude/mw/tools/unity/meshy'); from car import *; from mathutils import Vector
+import sys, os; sys.path.insert(0,'/home/claude/mw/tools/unity/meshy'); from car import *; from mathutils import Vector
 out,id_=sys.argv[1:3]; opt=dict(a.split('=') for a in sys.argv[3:] if '=' in a); boom=.35 if 'explode' in sys.argv else 0
 bpy.ops.wm.read_factory_settings(use_empty=True); s=bpy.context.scene; paint=V([float(x) for x in opt.get('paint','.17,.012,.36').split(',')]); white=V([.80,.80,.78])
 M={}
@@ -14,7 +14,7 @@ def mat(k,d):
 def skin(k):
     if 'skin' in M: return M['skin']
     from PIL import Image as I; a=np.asarray(I.open(RES/f'Textures/{k}.png')).astype(float)/255; g=np.asarray(I.open(RES/f'Textures/{k}_glow.png')).astype(float)/255; st=lambda x:np.clip((x-.35)/.3,0,1)[...,None]; P=V([float(x) for x in opt.get('paint','.02,.10,.5').split(',')]); P2=V([float(x) for x in opt.get('second','.8,.8,.78').split(',')]); r,gr,b=a[...,0],a[...,1],a[...,2]; col=st(r)*np.where((b>.5)[...,None],P2,P)+(1-st(r))*((1-st(gr))*(b[...,None]**2.2)+st(gr)*.004); em=g[...,[1]]*V([1,.95,.85])+g[...,[0]]*V([1,.03,.02]); M['skin']=m=bpy.data.materials.new('skin'); m.use_nodes=True; nt=m.node_tree; B=nt.nodes['Principled BSDF']; B.inputs['Coat Weight'].default_value=1; B.inputs['Coat Roughness'].default_value=.02; B.inputs['Roughness'].default_value=.28; B.inputs['Metallic'].default_value=.1; B.inputs['Emission Strength'].default_value=2
-    for nm_,arr,sock in (('c',col,'Base Color'),('e',em,'Emission Color')): I.fromarray((np.clip(arr,0,1)**(1/2.2)*255).astype(np.uint8)).save(f'/tmp/ns/_{nm_}.png'); im=bpy.data.images.load(f'/tmp/ns/_{nm_}.png',check_existing=False); tx=nt.nodes.new('ShaderNodeTexImage'); tx.image=im; nt.links.new(tx.outputs[0],B.inputs[sock])
+    for nm_,arr,sock in (('c',col,'Base Color'),('e',em,'Emission Color')): I.fromarray((np.clip(arr,0,1)**(1/2.2)*255).astype(np.uint8)).save(f'/tmp/ns/_{nm_}{os.getpid()}.png'); im=bpy.data.images.load(f'/tmp/ns/_{nm_}{os.getpid()}.png',check_existing=False); tx=nt.nodes.new('ShaderNodeTexImage'); tx.image=im; nt.links.new(tx.outputs[0],B.inputs[sock])
     return m
 names=list(SW); flow={'hood_':(0,1,.4),'front':(0,0,2),'rear':(0,0,-2),'Door_R':(2,0,0),'Door_L':(-2,0,0),'Boot':(0,1.6,-.5),'wing':(0,2,-.8),'skirt':(0,-.6,0),'Mirror_R':(1,.8,.4),'Mirror_L':(-1,.8,.4),'exh':(0,0,-3)}
 def put(l,want):
@@ -32,9 +32,9 @@ def put(l,want):
 put(old(id_)[1],lambda n:n not in opt.get('off','').split(',')); fit=dict(front='stock',hood='',skirt='stock',rear='stock',wing='stock',exh='stock'); fit.update({k:v for k,v in opt.items() if k in('front','hood','skirt','rear','wing','exh','roof','arch')}); put(old('kit_'+id_)[1],lambda n:n in [f'{a}_{b}' for a,b in fit.items()] and n not in opt.get('off','').split(','))
 w=bpy.data.worlds.new('w'); s.world=w; w.use_nodes=True; e=w.node_tree.nodes.new('ShaderNodeTexEnvironment'); e.image=bpy.data.images.load('/home/claude/mw/public/sky/day_1k.hdr'); w.node_tree.links.new(e.outputs[0],w.node_tree.nodes['Background'].inputs[0])
 bpy.ops.mesh.primitive_plane_add(size=80); g=bpy.data.materials.new('g'); g.use_nodes=True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=(.1,.1,.11,1); bpy.context.object.data.materials.append(g)
-c=bpy.data.objects.new('c',bpy.data.cameras.new('c')); s.collection.objects.link(c); s.camera=c; c.data.lens=50; s.render.engine='CYCLES'; s.cycles.samples=24; s.cycles.use_denoising=True; s.render.resolution_x,s.render.resolution_y=1100,640
+c=bpy.data.objects.new('c',bpy.data.cameras.new('c')); s.collection.objects.link(c); s.camera=c; c.data.lens=50; s.render.engine='CYCLES'; s.cycles.samples=24; s.cycles.use_denoising=True; s.render.resolution_x,s.render.resolution_y=(700,407) if 'small' in sys.argv else (1100,640)
 from PIL import Image; ims=[]
-s.cycles.samples=24
-for i,(x,y,z) in enumerate([(3.0,3.4,1.7),(3.4,-1.0,1.3),(2.2,-4.2,1.6),(1.2,4.6,2.6)] if 'close' in sys.argv else [(3.9,5.2,1.5),(3.9,-5.2,1.9)]+([(6.6,.3,.9),(-.5,6.3,.9)] if 'four' in sys.argv else [])):
-    f=1.45 if boom else 1; c.location=(x*f,y*f,z*f); c.rotation_euler=(Vector((0,0,.55))-c.location).to_track_quat('-Z','Y').to_euler(); s.render.filepath=f'/tmp/ns/_s{i}.png'; bpy.ops.render.render(write_still=True); ims.append(Image.open(f'/tmp/ns/_s{i}.png').convert('RGB'))
+s.cycles.samples=10 if 'small' in sys.argv else 24
+for i,(x,y,z) in enumerate([(3.0,3.4,1.7),(3.4,-1.0,1.3),(2.2,-4.2,1.6),(1.2,4.6,2.6)] if 'close' in sys.argv else [(1.5,-4.6,.75)] if 'rearview' in sys.argv else [(3.9,5.2,1.5),(3.9,-5.2,1.9)]+([(6.6,.3,.9),(-.5,6.3,.9)] if 'four' in sys.argv else [])):
+    f=1.45 if boom else 1; c.location=(x*f,y*f,z*f); c.rotation_euler=(Vector((0,0,.55))-c.location).to_track_quat('-Z','Y').to_euler(); s.render.filepath=f'/tmp/ns/_s{os.getpid()}_{i}.png'; bpy.ops.render.render(write_still=True); ims.append(Image.open(f'/tmp/ns/_s{os.getpid()}_{i}.png').convert('RGB'))
 o=Image.new('RGB',(2200,640*((len(ims)+1)//2))); [o.paste(q,((i%2)*1100,i//2*640)) for i,q in enumerate(ims)]; o.save(out,quality=90)
