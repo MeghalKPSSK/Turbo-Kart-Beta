@@ -49,7 +49,7 @@ def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None,
         if b.sum() > .30 * a.sum() and a.sum() > 0: a[:] = b
     size = pos[:, 1] / hv[:, 1].max(); tail *= (size > .34); led *= (reachP < .5) * (size > low); tail *= (reachP < .5)
     if drawn:   # lamps given as exact outlines (view, outline in metres, 4 head or 5 tail) instead of read from the texture
-        from shapely import points, distance, contains_xy; from shapely.geometry import Polygon; ends = np.abs(pos[:, 2]) > hv[:, 2].max() * .74; led, tail = np.zeros(len(pos)), np.zeros(len(pos))
+        from shapely import points, distance, contains_xy; from shapely.geometry import Polygon; ends = np.abs(pos[:, 2]) > hv[:, 2].max() * .62; led, tail = np.zeros(len(pos)), np.zeros(len(pos))
         for view, out, k in drawn:
             o = Polygon(out); q = np.abs(pos[:, 0]), pos[:, 1]; on = ends & (pos[:, 2] * (1 if view == 'front' else -1) > 0) & (nor[:, 2] * (1 if view == 'front' else -1) > .1); e = distance(o.exterior, points(*q)) * np.where(contains_xy(o, *q), 1, -1); a = led if k == 4 else tail; a[:] = np.maximum(a, on * np.clip(.5 + e / .004, 0, 1)); rim = on & (e > -.012) & (e < .002); paint[rim] = 0; glass[rim] = 0
     lamp = np.maximum(led, tail); paint = paint * (1 - lamp); glass = glass * (1 - lamp); dark = np.clip(g * .45, .05, .42); R = paint; G = glass; B = np.where(two, paint, 0) * 1. + (1 - paint) * (1 - glass) * dark; B = B * (1 - lamp) + led * .92 + tail * .47; gr, gg = tail, led

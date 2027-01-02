@@ -4,7 +4,7 @@ namespace PMW
     /// The workshop: concrete, strip lights, tools and a roller door, put up round the car wherever it stands and seen only from the garage page.
     public static class Room
     {
-        public const int Layer = 11; static GameObject room; static bool on; static Color sky, mid, ground; static bool fog; static float sun;
+        public const int Layer = 11; static GameObject room, arjun; static bool on; static Color sky, mid, ground; static bool fog; static float sun;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { room = null; on = false; }
         static void Build()
         {
@@ -20,15 +20,19 @@ namespace PMW
             // Neon, and the two posts of a lift.
             s.Box(pink, new(W - .06f, 2.75f, -6.2f), new(W - .02f, 2.80f, -1.2f)); s.Box(pink, new(W - .06f, 1.65f, -6.2f), new(W - .02f, 1.70f, -1.2f)); s.Box(acid, new(-W + .02f, 3.1f, -6.2f), new(-W + .06f, 3.15f, .8f)); foreach (var x in new[] { -3.1f, 3.1f }) { s.Box(yellow, new(x - .16f, 0, -.2f), new(x + .16f, 3.3f, .14f)); s.Box(black, new(x - .30f, 0, -.42f), new(x + .30f, .03f, .36f)); s.Box(black, new(x - .12f, .5f, .14f), new(x + .12f, 3.1f, .17f)); } s.Box(black, new(-3.26f, 3.3f, -.2f), new(3.26f, 3.48f, .14f)); foreach (var x in new[] { -1.62f, 1.62f }) s.Box(yellow, new(x - .04f, .001f, -3.2f), new(x + .04f, .004f, 3.2f));
             var g = s.Build("walls", room.transform, false); g.layer = Layer; var sign = new GameObject("sign", typeof(RectTransform)) { layer = Layer }; sign.transform.SetParent(room.transform, false); sign.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace; var r = (RectTransform)sign.transform; r.sizeDelta = new(1000, 640); r.localScale = Vector3.one * .0030f; r.localPosition = new(0, 2.45f, L - .05f); var art = Ui.Fill(r, "logo").gameObject.AddComponent<UnityEngine.UI.RawImage>(); art.texture = Resources.Load<Texture2D>("Title/logo"); art.gameObject.layer = Layer;
+            // Arjun, on his feet by the front wheel, looking at what he drives.
+            if (Art.Has("stand_arjun")) { arjun = new GameObject("Arjun"); arjun.transform.SetParent(room.transform, false); arjun.transform.localPosition = new(-2.05f, 0, 2.75f); arjun.transform.localRotation = Quaternion.Euler(0, 62, 0); foreach (var q in Art.Load("stand_arjun").parts) { var o = new GameObject(q.name) { layer = Layer }; o.transform.SetParent(arjun.transform, false); o.AddComponent<MeshFilter>().sharedMesh = q.mesh; o.AddComponent<MeshRenderer>().sharedMaterials = q.materials; } arjun.AddComponent<Breath>(); }
             void Lamp(Vector3 at, Color c, float power, float range, bool shadow = false, float angle = 0) { var l = new GameObject("lamp").AddComponent<Light>(); l.transform.SetParent(room.transform, false); l.transform.localPosition = at; l.type = angle > 0 ? LightType.Spot : LightType.Point; if (angle > 0) { l.spotAngle = angle; l.innerSpotAngle = angle * .55f; l.transform.localRotation = Quaternion.LookRotation(new Vector3(0, .5f, 0) - at); } l.color = c; l.intensity = power; l.range = range; l.shadows = shadow ? LightShadows.Soft : LightShadows.None; l.cullingMask = 1 << 8 | 1 << Layer; }
             Lamp(new(2.5f, 3.4f, 2.6f), new(.95f, .97f, 1), 62, 13, true, 112); Lamp(new(-2.6f, 3.4f, -2.4f), new(1, .96f, .9f), 46, 13, false, 112); Lamp(new(-2.6f, 3.3f, 4.6f), new(.9f, .95f, 1), 26, 11, false, 115); Lamp(new(2.6f, 3.3f, -4.8f), new(1, .95f, .88f), 22, 11, false, 115); Lamp(new(5.9f, 2.2f, -3.6f), new(1, .15f, .5f), 9, 8); Lamp(new(-5.9f, 2.7f, -2.6f), new(1, .92f, .3f), 5, 7); Lamp(new(0, 2.6f, 6.9f), new(1, .9f, .8f), 4, 6);
         }
         /// Up with the walls, off with the sun. The floor is laid to the slope the car was left on, so all four tyres stand on it.
         public static void Show(bool show, Transform car = null)
         {
-            if (show) { if (!room) Build(); room.SetActive(true); room.transform.SetPositionAndRotation(car.position, car.rotation); }
+            if (show) { if (!room) Build(); room.SetActive(true); if (arjun) arjun.SetActive(!car.TryGetComponent<Vehicle>(out var ride) || !ride.spec.bike); room.transform.SetPositionAndRotation(car.position, car.rotation); }
             if (show == on) return; on = show; var g = Game.I; if (show) { sky = RenderSettings.ambientSkyColor; mid = RenderSettings.ambientEquatorColor; ground = RenderSettings.ambientGroundColor; fog = RenderSettings.fog; sun = g.sun.intensity; RenderSettings.ambientSkyColor = new Color(.13f, .135f, .16f); RenderSettings.ambientEquatorColor = new Color(.10f, .10f, .115f); RenderSettings.ambientGroundColor = new Color(.06f, .06f, .065f); RenderSettings.fog = false; g.sun.intensity = 0; g.sun.enabled = false; }
             else { if (room) room.SetActive(false); RenderSettings.ambientSkyColor = sky; RenderSettings.ambientEquatorColor = mid; RenderSettings.ambientGroundColor = ground; RenderSettings.fog = fog; if (g && g.sun) { g.sun.enabled = true; g.sun.intensity = sun; } }
         }
     }
+    /// Standing still is never quite still: the weight shifts and the chest rises.
+    public class Breath : MonoBehaviour { Quaternion was; void Start() => was = transform.localRotation; void Update() { var t = Time.unscaledTime; transform.localScale = new Vector3(1, 1 + .0022f * Mathf.Sin(t * 1.5f), 1 + .006f * Mathf.Sin(t * 1.5f)); transform.localRotation = was * Quaternion.Euler(0, 2.2f * Mathf.Sin(t * .31f), .5f * Mathf.Sin(t * .47f)); } }
 }
