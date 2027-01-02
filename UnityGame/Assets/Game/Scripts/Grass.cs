@@ -37,7 +37,7 @@ namespace PMW
                 if (!ridge && k % 3 != 1) { var kind = edge < .30f ? 3 : deep > .30f || y < 3.4f ? 0 : Mathf.PerlinNoise(x * .043f + 11, z * .043f + 70) + (luck - .5f) * .16f > .57f ? 2 : 1; var w = Mathf.Lerp(.55f, .95f, Mathf.Clamp01(tall * 1.8f)) * (.85f + luck * .4f); e.Add(Matrix4x4.TRS(new Vector3(x, y - .03f, z), Quaternion.Euler(0, (h >> 5 & 255) * 1.41f, 0), new Vector3(w, Mathf.Max(.20f, tall * (kind == 3 ? 1.5f : 1.22f)) * (.85f + (h >> 3 & 31) / 31f * .3f), w * (1 + kind * .01f)))); }
             }
             if (beds.TryGetValue((cx, cz), out var bed)) { var k = 0; foreach (var p in bed) { var h = Hash(cx, k++, cz); Add(b, p, h, .35f, .16f + (h >> 20 & 31) / 31f * .16f); } }
-            List<Matrix4x4> half = new(); for (var q = 0; q < a.Count; q += 2) half.Add(a[q]); return new Patch { wild = a.Count > 0 ? a.ToArray() : null, some = half.Count > 0 ? half.ToArray() : null, cards = e.Count > 0 ? e.ToArray() : null, lawn = b.Count > 0 ? b.ToArray() : null, low = low, high = high };
+            List<Matrix4x4> fewer = new(); for (var q = 0; q < a.Count; q += 2) fewer.Add(a[q]); return new Patch { wild = a.Count > 0 ? a.ToArray() : null, some = fewer.Count > 0 ? fewer.ToArray() : null, cards = e.Count > 0 ? e.ToArray() : null, lawn = b.Count > 0 ? b.ToArray() : null, low = low, high = high };
         }
         void LateUpdate()
         {
