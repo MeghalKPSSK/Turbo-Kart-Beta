@@ -332,7 +332,7 @@ namespace PMW
             {
                 var len = Vector2.Distance(a, b); var d = (b - a) / len; var k = 0; for (var t = 9f; t < len - 7; t += 13, k++)
                 {
-                    var p = a + d * t + inn * 1.1f; if (k % 3 == 0) LampPost(f, p, -inn); else if (k % 3 == 1) trees.Add(On(p.x + inn.x * .3f, p.y + inn.y * .3f, Kerb)); else if (R(2) == 0) { Breakables.Bin(On(p.x, p.y, Kerb)); }
+                    var p = a + d * t + inn * 1.1f; var bin = k % 3 == 2 && R(2) == 0; if (k % 2 == 0) LampPost(f, p, -inn); else if (bin) Breakables.Bin(On(p.x, p.y, Kerb)); else trees.Add(On(p.x + inn.x * .3f, p.y + inn.y * .3f, Kerb));
                     if (k % 4 == 2) for (var c = 0; c < 3; c++) { var v = a + d * (t + 6.5f) + inn * (1.0f + c * 1.5f); var at = On(v.x, v.y, Kerb); if (c == 1) { f.Box(kerb, at - new Vector3(.34f, .2f, .34f), at + new Vector3(.34f, .6f, .34f), .5f); Stuff(); Ball(f, leaf, at + Vector3.up * .7f, .4f, .46f, Color.white); } else Cyl(f, at, .09f, at.y - .2f, at.y + .95f, pole, Color.white, false); Solid(root, at + Vector3.up * .5f, new(c == 1 ? .68f : .2f, 1.2f, c == 1 ? .68f : .2f)); }
                 }
             }
