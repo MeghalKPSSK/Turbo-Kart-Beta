@@ -9,7 +9,7 @@ namespace PMW
         static Music I; Set now, old; string wanted = ""; float wantedFor, rest; AudioLowPassFilter cover; bool rolling; readonly float[] to = new float[3];
         public static string Playing => I && I.now != null ? I.now.name : "";
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => I = null;
-        public static void Begin() { var g = new GameObject("Music"); I = g.AddComponent<Music>(); I.cover = g.AddComponent<AudioLowPassFilter>(); I.cover.cutoffFrequency = 22000; }
+        public static void Begin() { var g = new GameObject("Music"); I = g.AddComponent<Music>(); g.AddComponent<AudioSource>().playOnAwake = false; /* the filter will not go on without one */ I.cover = g.AddComponent<AudioLowPassFilter>(); I.cover.cutoffFrequency = 22000; }
 
         Set Load(string name)
         {

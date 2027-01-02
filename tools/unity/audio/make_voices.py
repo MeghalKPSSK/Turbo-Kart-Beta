@@ -21,6 +21,6 @@ for k, (w, s) in lines.items():
     if out.exists() or not CAST[w] or not re.search('[a-z]{2}', s, re.I): continue
     sid, sp, pi, fx = CAST[w]; a = t.generate(re.sub(r'\bVLIFT\b', 'V Lift', s.replace('Amma', 'Ummah').replace('Appa', 'Uppah').replace('Bhai', 'Bye')).replace('...', ', '), sid=sid, speed=sp / pi); x = np.array(a.samples)
     with wave.open('/tmp/v.wav', 'wb') as f: f.setparams((1, 2, a.sample_rate, 0, 'NONE', '')); f.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', '/tmp/v.wav', '-af', f'asetrate={int(a.sample_rate * pi)},aresample=32000,{FX[fx]}loudnorm=I=-16:TP=-1.5', '-ar', '32000', '-ac', '1', '-c:a', 'libvorbis', '-q:a', '4', str(out)], check=True); n += 1
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', '/tmp/v.wav', '-af', f'asetrate={int(a.sample_rate * pi)},aresample=32000,{FX[fx]}loudnorm=I=-16:TP=-1.5,apad=pad_dur=0.6', '-ar', '32000', '-ac', '1', '-c:a', 'libvorbis', '-q:a', '4', str(out)], check=True); n += 1
     if n % 20 == 0: print(n, flush=True)
 print(len(lines), 'lines,', n, 'new,', sum(f.stat().st_size for f in O.glob('*.ogg')) // 1024, 'KB')

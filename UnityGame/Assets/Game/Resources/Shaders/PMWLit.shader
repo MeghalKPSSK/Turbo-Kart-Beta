@@ -99,6 +99,18 @@ Shader "PMW/Lit"
                 return half4(c + s.emission, 1);
             }
             float hash21(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            // A room behind each window: follow the eye through the glass to the wall, floor or ceiling it lands on. Nothing is built; it only looks it.
+            float3 room(V i, float3 n, float2 at, float2 cell, float h1, float h2, out float lampless)
+            {
+                float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; float3 U = (dp1 * d2.y - dp2 * d1.y) / (abs(det) < 1e-12 ? 1e-12 : det); float3 T = U / max(length(U), 1e-6);
+                float3 e = -GetWorldSpaceNormalizeViewDir(i.ws); float3 r = float3(dot(e, T), e.y, max(-dot(e, n), .06)); float deep = .9 + h1 * .9; float3 o = float3(at, 0), t = float3(((r.x > 0 ? 1.0 : 0.0) - o.x) / (abs(r.x) < 1e-4 ? 1e-4 : r.x), ((r.y > 0 ? 1.0 : 0.0) - o.y) / (abs(r.y) < 1e-4 ? 1e-4 : r.y), deep / r.z); float d = min(t.x, min(t.y, t.z)); float3 q = o + r * d; float back = q.z / deep;
+                float3 paint = lerp(float3(.62, .55, .45), lerp(float3(.45, .55, .58), float3(.60, .42, .32), step(.6, h2)), step(.35, h2)); float3 c;
+                if (d == t.y) { c = r.y > 0 ? float3(.72, .71, .68) : lerp(float3(.26, .17, .10), float3(.30, .30, .32), step(.5, h1)) * (frac(q.x * 7) < .05 ? .7 : 1); if (r.y > 0 && length(float2(q.x - .5, (q.z - deep * .5) * 1.2)) < .13) c = 2.2; }
+                else if (d == t.x) c = paint * .78 * (abs(back - .5) < .17 && q.y > .25 && q.y < .72 ? .45 : 1);
+                else { c = paint; float2 w = float2(q.x, q.y); float s = frac(h1 * 7); if (abs(w.x - .28 - s * .4) < .13 && w.y > .46 && w.y < .70) c = lerp(float3(.25, .10, .08), float3(.10, .20, .28), frac(h2 * 5)) * 1.3;   /* a picture */
+                    if (w.y < .30 + .10 * step(.5, s) && abs(w.x - .62 + s * .3) < .24) c = lerp(float3(.12, .08, .06), float3(.20, .22, .26), frac(h1 * 3)) * (w.y > .27 ? 1.3 : 1); if (w.x > .84 - s * .08 && w.y < .62) c = float3(.07, .05, .045); }   /* a sofa, a cupboard */
+                lampless = lerp(1, .22, saturate(back)) ; return c;
+            }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); clipped(i);
@@ -181,7 +193,9 @@ Shader "PMW/Lit"
                             float fy = frac(i.uv.y * 8);
                             s.albedo *= 1 - .3 * smoothstep(.18, .02, fy) * (1 - win);                  // shadow line under each floor slab
                             s.albedo *= 1 - .16 * smoothstep(.72, .96, hash21(float2(cell.x, floor(i.uv.y * 2)))) * smoothstep(.55, 0, fy) * (1 - win);   // grime streaks down the wall
-                            glowK = lerp(.3, 1.8, h2) * step(.18, h1);                                  // at night some windows lit bright, some dark
+                            float seen = win * smoothstep(.17, .07, dot(m.rgb, float3(.3, .5, .2))) * saturate((130 - distance(i.ws, _WorldSpaceCameraPos)) / 40);
+                            [branch] if (seen > .01) { float dim; float3 rm = room(i, normalize(i.n), frac(i.uv * 8), cell, h1, h2, dim); float lit = step(.30, h1) * (1 - day) * (.5 + h2); s.albedo = lerp(s.albedo, rm * .05, seen); s.emission += seen * (1 - fres) * rm * (day * dim * .20 * (_MainLightColor.rgb * .35 + .1) + float3(1, .72, .42) * lit * .55); glowK *= 1 - .8 * seen; }
+                            glowK *= lerp(.3, 1.8, h2) * step(.18, h1);                                  // at night some windows lit bright, some dark
                         }
                     }
                     s.emission += SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.uv).rgb * _Emit.rgb * _Emit.a * glowK + (_Emit.a < 0 ? -_Emit.a * _Emit.rgb : 0);
