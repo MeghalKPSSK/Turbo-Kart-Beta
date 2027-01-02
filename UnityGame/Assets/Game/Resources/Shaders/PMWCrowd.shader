@@ -10,10 +10,10 @@ Shader "PMW/Crowd"
         #pragma multi_compile_instancing
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-        float4 _Hip, _Knee, _Shoulder, _Elbow; float4 _Dyes[40];
+        float4 _Hip, _Knee, _Shoulder, _Elbow; float _Tone; TEXTURE2D(_Sheet); SAMPLER(sampler_Sheet); float4 _Dyes[40];
         UNITY_INSTANCING_BUFFER_START(Who) UNITY_DEFINE_INSTANCED_PROP(float4, _Pose) UNITY_DEFINE_INSTANCED_PROP(float4, _Dress) UNITY_INSTANCING_BUFFER_END(Who)
-        struct A { float4 p : POSITION; float3 n : NORMAL; float2 a : TEXCOORD0; float2 b : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
-        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float3 os : TEXCOORD2; nointerpolation float3 dye : TEXCOORD3; float fog : TEXCOORD4; nointerpolation float part : TEXCOORD5; };
+        struct A { float4 p : POSITION; float3 n : NORMAL; float2 a : TEXCOORD0; float2 b : TEXCOORD1; float2 t : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float3 os : TEXCOORD2; nointerpolation float3 dye : TEXCOORD3; float fog : TEXCOORD4; nointerpolation float part : TEXCOORD5; float3 uv : TEXCOORD6; };
         // Turns a point about a joint, forwards for a positive angle. The normal goes with it.
         void hinge(inout float3 p, inout float3 n, float3 j, float a) { float s, c; sincos(a, s, c); float y = p.y - j.y, z = p.z - j.z; p.y = j.y + y * c + z * s; p.z = j.z + z * c - y * s; float2 m = n.yz; n.y = m.x * c + m.y * s; n.z = m.y * c - m.x * s; }
         V vert(A i)
@@ -34,7 +34,7 @@ Shader "PMW/Crowd"
             if (k > .75) { float up = saturate((k - .75) * 4); sh = lerp(sh, (1.5 + .5 * sin(ph * 1.3 + arm * 2)) * abs(arm), up); el = lerp(el, .9, up); }      // arms up, getting clear
             { float top = smoothstep(_Shoulder.y + .05, _Shoulder.y + .13, p.y) * (1 - saturate(abs(arm) * 4)); float s2, c2; sincos(face * top, s2, c2); p.xz = float2(p.x * c2 + p.z * s2, p.z * c2 - p.x * s2); n.xz = float2(n.x * c2 + n.z * s2, n.z * c2 - n.x * s2); }
             hinge(p, n, _Knee.xyz, -bend * knee); hinge(p, n, _Hip.xyz, hip); hinge(p, n, _Elbow.xyz, el * elbow); hinge(p, n, _Shoulder.xyz, sh); p.y += drop; if (pose.x < .5) { float up = saturate((p.y - _Hip.y) * 2); p.z += up * (p.y - _Hip.y) * .16 * k; } p.x += sin(ph * (pose.x < .5 ? 1 : .5)) * .012 * saturate(p.y);
-            float dye = part < .5 ? dress.x : part < 1.5 ? dress.y : part < 2.5 ? dress.z : part < 3.5 ? 6 + fmod(dress.w, 3) : part < 4.5 ? 9 + fmod(dress.w, 5) : 14 + fmod(dress.w + dress.y, 22); o.dye = _Dyes[(int)(dye + .5)].rgb; o.part = part;
+            float dye_ = -1; o.uv = float3(i.t, frac(dress.w * .37 + dress.y * .21) < .72 ? 1 : 0); if (part > 5.5) dye_ = dress.y; float dye = part < .5 ? dress.x : part < 1.5 ? dress.y : part < 2.5 ? dress.z : part < 3.5 ? 6 + fmod(dress.w, 3) : part < 4.5 ? 9 + fmod(dress.w, 5) : 14 + fmod(dress.w + dress.y, 22); if (dye_ >= 0) dye = dye_; o.dye = _Dyes[(int)(dye + .5)].rgb; o.part = part;
             o.ws = TransformObjectToWorld(p); o.n = TransformObjectToWorldNormal(n); o.cs = TransformWorldToHClip(o.ws); o.fog = ComputeFogFactor(o.cs.z); return o;
         }
         ENDHLSL
@@ -50,9 +50,9 @@ Shader "PMW/Crowd"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
-                float3 n = normalize(i.n); if (!front) n = -n; float3 a = i.dye, to = GetWorldSpaceNormalizeViewDir(i.ws); bool cloth = i.part > .5 && i.part < 2.5;
+                float3 n = normalize(i.n); if (!front) n = -n; float3 a = i.dye; if (i.part > 5.5) { float4 s = SAMPLE_TEXTURE2D(_Sheet, sampler_Sheet, i.uv.xy); a = lerp(s.rgb, i.dye * clamp(dot(s.rgb, .3333) / _Tone, .1, 1.6), s.a * i.uv.z); } float3 to = GetWorldSpaceNormalizeViewDir(i.ws); bool cloth = i.part > .5 && i.part < 2.5;
                 if (cloth) { float f = sin(i.os.y * 34 + sin(i.os.x * 21 + i.os.z * 17) * 2.2) * .5 + sin(i.os.x * 47 - i.os.y * 12 + i.os.z * 39) * .5; a *= 1 + f * .07; n = normalize(n + float3(f, f * .6, -f) * .07); if (i.part > 1.5) a *= lerp(.82, 1, saturate(i.os.y)); }     // folds
-                Light l = GetMainLight(TransformWorldToShadowCoord(i.ws)); float ndl = dot(n, l.direction); float3 c = a * (SampleSH(n) + l.color * l.shadowAttenuation * (cloth ? saturate(ndl * .85 + .15) : saturate(ndl))); if (i.part < .5) c += a * l.color * l.shadowAttenuation * (saturate((ndl + .4) / 1.4) - saturate(ndl)) * float3(.5, .2, .12);
+                Light l = GetMainLight(TransformWorldToShadowCoord(i.ws)); float ndl = dot(n, l.direction); float3 c = a * (SampleSH(n) + l.color * l.shadowAttenuation * (cloth ? saturate(ndl * .85 + .15) : saturate(ndl))); if (i.part < .5 || i.part > 5.5) c += a * (i.part > 5.5 ? .5 : 1) * l.color * l.shadowAttenuation * (saturate((ndl + .4) / 1.4) - saturate(ndl)) * float3(.5, .2, .12);
                 c += SampleSH(reflect(-to, n)) * pow(1 - saturate(dot(n, to)), 4) * .22;
                 #if defined(_ADDITIONAL_LIGHTS)
                 { InputData inputData = (InputData)0; inputData.positionWS = i.ws; inputData.normalWS = n; inputData.viewDirectionWS = to; inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, i.ws); c += a * q.color * (q.distanceAttenuation * saturate(dot(n, q.direction) * .9 + .1)); LIGHT_LOOP_END }

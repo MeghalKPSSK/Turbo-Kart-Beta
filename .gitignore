@@ -41,3 +41,4 @@ tools/unity/meshy/models/*_tex.glb
 tools/unity/meshy/models/t_*.glb
 tools/unity/meshy/models/b_*.glb
 tools/unity/people/heroes/*.glb
+tools/unity/people/folk/*.glb
