@@ -6,7 +6,7 @@ namespace PMW
     public class Perf : MonoBehaviour
     {
         const float Aim = 1 / 60f, Least = .72f; static readonly FrameTiming[] last = new FrameTiming[1]; float gpu, cpu, all, since, change; int n; public static float Cut = 1; public static bool Testing; bool sweeping;
-        public static void Begin(GameObject on) { Testing = false; if (!on.GetComponent<Perf>()) on.AddComponent<Perf>(); }
+        public static void Begin(GameObject on) { Testing = false; View = -1; if (!on.GetComponent<Perf>()) on.AddComponent<Perf>(); }
 #if UNITY_EDITOR
         ProfilerRecorder draws, passes, tris, shadow; static readonly string[] Watch = { "GC.Collect", "FixedBehaviourUpdate", "BehaviourUpdate", "LateBehaviourUpdate", "Physics.Simulate", "RenderPipelineManager.DoRenderLoop_Internal()", "Gfx.WaitForPresentOnGfxThread", "EditorLoop", "Camera.Render", "Mesh.CreateMesh", "Shader.CreateGPUProgram" }; readonly ProfilerRecorder[] watch = new ProfilerRecorder[Watch.Length]; float noted; float worst; readonly StringBuilder log = new();
         void OnEnable() { for (var i = 0; i < Watch.Length; i++) watch[i] = new ProfilerRecorder(Watch[i], 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.StartImmediately); draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"); passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count"); tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count"); shadow = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Shadow Casters Count"); }
