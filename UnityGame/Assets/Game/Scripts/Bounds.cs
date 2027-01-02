@@ -41,7 +41,7 @@ namespace PMW
                 if ((k - r.start) % 4 == 2 && Free(k) && Clear(a.x, a.z) > Walk_ - .15f && !Yard_(a.x, a.z, 4)) for (var c = 0; c < 4; c++) { var at = Edge(k, q * (w + 1.0f + c * 1.55f), .1f); Post(s, hard, at, Along(k), what, c == 1 || c == 2); }
             }
         }
-        void Hard_(Sheet hard, Vector3 a, Vector3 b, float half, float tall) { var f = b - a; f.y = 0; if (f.sqrMagnitude < .01f) return; f.Normalize(); var x = new Vector3(f.z, 0, -f.x) * half; a -= f * .12f; b += f * .12f; Vector3 d = Vector3.down * .7f, u = Vector3.up * tall; void Q(Vector3 p, Vector3 e) => hard.Quad(asphalt, p + d, p + u, e + u, e + d); Q(a + x, b + x); Q(b - x, a - x); Q(b + x, b - x); Q(a - x, a + x); hard.Quad(asphalt, a - x + u, b - x + u, b + x + u, a + x + u); }
+        void Hard_(Sheet hard, Vector3 a, Vector3 b, float half, float tall) { var f = b - a; f.y = 0; if (f.sqrMagnitude < .01f) return; f.Normalize(); tall += .8f;     /* a car that rears up as it hits still stays this side */ var x = new Vector3(f.z, 0, -f.x) * half; a -= f * .12f; b += f * .12f; Vector3 d = Vector3.down * .7f, u = Vector3.up * tall; void Q(Vector3 p, Vector3 e) => hard.Quad(asphalt, p + d, p + u, e + u, e + d); Q(a + x, b + x); Q(b - x, a - x); Q(b + x, b - x); Q(a - x, a + x); hard.Quad(asphalt, a - x + u, b - x + u, b + x + u, a + x + u); }
         void Post(Sheet s, Sheet hard, Vector3 p, Vector3 f, Quarter what, bool tub)
         {
             f.y = 0; f.Normalize(); var r = new Vector3(f.z, 0, -f.x) * .2f; Hard_(hard, p - r, p + r, .2f, 1.1f); if (tub && what is Quarter.Town or Quarter.Rich or Quarter.Hill) { Block(s, city.kerb, p, f, .34f, .34f, p.y - .2f, p.y + .62f); city.Bush(s, hedge, p + Vector3.up * .72f, .40f, .48f); return; }
@@ -89,6 +89,12 @@ namespace PMW
                     through++; say += $" THROUGH at {at} {speed * 3.6f:0} km/h slant {slant}: {off:0.0} m"; }
             }
             say = $"[ram] near {me}: {tries} hits at 43 to 270 km/h, {through} got through.{say}"; Debug.Log(say); System.IO.File.AppendAllText("Logs/flood.txt", say + "\n");
+        }
+        /// The same test at every road out of the middle of town, in the middle itself, and at the doors of the places you drive into.
+        public static System.Collections.IEnumerator Tour()
+        {
+            var car = Game.I.player; var go = new List<Vector3>(); foreach (var g in Gates) { var r = Roads[g.road]; go.Add(P[r.start + Mathf.Min(5, r.count - 1)]); } go.Add(City.On(City.I.rx[4], City.I.rz[3])); go.Add(City.On(City.I.rx[2], City.I.rz[5])); foreach (var kind in new[] { "garage", "safe", "cars", "police", "fuel", "mall", "port" }) { var p = World.Places.Find(q => q.kind == kind); if (p != null) go.Add(Spots.On(World.ToGame(new(p.x, p.y)))); }
+            foreach (var at in go) { car.Place(at + Vector3.up * .4f, car.transform.rotation); for (var k = 0; k < 220; k++) yield return null; var say = Both(car.transform.position, 130); Debug.Log(say); System.IO.File.AppendAllText("Logs/flood.txt", say + "\n"); } System.IO.File.AppendAllText("Logs/flood.txt", "tour done\n");
         }
         public static string Both(Vector3 from, int half) { var l = new List<GameObject>(); foreach (var c in I.GetComponentsInChildren<MeshCollider>()) if (c.name == "fence") l.Add(c.gameObject); foreach (var g in l) g.SetActive(false); Physics.SyncTransforms(); var a = Flood(from, half, "before"); foreach (var g in l) g.SetActive(true); Physics.SyncTransforms(); return a + "   WITH FENCES " + Flood(from, half, "after"); }
         public static string Flood(Vector3 from, int half, string tag)
