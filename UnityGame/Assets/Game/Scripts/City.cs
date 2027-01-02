@@ -2,7 +2,7 @@ using System.Collections.Generic; using UnityEngine;
 namespace PMW
 {
     /// The open city: a street grid over gentle hills, built block by block. Everything drivable follows Height().
-    public class City : MonoBehaviour
+    public partial class City : MonoBehaviour
     {
         public static City I; public const float Lane = 3.7f, Walk = 5.2f, Kerb = .15f; const float Bay = 1 / 28f;
         // Block sizes and road widths, west to east and south to north. Wide roads are avenues.
@@ -126,11 +126,12 @@ namespace PMW
             // Per-building tint (vertex colour, so no new materials): no two neighbours weather the same.
             var tint = new Color(R(.84f, 1.06f), R(.84f, 1.03f), R(.84f, 1.06f));
             if (glassy) tint = new Color(tint.r * .94f, tint.g * .99f, tint.b * 1.07f);
+            var stone = StoneOf(r, glassy); Color Stone(float k) => new(tint.r * stone.r * k, tint.g * stone.g * k, tint.b * stone.b * k, 1);
             Color Shade(float k) => new(tint.r * k, tint.g * k, tint.b * k, 1);
             int acLeft = 10, balLeft = home && h < 42 ? 6 : 0;
             void BoxAt(Vector2 c, Vector2 d, Vector2 o, float along, float outD, float y0, float y1, Material mat, Color tc = default)
             { var half = new Vector2(Mathf.Abs(d.x) * along + Mathf.Abs(o.x) * outD, Mathf.Abs(d.y) * along + Mathf.Abs(o.y) * outD) / 2; fine.Box(mat, new(c.x - half.x, y0, c.y - half.y), new(c.x + half.x, y1, c.y + half.y), .25f, true, tc); }
-            void Ledge(Rect rr, float yy, float o, float t, float k = .92f) => s.Box(glassy ? pole : trim, new Vector3(rr.xMin - o, yy, rr.yMin - o), new Vector3(rr.xMax + o, yy + t, rr.yMax + o), .25f, true, Shade(k));
+            void Ledge(Rect rr, float yy, float o, float t, float k = .92f) => s.Box(glassy ? pole : trim, new Vector3(rr.xMin - o, yy, rr.yMin - o), new Vector3(rr.xMax + o, yy + t, rr.yMax + o), .25f, true, Stone(k));
             // One wall: recessed shopfront with piers/awnings/signs at street level, then facade cells
             // carrying baked AO (dark at the foot, under the cornice, at the corners) and bay variation.
             void Side(Vector2 a, Vector2 b, float y0, float y1, bool ground, int detail)
@@ -140,13 +141,13 @@ namespace PMW
                 Vector3 Pt(float dist, float yy, float outD) { var q = At(dist, outD); return new(q.x, yy, q.y); }
                 if (ground)
                 {
-                    s.Quad(trim, Pt(0, y, .02f), Pt(0, street, .02f), Pt(len, street, .02f), Pt(len, y, .02f), new(0, y), new(0, street), new(len, street), new(len, y), Shade(.55f), Shade(.72f), Shade(.72f), Shade(.55f)); // plinth, contact-dark at the pavement
+                    s.Quad(trim, Pt(0, y, .02f), Pt(0, street, .02f), Pt(len, street, .02f), Pt(len, y, .02f), new(0, y), new(0, street), new(len, street), new(len, y), Stone(.55f), Stone(.72f), Stone(.72f), Stone(.55f)); // plinth, contact-dark at the pavement
                     s.Quad(shop, Pt(0, street, -.55f), Pt(0, first, -.55f), Pt(len, first, -.55f), Pt(len, street, -.55f), new(su, .004f), new(su, 1), new(su + len / 56, 1), new(su + len / 56, .004f), Shade(.82f), Shade(.95f), Shade(.95f), Shade(.82f)); // shop glass set back behind the piers
-                    s.Quad(trim, Pt(0, first, -.55f), Pt(0, first, .05f), Pt(len, first, .05f), Pt(len, first, -.55f), new(0, 0), new(0, .6f), new(len, .6f), new(len, 0), Shade(.5f), Shade(.5f), Shade(.5f), Shade(.5f)); // soffit over the recess
+                    s.Quad(trim, Pt(0, first, -.55f), Pt(0, first, .05f), Pt(len, first, .05f), Pt(len, first, -.55f), new(0, 0), new(0, .6f), new(len, .6f), new(len, 0), Stone(.5f), Stone(.5f), Stone(.5f), Stone(.5f)); // soffit over the recess
                     for (var dist = 0f; dist < len - .1f; dist += 7)
                     {
                         var seg = Mathf.Min(7f, len - dist);
-                        BoxAt(At(dist, -.1f), d, o, .8f, .75f, street, first, trim, Shade(.78f)); // pier between shops
+                        BoxAt(At(dist, -.1f), d, o, .8f, .75f, street, first, trim, Stone(.78f)); // pier between shops
                         BoxAt(At(dist + seg / 2, -.48f), d, o, .16f, .2f, street, first - 1.05f, pole); // mullion in front of the glass
                         if (detail == 2 && !glassy && R(10) < 6) // real sloped awning under the painted sign
                         {
@@ -157,7 +158,7 @@ namespace PMW
                         }
                         if (detail == 2 && R(10) < 3) BoxAt(At(dist + .5f, .8f), d, o, .14f, 1.5f, street + 2.75f, street + 4.35f, signs[R(signs.Length)]); // blade sign sticking out over the pavement
                     }
-                    BoxAt(At(len, -.1f), d, o, .8f, .75f, street, first, trim, Shade(.78f));
+                    BoxAt(At(len, -.1f), d, o, .8f, .75f, street, first, trim, Stone(.78f));
                 }
                 var ys = new List<float> { y0 }; if (ground && y1 > y0 + 3.4f) ys.Add(y0 + 3.2f);
                 for (var yy = y0 + 7; yy < y1 - 1.8f; yy += 7) ys.Add(yy);
@@ -187,7 +188,7 @@ namespace PMW
                         if (balLeft > 0 && detail > 0 && R(10) == 0) // balcony: slab and rails, real silhouette
                         {
                             balLeft--;
-                            BoxAt(At(dist, .58f), d, o, 2.7f, 1.16f, yy - .18f, yy, trim, Shade(.88f));
+                            BoxAt(At(dist, .58f), d, o, 2.7f, 1.16f, yy - .18f, yy, trim, Stone(.88f));
                             BoxAt(At(dist, 1.13f), d, o, 2.7f, .07f, yy, yy + .95f, pole);
                             BoxAt(At(dist - 1.32f, .58f), d, o, .07f, 1.16f, yy, yy + .95f, pole);
                             BoxAt(At(dist + 1.32f, .58f), d, o, .07f, 1.16f, yy, yy + .95f, pole);
@@ -197,7 +198,7 @@ namespace PMW
                             acLeft--; var g = R(.75f, 1.05f);
                             BoxAt(At(dist, .2f), d, o, .95f, .4f, yy + .32f, yy + 1.0f, metal, new Color(g, g, g * 1.02f, 1));
                             fine.Quad(dark, Pt(dist - .38f, yy + .4f, .41f), Pt(dist - .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .92f, .41f), Pt(dist + .38f, yy + .4f, .41f));
-                            fine.Quad(trim, Pt(dist - .26f, yy - .85f, .015f), Pt(dist - .26f, yy + .32f, .015f), Pt(dist + .26f, yy + .32f, .015f), Pt(dist + .26f, yy - .85f, .015f), new(0, 0), new(0, 1), new(1, 1), new(1, 0), Shade(.42f), Shade(.55f), Shade(.55f), Shade(.42f));
+                            fine.Quad(trim, Pt(dist - .26f, yy - .85f, .015f), Pt(dist - .26f, yy + .32f, .015f), Pt(dist + .26f, yy + .32f, .015f), Pt(dist + .26f, yy - .85f, .015f), new(0, 0), new(0, 1), new(1, 1), new(1, 0), Stone(.42f), Stone(.55f), Stone(.55f), Stone(.42f));
                         }
                     }
             }
@@ -208,14 +209,14 @@ namespace PMW
                 Side(new(rr.xMax, rr.yMin), new(rr.xMax, rr.yMax), y0, y1, ground, Detail(1));
                 Side(new(rr.xMax, rr.yMax), new(rr.xMin, rr.yMax), y0, y1, ground, Detail(2));
                 Side(new(rr.xMin, rr.yMax), new(rr.xMin, rr.yMin), y0, y1, ground, Detail(3));
-                foreach (var cx in new[] { rr.xMin, rr.xMax }) foreach (var cz in new[] { rr.yMin, rr.yMax }) s.Box(glassy ? pole : trim, new Vector3(cx - .24f, y0, cz - .24f), new Vector3(cx + .24f, y1, cz + .24f), .25f, true, Shade(.9f)); // corner pilasters
+                foreach (var cx in new[] { rr.xMin, rr.xMax }) foreach (var cz in new[] { rr.yMin, rr.yMax }) s.Box(glassy ? pole : trim, new Vector3(cx - .24f, y0, cz - .24f), new Vector3(cx + .24f, y1, cz + .24f), .25f, true, Stone(.9f)); // corner pilasters
             }
             void Roof(Rect rr, float yy, bool terrace)
             {
                 s.Quad(roof, new(rr.xMin, yy, rr.yMin), new(rr.xMin, yy, rr.yMax), new(rr.xMax, yy, rr.yMax), new(rr.xMax, yy, rr.yMin), new(0, 0), new(0, rr.height), new(rr.width, rr.height), new(rr.width, 0), Shade(.72f), Shade(.72f), Shade(.72f), Shade(.72f));
                 var ph = R(.85f, 1.45f); // parapet with a cap that catches the light
                 foreach (var q in new[] { Rect.MinMaxRect(rr.xMin, rr.yMin, rr.xMax, rr.yMin + .34f), Rect.MinMaxRect(rr.xMin, rr.yMax - .34f, rr.xMax, rr.yMax), Rect.MinMaxRect(rr.xMin, rr.yMin, rr.xMin + .34f, rr.yMax), Rect.MinMaxRect(rr.xMax - .34f, rr.yMin, rr.xMax, rr.yMax) })
-                { s.Box(roof, new(q.xMin, yy, q.yMin), new(q.xMax, yy + ph, q.yMax), .25f, true, Shade(.8f)); s.Box(trim, new(q.xMin - .13f, yy + ph, q.yMin - .13f), new(q.xMax + .13f, yy + ph + .16f, q.yMax + .13f), .25f, true, Shade(.98f)); }
+                { s.Box(roof, new(q.xMin, yy, q.yMin), new(q.xMax, yy + ph, q.yMax), .25f, true, Shade(.8f)); s.Box(trim, new(q.xMin - .13f, yy + ph, q.yMin - .13f), new(q.xMax + .13f, yy + ph + .16f, q.yMax + .13f), .25f, true, Stone(.98f)); }
                 if (terrace) return; // setback terrace: parapet and slab are the detail, clutter stays on the real roof
                 for (var k = 1 + R(3); k > 0; k--) // HVAC boxes with dark fan tops
                 {
@@ -226,7 +227,7 @@ namespace PMW
                 if (R(10) < 4) // stair bulkhead with a door
                 {
                     float x = R(rr.xMin + 1, Mathf.Max(rr.xMin + 1.1f, rr.xMax - 4.5f)), z = R(rr.yMin + 1, Mathf.Max(rr.yMin + 1.1f, rr.yMax - 4));
-                    s.Box(trim, new(x, yy, z), new(x + 3.4f, yy + 2.7f, z + 3), .25f, true, Shade(.85f));
+                    s.Box(trim, new(x, yy, z), new(x + 3.4f, yy + 2.7f, z + 3), .25f, true, Stone(.85f));
                     s.Quad(dark, new(x + 1.2f, yy, z - .02f), new(x + 1.2f, yy + 2.1f, z - .02f), new(x + 2.2f, yy + 2.1f, z - .02f), new(x + 2.2f, yy, z - .02f));
                     s.Box(roof, new(x - .2f, yy + 2.7f, z - .2f), new(x + 3.6f, yy + 2.95f, z + 3.2f), .25f, true, Shade(.75f));
                 }
@@ -234,7 +235,7 @@ namespace PMW
                 {
                     var c = new Vector3(R(rr.xMin + 3.5f, rr.xMax - 3.5f), yy, R(rr.yMin + 3.5f, rr.yMax - 3.5f));
                     foreach (var dx in new[] { -1.2f, 1.2f }) foreach (var dz in new[] { -1.2f, 1.2f }) s.Box(pole, new(c.x + dx - .09f, yy, c.z + dz - .09f), new(c.x + dx + .09f, yy + 1.5f, c.z + dz + .09f));
-                    Cyl(s, c, 1.75f, yy + 1.5f, yy + 4.3f, trim, Shade(.62f), true);
+                    Cyl(s, c, 1.75f, yy + 1.5f, yy + 4.3f, trim, Stone(.62f), true);
                 }
                 else if (R(10) < 4) Cyl(s, new Vector3(R(rr.xMin + 2, Mathf.Max(rr.xMin + 2.1f, rr.xMax - 2)), yy, R(rr.yMin + 2, Mathf.Max(rr.yMin + 2.1f, rr.yMax - 2))), R(.45f, .8f), yy, yy + R(.9f, 1.7f), metal, Shade(.85f), false); // vent stack
                 if (R(10) < 3) // railing just inside the parapet
@@ -263,17 +264,18 @@ namespace PMW
             Wall(r, first, breakY, true);
             Ledge(r, first - .2f, .3f, .32f, 1); // fascia over the shopfronts
             var step = home || name == "f_stone" ? 7f : 10.5f;
-            for (var yy = first + step; yy < breakY - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(r.xMin - .15f, yy, r.yMin - .15f), new Vector3(r.xMax + .15f, yy + .2f, r.yMax + .15f), .25f, true, Shade(.86f)); // string courses
+            for (var yy = first + step; yy < breakY - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(r.xMin - .15f, yy, r.yMin - .15f), new Vector3(r.xMax + .15f, yy + .2f, r.yMax + .15f), .25f, true, Stone(.86f)); // string courses
             if (tiered)
             {
                 Ledge(r, breakY - .55f, .48f, .42f, .95f); Ledge(r, breakY - .14f, .28f, .28f, 1); // stepped cornice at the setback
                 Roof(r, breakY, true);
                 Wall(upper, breakY, top, false);
-                for (var yy = breakY + step; yy < top - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(upper.xMin - .15f, yy, upper.yMin - .15f), new Vector3(upper.xMax + .15f, yy + .2f, upper.yMax + .15f), .25f, true, Shade(.86f));
+                for (var yy = breakY + step; yy < top - 2.5f; yy += step) fine.Box(glassy ? pole : trim, new Vector3(upper.xMin - .15f, yy, upper.yMin - .15f), new Vector3(upper.xMax + .15f, yy + .2f, upper.yMax + .15f), .25f, true, Stone(.86f));
             }
             var crown = tiered ? upper : r;
             Ledge(crown, top - .62f, .52f, .44f, .95f); Ledge(crown, top - .18f, .3f, .3f, 1); // main cornice
             Roof(crown, top, false);
+            Character(s, r, upper, street, first, breakY, top, name, m, tint, stone, front, tiered, ou, ov);
             var box = new GameObject("wall") { isStatic = true }; box.transform.SetParent(root, false); var col = box.AddComponent<BoxCollider>(); col.center = new(r.center.x, y + 20, r.center.y); col.size = new(r.width, 40, r.height);
         }
         /// A low-poly cylinder (tanks, vents) merged into the same sheet.
@@ -384,7 +386,7 @@ namespace PMW
         /// Lights the lamps: 0 go, 1 get ready to stop, 2 stop. Even and odd junctions, each for the north-south road and the other.
         public void Signals() { for (var k = 0; k < 4; k++) { var c = Traffic.Light(k / 2, 0, k % 2 == 0); stop[k].SetColor("_Emit", new Color(1, .06f, .03f, c == 2 ? -7 : -.02f)); slow[k].SetColor("_Emit", new Color(1, .5f, .03f, c == 1 ? -6 : -.02f)); go[k].SetColor("_Emit", new Color(.1f, 1, .45f, c == 0 ? -5 : -.02f)); } }
         /// Evening: windows, shops and street lamps come on.
-        public void Glow(float n) { lamp.SetColor("_Emit", new Color(1, .84f, .6f, -Mathf.Lerp(.4f, 11, n))); foreach (var m in shops) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.42f, 1.35f, n))); foreach (var m in fronts.Values) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.1f, .85f, n))); }
+        public void Glow(float n) { lamp.SetColor("_Emit", new Color(1, .84f, .6f, -Mathf.Lerp(.4f, 11, n))); foreach (var m in shops) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.42f, 1.35f, n))); foreach (var m in fronts.Values) m.SetColor("_Emit", new Color(1, 1, 1, Mathf.Lerp(.1f, .85f, n))); Signs(n); }
         // A plan of the streets for the mini map: one pixel is half a metre.
         void DrawMap() { Map = Draw(new(238, 231, 214, 255), new(38, 34, 46, 255), new(12, 11, 16, 255), new(255, 212, 64, 255)); Plain = Draw(new(205, 210, 216, 255), new(38, 43, 51, 255), new(24, 28, 34, 255), new(250, 205, 90, 255)); }
         Texture2D Draw(Color32 road, Color32 block, Color32 rim, Color32 wide)
