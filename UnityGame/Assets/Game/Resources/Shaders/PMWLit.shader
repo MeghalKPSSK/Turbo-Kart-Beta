@@ -19,6 +19,14 @@ Shader "PMW/Lit"
         #if defined(_COAT)      // lacquer and window glass only: everything else skips the second reflection
         #define _CLEARCOAT 1
         #endif
+        #if defined(_CUTOUT)    // leaves lie over one another many times: one crisp shadow lookup each, no soft ones
+        #undef _SHADOWS_SOFT
+        #undef _SHADOWS_SOFT_LOW
+        #undef _SHADOWS_SOFT_MEDIUM
+        #undef _SHADOWS_SOFT_HIGH
+        #undef _REFLECTION_PROBE_BLENDING
+        #undef _REFLECTION_PROBE_ATLAS
+        #endif
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
@@ -73,7 +81,18 @@ Shader "PMW/Lit"
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); clipped(i);
-                float3 n = normalize(i.n); if (!front && _Soft < .5) n = -n; if (_Soft > .5) n = normalize(n + _MainLightPosition.xyz * .45);      // light comes through leaves
+                #if defined(_CUTOUT)
+                if (_Soft > .5)     // a whole crown's leaves: plain light, shade and what shines through them, and nothing they do not need
+                {
+                    float3 to = i.ws - _WorldSpaceCameraPos; float away = length(to); to /= max(away, 1e-3); float3 nl = normalize(i.n + _MainLightPosition.xyz * .45); float3 a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb * _Color.rgb * i.col.rgb * float3(.95, .91, .74); float inside = lerp(1, i.uv1.x, _Baked); a *= saturate(.35 + inside * .75);
+                    Light l = GetMainLight(); float shade = away < 140 ? lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(i.ws)), 1, saturate((away - 110) / 30)) : 1; float3 c = a * (SampleSH(nl) * lerp(.55, 1, inside) + l.color * shade * (saturate(dot(nl, l.direction)) * .82 + pow(saturate(dot(to, l.direction)), 3) * .5 + .04));
+                    #if defined(_ADDITIONAL_LIGHTS)
+                    if (away < 70) { InputData inputData = (InputData)0; inputData.positionWS = i.ws; inputData.normalWS = nl; inputData.viewDirectionWS = -to; inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, i.ws); c += a * q.color * (q.distanceAttenuation * (saturate(dot(nl, q.direction)) * .8 + .15)); LIGHT_LOOP_END }
+                    #endif
+                    c = MixFog(c, i.fog); c += l.color * pow(saturate(dot(to, l.direction)), 5) * (1 - exp(-away * .00035)) * .16; return half4(c, 1);
+                }
+                #endif
+                float3 n = normalize(i.n); if (!front) n = -n;
                 float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);

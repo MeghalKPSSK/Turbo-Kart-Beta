@@ -50,13 +50,13 @@ namespace PMW
         void Mend(Weak w) { w.down = false; for (var i = 0; i < w.bits.Count; i++) { var b = w.bits[i]; if (!b.isKinematic) { b.linearVelocity = b.angularVelocity = Vector3.zero; b.isKinematic = true; } b.GetComponent<Collider>().enabled = false; b.transform.SetPositionAndRotation(w.home[i].p, w.home[i].r); } }
 
         // ------------------------------------------------------------------ drawing
-        class Batch { public Mesh mesh; public Material[] mats; public ShadowCastingMode shade; public readonly Matrix4x4[] at = new Matrix4x4[1023]; public int n; public Bounds box; }
+        class Batch { public Mesh mesh; public Material[] mats; public ShadowCastingMode shade; public readonly Matrix4x4[] at = new Matrix4x4[1023]; public readonly float[] far = new float[1023]; public int n; public Bounds box; }
         readonly Batch[,] tree = new Batch[3, 3]; readonly Batch[] under = new Batch[6]; static readonly string[] Trees = { "forest_pine", "forest_oak", "forest_beech" }, Small = { "forest_fern", "forest_tuft", "forest_bush", "forest_rock", "forest_log", "forest_stump" };
         readonly Dictionary<(int, int), List<int>> cells = new(); const float Cell = 32; struct Thing { public byte kind; public Matrix4x4 m; public Vector3 p; public float size; } readonly Dictionary<(int, int), List<Thing>> floor = new(); readonly Queue<(int, int)> old = new(); readonly Plane[] view = new Plane[6]; readonly List<BoxCollider> solid = new(); readonly List<(float d, Thing t)> close = new(); float solidAt; readonly Transform[] shafts = new Transform[9]; Material shaft; public static int Drawn;
         static Batch Make(string id, ShadowCastingMode s) { var p = Art.Load(id).parts[0]; foreach (var m in p.materials) m.enableInstancing = true; return new Batch { mesh = p.mesh, mats = p.materials, shade = s, box = p.mesh.bounds }; }
         void Awake()
         {
-            I = this; for (var k = 0; k < 3; k++) { tree[k, 0] = Make(Trees[k], ShadowCastingMode.On); tree[k, 1] = Make(Trees[k] + "_far", ShadowCastingMode.On); tree[k, 2] = Make(Trees[k] + "_far", ShadowCastingMode.Off); } for (var k = 0; k < 6; k++) under[k] = Make(Small[k], k > 2 ? ShadowCastingMode.On : ShadowCastingMode.Off);
+            I = this; for (var k = 0; k < 3; k++) { tree[k, 0] = Make(Trees[k], ShadowCastingMode.Off); tree[k, 1] = Make(Trees[k] + "_far", ShadowCastingMode.On); tree[k, 2] = Make(Trees[k] + "_far", ShadowCastingMode.Off); } for (var k = 0; k < 6; k++) under[k] = Make(Small[k], k > 2 ? ShadowCastingMode.On : ShadowCastingMode.Off);
             for (var i = 0; i < 14; i++) { var g = new GameObject("forest solid"); g.transform.SetParent(transform, false); var c = g.AddComponent<BoxCollider>(); g.SetActive(false); solid.Add(c); }
             shaft = new Material(Resources.Load<Shader>("Shaders/PMWFx")) { name = "sun shaft" }; shaft.SetFloat("_Dst", 1); var t = new Texture2D(64, 128, TextureFormat.RGBA32, true); for (var y = 0; y < 128; y++) for (var x = 0; x < 64; x++) { var u = (x - 31.5f) / 32; var v = y / 127f; var a = Mathf.Pow(Mathf.Clamp01(1 - u * u), 2) * Mathf.SmoothStep(0, 1, v * 2.2f) * Mathf.SmoothStep(0, 1, (1 - v) * 4) * (.75f + .25f * Mathf.Sin(u * 9 + 1)); t.SetPixel(x, y, new Color(1, 1, 1, a)); } t.Apply(); shaft.SetTexture("_MainTex", t);
             for (var i = 0; i < shafts.Length; i++) { var g = GameObject.CreatePrimitive(PrimitiveType.Quad); DestroyImmediate(g.GetComponent<Collider>()); g.name = "shaft"; g.transform.SetParent(transform, false); var r = g.GetComponent<MeshRenderer>(); r.sharedMaterial = shaft; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; g.SetActive(false); shafts[i] = g.transform; }
@@ -84,7 +84,7 @@ namespace PMW
                 if (!cells.TryGetValue((i, j), out var l)) continue; var mid = new Vector3((i + .5f) * Cell, me.y, (j + .5f) * Cell); if ((new Vector2(mid.x - me.x, mid.z - me.z)).magnitude > Far + 24) continue;
                 foreach (var k in l)
                 {
-                    var p = Island.Tree(k); float x = p.x - me.x, z = p.z - me.z, d = x * x + z * z; if (d > Far * Far) continue; Island.Shape(k, out var kind, out var size, out var turn); var lod = d < Near * Near ? 0 : d < Mid * Mid ? 1 : 2; if (!Seen(p + Vector3.up * (8 * size), (lod < 2 ? 16 : 11) * size) || Island.I.Gone(k)) continue; var b = tree[kind - 3, lod]; if (b.n < 1023) b.at[b.n++] = Matrix4x4.TRS(p, Quaternion.Euler(0, turn, 0), new Vector3(size, size * (.92f + turn % 7 * .03f), size));
+                    var p = Island.Tree(k); float x = p.x - me.x, z = p.z - me.z, d = x * x + z * z; if (d > Far * Far) continue; Island.Shape(k, out var kind, out var size, out var turn); var lod = d < Near * Near ? 0 : d < Mid * Mid ? 1 : 2; if (!Seen(p + Vector3.up * (8 * size), (lod < 2 ? 16 : 11) * size) || Island.I.Gone(k)) continue; var b = tree[kind - 3, lod]; if (b.n < 1023) { b.far[b.n] = d; b.at[b.n++] = Matrix4x4.TRS(p, Quaternion.Euler(0, turn, 0), new Vector3(size, size * (.92f + turn % 7 * .03f), size)); }
                 }
             }
             const float low = 52; var r2 = Mathf.CeilToInt(low / Cell); for (var i = cx - r2; i <= cx + r2; i++) for (var j = cz - r2; j <= cz + r2; j++)
@@ -92,13 +92,15 @@ namespace PMW
                 var px = Mathf.Clamp(me.x, i * Cell, (i + 1) * Cell) - me.x; var pz = Mathf.Clamp(me.z, j * Cell, (j + 1) * Cell) - me.z; if (px * px + pz * pz > low * low || Deep((i + .5f) * Cell, (j + .5f) * Cell) < .05f) continue;
                 foreach (var t in Floor(i, j)) { var d = Mathf.Sqrt((t.p.x - me.x) * (t.p.x - me.x) + (t.p.z - me.z) * (t.p.z - me.z)); if (d > low || !Seen(t.p, 2.5f)) continue; var b = under[t.kind]; if (b.n >= 1023) continue; var g = Mathf.Clamp01((low - d) / 9); var m = t.m; if (g < 1) for (var c = 0; c < 3; c++) m.SetColumn(c, m.GetColumn(c) * g); b.at[b.n++] = m; }      // they rise out of the ground rather than pop up
             }
-            for (var k = 0; k < 3; k++) for (var q = 0; q < 3; q++) if ((Hide & 1 << q) == 0) Draw(tree[k, q]); if ((Hide & 8) == 0) foreach (var b in under) Draw(b); if (Time.time > solidAt) { solidAt = Time.time + .2f; Solids(); } Shafts(cam, me, woods);
+            for (var k = 0; k < 3; k++) for (var q = 0; q < 3; q++) if ((Hide & 1 << q) == 0) { var b = tree[k, q]; if (b.n > 1) System.Array.Sort(b.far, b.at, 0, b.n); Draw(b); if (q == 0 && b.n > 0 && (Hide & 16) == 0) Shade(b, tree[k, 1]); }      // nearest first, so what they hide is never painted if ((Hide & 8) == 0) foreach (var b in under) Draw(b); if (Time.time > solidAt) { solidAt = Time.time + .2f; Solids(); } Shafts(cam, me, woods);
         }
         /// For measuring: 1 near trees, 2 middle, 4 far, 8 undergrowth, 16 their shadows.
         public static int Hide; void OnEnable() => RenderPipelineManager.beginCameraRendering += Step; void OnDisable() => RenderPipelineManager.beginCameraRendering -= Step;
         /// Only your own view swaps the pictures of trees for real ones; the mirror and the reflections keep the pictures all the way in.
         void Step(ScriptableRenderContext c, Camera cam) => Shader.SetGlobalFloat("_CardNear", cam == Camera.main ? Far - 7 : 0);
         void Draw(Batch b) { if (b.n == 0) return; Drawn += b.n; var rp = new RenderParams { camera = Camera.main, layer = 0, renderingLayerMask = 1, shadowCastingMode = (Hide & 16) != 0 ? ShadowCastingMode.Off : b.shade, receiveShadows = true, worldBounds = new Bounds(Camera.main.transform.position, Vector3.one * 320) }; for (var k = 0; k < b.mats.Length; k++) { rp.material = b.mats[k]; Graphics.RenderMeshInstanced(rp, b.mesh, k, b.at, b.n); } }
+        /// Near trees throw the shadow of their simpler selves.
+        void Shade(Batch where, Batch shape) { var rp = new RenderParams { camera = Camera.main, layer = 0, renderingLayerMask = 1, shadowCastingMode = ShadowCastingMode.ShadowsOnly, worldBounds = new Bounds(Camera.main.transform.position, Vector3.one * 320) }; for (var k = 0; k < shape.mats.Length; k++) { rp.material = shape.mats[k]; Graphics.RenderMeshInstanced(rp, shape.mesh, k, where.at, where.n); } }
         /// The rocks, logs and stumps you could actually hit are solid.
         void Solids()
         {
