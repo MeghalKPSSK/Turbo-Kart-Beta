@@ -42,7 +42,7 @@ namespace PMW
                 tabs[i].color = i == page ? Ui.Ink : Ui.Paper;
             }
             tabs[3].transform.parent.gameObject.SetActive(!Police.Chasing);
-            shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : .86f);
+            shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : page == 4 ? .95f : .86f);
             if (page == 1) Open_(); if (page == 4) DrawWall();
             if (page == 3) RefreshSaveSheet();
             typing = false;
