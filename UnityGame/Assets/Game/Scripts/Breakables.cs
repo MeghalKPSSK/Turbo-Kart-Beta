@@ -5,7 +5,7 @@ namespace PMW
     /// Lamp posts and trees. A nudge makes them shiver; a hard enough hit takes them down, and they are back up when nobody is looking.
     public class Breakables : MonoBehaviour
     {
-        class Post { public Transform t; public Collider col; public bool lamp, bin, down; public float need, size, shiver, since; public Vector3 at; public Quaternion rest; public Rigidbody rb; public Collider loose; }
+        class Post { public Transform t; public Collider col; public bool lamp, bin, sign, down; public int layer; public float need, size, shiver, since; public Vector3 at; public Quaternion rest; public Rigidbody rb; public Collider loose; }
         static Breakables I; readonly Dictionary<(int, int), List<Post>> cells = new(); readonly List<Post> busy = new(); static Mesh lampMesh; static Material[] lampMats; const float Cell = 20;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; lampMesh = null; lampMats = null; binMesh = null; }
         static Breakables Me => I ? I : I = new GameObject("Breakables").AddComponent<Breakables>();
@@ -17,6 +17,11 @@ namespace PMW
             var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); s.Box(c.lamp, new(-.23f, 7.395f, 1.98f), new(.23f, 7.425f, 2.62f)); lampMesh = s.Mesh(out lampMats); }
             var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
             Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 4.5f, size = 1, at = at, rest = g.transform.rotation });
+        }
+        /// A traffic light comes down like any other post. Built where it stands, so its shape is first moved on to its own foot.
+        public static void Signal(GameObject g, Vector3 foot)
+        {
+            var m = g.GetComponent<MeshFilter>().sharedMesh; var v = m.vertices; for (var i = 0; i < v.Length; i++) v[i] -= foot; m.vertices = v; m.RecalculateBounds(); g.transform.position = foot; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.24f, 4, .24f); Me.Add(new Post { t = g.transform, col = b, lamp = true, sign = true, layer = g.layer, need = 4.5f, size = 1, at = foot, rest = Quaternion.identity });
         }
         static Mesh binMesh; static Material[] binMats;
         public static void Bin(Vector3 at)
@@ -30,8 +35,8 @@ namespace PMW
         public static float Need(Vector3 at, float size) { var h = Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f) * 43758.547f, 1); return h > .68f ? 1e9f : 15 + h * 30; }
 
         /// The heads of the lamp posts still standing round here.
-        public static void Lamps(Vector3 p, float reach, List<(Vector3 at, float d)> found) { if (!I) return; int a = Mathf.FloorToInt(p.x / Cell), b = Mathf.FloorToInt(p.z / Cell), n = Mathf.CeilToInt(reach / Cell); for (var i = a - n; i <= a + n; i++) for (var j = b - n; j <= b + n; j++) if (I.cells.TryGetValue((i, j), out var l)) foreach (var s in l) if (s.lamp && !s.bin && !s.down) { var d = Vector3.Distance(s.at, p); if (d < reach) found.Add((s.at + s.rest * Vector3.forward * 2.3f + Vector3.up * 7.3f, d)); } }
-        public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.bin && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
+        public static void Lamps(Vector3 p, float reach, List<(Vector3 at, float d)> found) { if (!I) return; int a = Mathf.FloorToInt(p.x / Cell), b = Mathf.FloorToInt(p.z / Cell), n = Mathf.CeilToInt(reach / Cell); for (var i = a - n; i <= a + n; i++) for (var j = b - n; j <= b + n; j++) if (I.cells.TryGetValue((i, j), out var l)) foreach (var s in l) if (s.lamp && !s.bin && !s.sign && !s.down) { var d = Vector3.Distance(s.at, p); if (d < reach) found.Add((s.at + s.rest * Vector3.forward * 2.3f + Vector3.up * 7.3f, d)); } }
+        public static bool Nearest(Vector3 p, out Vector3 at, out Vector3 arm) { at = arm = default; var best = 1e9f; foreach (var l in Me.cells.Values) foreach (var s in l) if (s.lamp && !s.bin && !s.sign && !s.down) { var d = (s.at - p).sqrMagnitude; if (d > 400 && d < best) { best = d; at = s.at; arm = s.rest * Vector3.forward; } } return best < 1e8f; }
         /// Is the car about to run into something standing here, and how hard?
         static bool Meets(Vehicle p, Vector3 at, float r, out float hard)
         {
@@ -67,7 +72,7 @@ namespace PMW
             for (var n = busy.Count - 1; n >= 0; n--)
             {
                 var s = busy[n]; if (!s.down) { var t = Time.time - s.since; s.t.rotation = Quaternion.AngleAxis(Mathf.Sin(t * 26) * s.shiver * 4 * Mathf.Exp(-t * 4), s.rest * Vector3.right) * s.rest; if (t > 1.5f) { s.t.rotation = s.rest; s.shiver = 0; busy.RemoveAt(n); } continue; }
-                if (!Game.I.player || (s.at - Game.I.player.transform.position).sqrMagnitude < 300 * 300) continue; Rest(s.rb, s.loose); s.t.SetPositionAndRotation(s.at, s.rest); s.t.gameObject.layer = s.lamp ? 6 : 0; s.col.enabled = true; s.down = false; s.shiver = 0; busy.RemoveAt(n);
+                if (!Game.I.player || (s.at - Game.I.player.transform.position).sqrMagnitude < 300 * 300) continue; Rest(s.rb, s.loose); s.t.SetPositionAndRotation(s.at, s.rest); s.t.gameObject.layer = s.sign ? s.layer : s.lamp ? 6 : 0; s.col.enabled = true; s.down = false; s.shiver = 0; busy.RemoveAt(n);
             }
         }
         public delegate bool Test(Vector3 at, out float hard);
