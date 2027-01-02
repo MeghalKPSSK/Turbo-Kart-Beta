@@ -143,8 +143,7 @@ Shader "PMW/Lit"
                 float3 n = normalize(i.n); if (!front) n = -n;
                 float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                SurfaceData s = (SurfaceData)0; s.occlusion = 1; if (_TreadAt.w > .5 && distance(i.ws.xz, _TreadAt.xz) < 30) { float track = SAMPLE_TEXTURE2D_LOD(_Tread, sampler_Tread, i.ws.xz / 64, 0).g * edge; s.albedo *= 1 - .48 * track; s.smoothness = lerp(s.smoothness, .58 + .34 * _Soak, track * .8); }      // your own tracks, packed dark and shiny
-                        s.alpha = 1; s.normalTS = float3(0, 0, 1);
+                SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
                 {
                     if (_Shape > .01) { float3 o = SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv).rgb * 2 - 1; if (i.os.x < 0) o.x = -o.x; n = normalize(lerp(n, TransformObjectToWorldDir(o), _Shape * smoothstep(.3, .6, dot(o, o)))); }   // light follows the million-triangle original, not the light game mesh
@@ -181,7 +180,8 @@ Shader "PMW/Lit"
                     if (_Mud > .5)      // the road's edge is lost in what lies beside it
                     {
                         float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb * .66; float deep = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.ws.xz * _WoodST.xy + _WoodST.zw).r; float3 f = lerp(SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.xz * .30).rgb, SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.zx * .071).rgb, .35); g = lerp(g, f, saturate(deep * 2.2 - .1));
-                        float edge = saturate((i.col.a - .32 + (f.g - .22) * 1.5 + (m.g - .2) * .6) * 3.2); s.albedo = lerp(g, s.albedo * (1 - .25 * _Soak), edge); s.smoothness = lerp(.08, saturate(s.smoothness + .25 * _Soak), edge); s.occlusion = 1;
+                        float edge = saturate((i.col.a - .32 + (f.g - .22) * 1.5 + (m.g - .2) * .6) * 3.2); s.albedo = lerp(g, s.albedo * (1 - .25 * _Soak), edge); s.smoothness = lerp(.08, saturate(s.smoothness + .25 * _Soak), edge); s.occlusion = 1; if (_TreadAt.w > .5 && distance(i.ws.xz, _TreadAt.xz) < 30) { float track = SAMPLE_TEXTURE2D_LOD(_Tread, sampler_Tread, i.ws.xz / 64, 0).g * edge; s.albedo *= 1 - .48 * track; s.smoothness = lerp(s.smoothness, .58 + .34 * _Soak, track * .8); }      // your own tracks, packed dark and shiny
+                       
                     }
                     if (_BumpAmount > 0) n = _Mud > .5 ? normalize(lerp(n, bump(i, n), saturate(i.col.a * 1.6 - .3))) : bump(i, n);
                     if (_Baked > 0) { s.occlusion = lerp(1, i.uv1.x, _Baked); s.albedo *= lerp(1, saturate(.35 + i.uv1.x * .75), _Baked); }
