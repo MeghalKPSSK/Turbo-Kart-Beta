@@ -15,7 +15,7 @@ namespace PMW
         /// Somebody who stays where they are put. Yaw in degrees; who picks one of the six, or -1 for anyone.
         public static void Put(Vector3 at, float yaw, Doing doing, int who = -1) { if (Silent) return; if (Ahead != Vector3.zero) { at = From + new Vector3(Ahead.z, 0, -Ahead.x) * at.x + Ahead * at.z + Vector3.up * at.y; yaw += Mathf.Atan2(Ahead.x, Ahead.z) * Mathf.Rad2Deg; } posts.Add((at, yaw, doing, who)); }
         /// Set while a building is drawn square and then turned to its street, so its people turn with it.
-        public static Vector3 From, Ahead; public static bool Silent;
+        public static Vector3 From, Ahead; public static bool Silent, Hidden;
         public static Vector3 Near(Vector3 p, bool high, out float yaw) { var best = 1e9f; Vector3 at = p; yaw = 0; if (!I) return at; if (!high) foreach (var l in I.still.Values) foreach (var f in l) { if (f.at.y > p.y + 4) continue; var d = (f.at - p).sqrMagnitude; if (d < best) { best = d; at = f.at; yaw = f.yaw; } } else foreach (var q in posts) { if (q.at.y < p.y + 9) continue; var d = (q.at - p).sqrMagnitude; if (d < best) { best = d; at = q.at; yaw = q.yaw; } } return at; }
         public static void Begin() => new GameObject("Crowd").AddComponent<Crowd>();
         /// People along both sides of the line while a race gets ready and runs.
@@ -40,7 +40,7 @@ namespace PMW
             // Keep the pavements round you peopled: those left behind turn up again ahead.
             if (City.Near(cam, Reach_)) { var tries = 6; while (walkers.Count < Walkers && tries-- > 0) { var f = Make(); if (Place(f, cam, walkers.Count < 20 && Time.timeSinceLevelLoad < 20 ? 6 : 50)) walkers.Add(f); } }
             for (var i = walkers.Count - 1; i >= 0; i--) { var f = walkers[i]; if ((f.at - cam).sqrMagnitude > 105 * 105) { walkers.RemoveAt(i); continue; } Walk(f, dt, car, v); }
-            foreach (var l in near) l.n = 0; foreach (var l in far) l.n = 0; GeometryUtility.CalculateFrustumPlanes(g.cam, view); Shown = 0;
+            foreach (var l in near) l.n = 0; foreach (var l in far) l.n = 0; if (Hidden) return; GeometryUtility.CalculateFrustumPlanes(g.cam, view); Shown = 0;
             foreach (var f in walkers) Show(f, cam); foreach (var f in guests) { Stay(f, dt, car, v); Show(f, cam); }
             int cx = Mathf.FloorToInt(cam.x / 48), cz = Mathf.FloorToInt(cam.z / 48); for (var i = cx - 2; i <= cx + 2; i++) for (var j = cz - 2; j <= cz + 2; j++) if (still.TryGetValue((i, j), out var l)) foreach (var f in l) { Stay(f, dt, car, v); Show(f, cam); }
             for (var k = 0; k < kinds.Count; k++) { Draw(near[k], kinds[k].near, true); Draw(far[k], kinds[k].far, false); }
