@@ -42,7 +42,7 @@ namespace PMW
             cards = Cards;
             TX = Mathf.CeilToInt((head.width - 1f) / Cells); TZ = Mathf.CeilToInt((head.height - 1f) / Cells); tiles = new Tile[TX, TZ]; for (var i = 0; i < TX; i++) for (var j = 0; j < TZ; j++) { var t = tiles[i, j] = new Tile { i = i, j = j, mid = new(head.x0 + (i + .5f) * Size, 0, head.z0 + (j + .5f) * Size), wet = true }; for (var a = 0; a <= Cells && t.wet; a += 2) for (var b = 0; b <= Cells; b += 2) if (Cell(i * Cells + a, j * Cells + b) > -3) { t.wet = false; break; } }
             foreach (var r in Roads) for (var k = r.start; k < r.start + r.count - 1; k++) At((P[k] + P[k + 1]) / 2).roads.Add(k); for (var k = 0; k < head.buildings; k++) At(new(houses[k * 10], 0, houses[k * 10 + 1])).houses.Add(k); for (var k = 0; k < head.trees; k++) At(new(trees[k * 4], 0, trees[k * 4 + 2])).trees.Add(k); for (var k = 0; k < Sites.Length; k++) At(new(Sites[k].x, 0, Sites[k].z)).sites.Add(k);
-            var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); Ramps(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
+            var s = new Sheet(); const float far = 30000; s.Quad(sea, new(-far, 0, -far), new(-far, 0, far), new(far, 0, far), new(far, 0, -far), new(-far, -far), new(-far, far), new(far, far), new(far, -far)); s.Build("Sea", transform, false); Graph(); Ramps(); Watch(); foreach (var t in Round(Vector3.zero, 1)) { Raise(t); Firm(t); } StartCoroutine(Rest());
         }
         Tile At(Vector3 p) => tiles[Mathf.Clamp(Mathf.FloorToInt((p.x - head.x0) / Size), 0, TX - 1), Mathf.Clamp(Mathf.FloorToInt((p.z - head.z0) / Size), 0, TZ - 1)];
         List<Tile> Round(Vector3 p, int n) { round.Clear(); var c = At(p); for (var r = 0; r <= n; r++) for (var i = c.i - r; i <= c.i + r; i++) for (var j = c.j - r; j <= c.j + r; j++) if (Mathf.Max(Mathf.Abs(i - c.i), Mathf.Abs(j - c.j)) == r && i >= 0 && j >= 0 && i < TX && j < TZ) round.Add(tiles[i, j]); return round; }
@@ -155,6 +155,18 @@ namespace PMW
             for (var i = 0; i < 11; i++) { var edge = i is 0 or 10 ? 0 : 1f; for (var e = 0; e < 2; e++) { var q = e == 0 ? k : j; row[i * 2 + e] = s.Vertex(Edge(q, at[i], up[i]), Rise(q), new(.5f + at[i] / 8.6f, e == 0 ? v0 : v1), new Color(1, 1, 1, edge > 0 ? 1 : .004f)); } } for (var i = 0; i < 10; i++) { int a = row[i * 2], b = row[i * 2 + 1], c = row[i * 2 + 3], d = row[i * 2 + 2]; s.Tri(mud, a, b, c); s.Tri(mud, a, c, d); }
             var dip = -.26f * 1.9f / Verge; for (var q = -1; q <= 1; q += 2) { Vector3 p0 = Edge(k, q * (w + 1.9f), -.05f), p1 = Edge(j, q * (w + 1.9f), -.05f), p2 = Edge(j, q * (w + Verge), -.26f), p3 = Edge(k, q * (w + Verge), -.26f); if (q > 0) Strip(s, ground, p0, p1, p2, p3); else Strip(s, ground, p1, p0, p3, p2); }
             if (Railed(k)) for (var q = -1; q <= 1; q += 2) { var e = q * (w + RailAt); Vector3 a = Edge(k, e, dip), b = Edge(j, e, dip); if (Forest.Loose(r, k) == q) woods.Breaks(a, b, Aside(k, q)); else Forest.Rail(s, a, b, Aside(k, q)); }
+            Signs(s, k, dip);
+        }
+        /// The watch tower stands by the forest trail, where the fewest trees have to give way.
+        void Watch()
+        {
+            var r = System.Array.Find(Roads, q => q.name == "forest trail"); if (r == null) return; var near = World.ToGame(new(1122, 103)); var best = -1f; Vector3 at = default; for (var k = r.start + 4; k < r.start + r.count - 4; k++) { if (Flat(P[k], near) > 170) continue; for (var q = -1; q <= 1; q += 2) { var p = Edge(k, q * (r.width / 2 + 15)); p.y = Height(p.x, p.z); if (Clear(p.x, p.z) < 9) continue; var room = 30f; foreach (var t in Round(p, 1)) foreach (var w in t.trees) room = Mathf.Min(room, Flat(Tree(w), p)); if (room > best) { best = room; at = p; } } } if (best > 0) { woods.Tower(at); Debug.Log($"[pmw] watch tower at {at}, nearest tree {best:0.0} m"); }
+        }
+        /// Lanterns in turn on either side of a woodland road, and arrows round the outside of its bends.
+        void Signs(Sheet s, int k, float dip)
+        {
+            var r = Roads[owner[k]]; if (k < r.start + 3 || k > r.start + r.count - 5 || Forest.Deep(P[k].x, P[k].z) < .1f || !Free(k)) return; var w = r.width / 2; var n = k - r.start; if (n % 4 == 0) { var q = n % 8 == 0 ? 1 : -1; if (Forest.Loose(r, k) != q && Forest.Loose(r, k - 1) != q) Forest.Lantern(s, Edge(k, q * (w + RailAt + .32f), dip), Along(k), Aside(k, q)); }
+            Vector3 a = P[k] - P[k - 2], b = P[k + 3] - P[k + 1]; a.y = b.y = 0; var turn = Vector3.SignedAngle(a, b, Vector3.up); if (Mathf.Abs(turn) > 15 && n % 2 == 0) { var q = turn > 0 ? -1 : 1; if (Forest.Loose(r, k) == q || Forest.Loose(r, k - 1) == q) return; var at = Edge(k, q * (w + RailAt + .75f), dip); var bisect = (Aside(k, q) - Along(k) * .55f).normalized; Forest.Chevron(s, at, bisect, b); var back = (Aside(k, q) + Along(k) * .55f).normalized; Forest.Chevron(s, at + Along(k) * 2.1f, back, -a); }
         }
         void Stretch(Sheet s, int k)
         {
