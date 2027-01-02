@@ -32,7 +32,7 @@ Shader "PMW/Grass"
                 else
                 {
                     float3 g = SAMPLE_TEXTURE2D_LOD(_Area, sampler_Area, root.xz * _AreaST.xy + _AreaST.zw, 0).rgb; keep = smoothstep(1.0, 1.12, g.g / max(g.r, .001)); base = lerp(g, dot(g, float3(.3, .59, .11)), .18) * .66;
-                    float deep = SAMPLE_TEXTURE2D_LOD(_Woods_, sampler_Woods_, root.xz * _WoodST.xy + _WoodST.zw, 0).r; base = lerp(base, float3(.055, .085, .022), saturate(deep * 2) * .7); keep = max(keep, step(.08, deep)); base = lerp(base, float3(.23, .19, .075), dry * dry * .55);
+                    float deep = SAMPLE_TEXTURE2D_LOD(_Woods_, sampler_Woods_, root.xz * _WoodST.xy + _WoodST.zw, 0).r; base = lerp(base, float3(.055, .085, .022), saturate(deep * 2) * .7); keep = max(keep, step(.08, deep)); base = lerp(base, float3(.23, .19, .075), dry * dry * .3);
                 }
                 // clumps lean together, blades keep a little will of their own, tips curl over
                 float2 cell = floor(root.xz / .9 + soft(root.xz * 2) * .6); float turn = h21(cell) * 6.283 + (chance - .5) * 1.6; float2 lean = float2(cos(turn), sin(turn)); float bend = (.16 + .30 * h21(cell + 7)) * t * t + .16 * t * t * t * t;
