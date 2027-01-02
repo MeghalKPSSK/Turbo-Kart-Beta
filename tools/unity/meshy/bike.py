@@ -18,7 +18,7 @@ class At:
 def settle(v, t, want, stiff):
     """Borders move to the nearest real edge: a graph cut over the faces."""
     K = len(NAMES); F = len(t); f = wrap.faces(v, t); area = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1) / 2; e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); own = np.tile(np.arange(F), 3); key = e[:, 0].astype(np.int64) * len(v) + e[:, 1]; o = np.argsort(key, kind='stable'); m = key[o][1:] == key[o][:-1]; i, j = own[o][:-1][m], own[o][1:][m]; ed = e[o][:-1][m]; ln = np.linalg.norm(v[ed[:, 0]] - v[ed[:, 1]], axis=1); turn = 1 - (f[i] * f[j]).sum(1)
-    bend = ((v[t[j]].mean(1) - v[t[i]].mean(1)) * f[i]).sum(1) < 0; w = stiff * ln / .01 * (.10 + .90 * np.exp(-turn / np.where(bend, .06, .03)))
+    bend = ((v[t[j]].mean(1) - v[t[i]].mean(1)) * f[i]).sum(1) < 0; w = stiff * ln / .01 * (.10 + .90 * np.exp(-np.maximum(turn - .14, 0) / np.where(bend, .09, .05)))
     cost = np.ones((F, K)) * (area / 5e-5)[:, None]; cost[np.arange(F), want] = 0; lab = want.copy(); E = lambda l: cost[np.arange(F), l].sum() + (w * (l[i] != l[j])).sum(); best = E(lab)
     for _ in range(3):
         old_ = best
