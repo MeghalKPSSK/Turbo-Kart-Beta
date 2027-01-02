@@ -22,7 +22,7 @@ namespace PMW
 #endif
 #if UNITY_EDITOR
         int mark, verge, shown, spot, mirrorWas;
-        void Mark() { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 10; var it = GameObject.Find(new[] { "Cathedral solid", "Viaduct solid" }[mark++ % 2]); if (!it) return; var box = it.GetComponentInChildren<BoxCollider>(); var q = Island.Nearest(box.bounds.center); var to = box.bounds.center - Island.P[q]; to.y = 0; Game.I.player.Place(Island.P[q] + Vector3.up * .5f, Quaternion.LookRotation(to), 0); }
+        void Mark() { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 10; var it = GameObject.Find(new[] { "Cathedral solid", "Viaduct solid" }[mark++ % 2]); if (!it) return; var box = it.GetComponentInChildren<BoxCollider>(); var q = Island.Nearest(box.bounds.center); var to = box.bounds.center - Island.P[q]; to.y = 0; Game.I.player.Place(Island.P[q] + Vector3.up * .5f, Quaternion.LookRotation(to), 0); View = 7 + mark % 2 * 1 + (mark % 2 == 0 ? 2 : 0); }
         /// Every kind of traffic, parked ahead in daylight, two at a time.
         void Parade()
         {
@@ -56,6 +56,7 @@ namespace PMW
             var me = Game.I.player.transform.position; var b = City.I.Bounds; var mid = new Vector3(b.center.x, 0, b.center.y); Vector3 from, at; var t = Time.unscaledTime * .05f; var port = World.Places.Find(q => q.kind == "port"); var quay = port == null ? me : World.ToGame(new(port.x, port.y)); quay.y = City.Height(quay.x, quay.z);
             switch (View)
             {
+                case 8: case 9: { var it = GameObject.Find(View == 8 ? "Cathedral solid" : "Viaduct solid"); var c = it ? it.GetComponentInChildren<BoxCollider>().transform : null; if (!c) { at = mid; from = mid + Vector3.up * 200; break; } at = c.position + Vector3.up * (View == 8 ? 26 : 8) + c.forward * (View == 8 ? 0 : 45); from = c.position + Vector3.up * (View == 8 ? 16 : 7) + (View == 8 ? c.forward * 82 + c.right * 46 : c.right * 52 + c.forward * 10); break; }
                 case 0: at = mid + Vector3.up * 50; from = mid + new Vector3(Mathf.Cos(t) * 330, 170, Mathf.Sin(t) * 330); break;
                 case 1: at = Crowd.Near(me, false, out var yaw) + Vector3.up * 1.1f; from = at + Quaternion.Euler(0, yaw + 25, 0) * Vector3.forward * 4.2f + Vector3.up * .35f; break;
                 case 2: at = Crowd.Near(me, true, out yaw) + Vector3.up * 1; from = at + Quaternion.Euler(0, yaw + 20, 0) * Vector3.forward * 11 + Vector3.up * 4.5f; break;

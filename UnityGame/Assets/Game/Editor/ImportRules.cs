@@ -17,7 +17,7 @@ namespace PMW
             if (assetPath.Contains("/card_")) { t.alphaIsTransparency = true; t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = .4f; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; }
             if (assetPath.Contains("/World/")) { t.maxTextureSize = 4096; t.npotScale = TextureImporterNPOTScale.None; t.wrapMode = UnityEngine.TextureWrapMode.Clamp; }
             if (assetPath.Contains("sky_")) t.wrapMode = UnityEngine.TextureWrapMode.Clamp;
-            t.textureCompression = TextureImporterCompression.CompressedHQ;
+            t.textureCompression = assetPath.Contains("_glow") && !assetPath.Contains("shops") && !t.DoesSourceTextureHaveAlpha() ? TextureImporterCompression.Compressed : TextureImporterCompression.CompressedHQ;      // a glow is soft and dark: half the size does
         }
     }
 }

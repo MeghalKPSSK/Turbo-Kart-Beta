@@ -8,7 +8,7 @@ namespace PMW
         Material ashlar, lead, clinker; Material[] panes;
         void Landmarks()
         {
-            ashlar = Art.Surface("plaster", new Color(.74f, .68f, .57f), .6f, .12f, 1.5f, .8f); lead = Art.Surface("rooftile", new Color(.34f, .40f, .44f), 1.1f, .25f, 1.2f); clinker = Art.Surface("brick", new Color(.78f, .56f, .46f), .5f, .12f, 1.5f, .7f); panes = new Material[5]; var hues = new[] { new Color(.75f, .06f, .09f), new(.07f, .20f, .80f), new(.95f, .60f, .08f), new(.10f, .55f, .30f), new(.48f, .10f, .62f) }; for (var k = 0; k < 5; k++) panes[k] = Art.Plain("stained " + k, hues[k], .8f, 0, .55f);
+            ashlar = Art.Surface("plaster", new Color(1.25f, 1.17f, 1.02f), .5f, .12f, 1.5f, .35f); lead = Art.Surface("rooftile", new Color(.34f, .40f, .44f), 1.1f, .25f, 1.2f); clinker = Art.Surface("brick", new Color(1.55f, 1.15f, .95f), .5f, .12f, 1.5f, .4f); panes = new Material[5]; var hues = new[] { new Color(.75f, .06f, .09f), new(.07f, .20f, .80f), new(.95f, .60f, .08f), new(.10f, .55f, .30f), new(.48f, .10f, .62f) }; for (var k = 0; k < 5; k++) panes[k] = Art.Plain("stained " + k, hues[k], .8f, 0, .55f);
             if (Plot_(Quarter.Old, 17, 42, out var at, out var ahead)) { var s = new Sheet(); Cathedral(s); s.Place(0, at, new Vector3(ahead.z, 0, -ahead.x), ahead); Stand(s, "Cathedral", at, ahead, new(0, 9, -6), new(30, 30, 66)); Debug.Log($"[pmw] cathedral at {at}"); } else Debug.Log("[pmw] no room for the cathedral");
             Viaduct();
         }
