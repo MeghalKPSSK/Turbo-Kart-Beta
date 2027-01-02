@@ -165,7 +165,7 @@ namespace PMW
         /// Lanterns in turn on either side of a woodland road, and arrows round the outside of its bends.
         void Signs(Sheet s, int k, float dip)
         {
-            var r = Roads[owner[k]]; if (k < r.start + 3 || k > r.start + r.count - 5 || Forest.Deep(P[k].x, P[k].z) < .1f || !Free(k)) return; var w = r.width / 2; var n = k - r.start; if (n % 4 == 0) { var q = n % 8 == 0 ? 1 : -1; if (Forest.Loose(r, k) != q && Forest.Loose(r, k - 1) != q) Forest.Lantern(s, Edge(k, q * (w + RailAt + .32f), dip), Along(k), Aside(k, q)); }
+            var r = Roads[owner[k]]; if (k < r.start + 3 || k > r.start + r.count - 5 || Forest.Deep(P[k].x, P[k].z) < .1f || !Free(k)) return; var w = r.width / 2; var n = k - r.start; if (n % 4 == 0) { var q = n % 8 == 0 ? 1 : -1; if (Forest.Loose(r, k) != q && Forest.Loose(r, k - 1) != q) { var post = Edge(k, q * (w + RailAt + .32f), dip); Forest.Lantern(s, post, Along(k), Aside(k, q)); Forest.Lit.Add(post + Aside(k, q) * .5f + Vector3.up * 4.8f); } }
             Vector3 a = P[k] - P[k - 2], b = P[k + 3] - P[k + 1]; a.y = b.y = 0; var turn = Vector3.SignedAngle(a, b, Vector3.up); if (Mathf.Abs(turn) > 15 && n % 2 == 0) { var q = turn > 0 ? -1 : 1; if (Forest.Loose(r, k) == q || Forest.Loose(r, k - 1) == q) return; var at = Edge(k, q * (w + RailAt + .75f), dip); var bisect = (Aside(k, q) - Along(k) * .55f).normalized; Forest.Chevron(s, at, bisect, b); var back = (Aside(k, q) + Along(k) * .55f).normalized; Forest.Chevron(s, at + Along(k) * 2.1f, back, -a); }
         }
         void Stretch(Sheet s, int k)

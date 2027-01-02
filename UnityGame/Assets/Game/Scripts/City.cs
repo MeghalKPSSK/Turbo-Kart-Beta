@@ -43,7 +43,7 @@ namespace PMW
             dark = Art.Plain("recess", new Color(.05f, .06f, .08f), .85f, .25f); foreach (var f in new[] { "f_brick", "f_brown", "f_stone", "f_plaster", "f_office", "f_glass" }) { fronts[f] = Art.Front(f, night ? 1.7f : .1f); var g = f == "f_glass"; fronts[f+"1"] = Art.Front(f, night ? 1.7f : .1f, g ? new Color(1.1f,2.1f,2.3f) : new Color(1.12f,.97f,.82f)); fronts[f+"2"] = Art.Front(f, night ? 1.7f : .1f, g ? new Color(1.5f,2.0f,3.0f) : new Color(.90f,.97f,1.10f)); fronts[f+"3"] = Art.Front(f, night ? 1.7f : .1f, g ? new Color(2.6f,2.0f,1.4f) : new Color(.74f,.76f,.80f)); }
             for (var i = -1; i < NX; i++) for (var j = -1; j < NZ; j++) Block(i, j);
             for (var i = 0; i < NX; i++) for (var j = 0; j < NZ; j++) Crossing(i, j);
-            DrawMap(); new GameObject("Island").AddComponent<Island>().Generate(this);
+            Bridges(); DrawMap(); new GameObject("Island").AddComponent<Island>().Generate(this);
         }
         static void Lay(float[] roads, float[] blocks, out float[] at) { at = new float[roads.Length]; for (var i = 1; i < roads.Length; i++) at[i] = at[i - 1] + roads[i - 1] / 2 + blocks[i - 1] + roads[i] / 2; var mid = at[^1] / 2; for (var i = 0; i < at.Length; i++) at[i] -= mid; }
 

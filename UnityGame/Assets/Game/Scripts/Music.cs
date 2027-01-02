@@ -6,7 +6,7 @@ namespace PMW
     public class Music : MonoBehaviour
     {
         sealed class Set { public string name; public AudioSource[] s; public float[] v; public float loud; }
-        static Music I; Set now, old; string wanted = ""; float wantedFor, rest; AudioLowPassFilter cover; bool rolling; readonly float[] to = new float[3];
+        static Music I; Set now, old; string wanted = ""; float wantedFor, rest, told; AudioLowPassFilter cover; bool rolling; readonly float[] to = new float[3];
         public static string Playing => I && I.now != null ? I.now.name : "";
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => I = null;
         public static void Begin() { var g = new GameObject("Music"); g.SetActive(false); I = g.AddComponent<Music>(); g.AddComponent<AudioSource>().playOnAwake = false; /* the filter will not go on without one */ I.cover = g.AddComponent<AudioLowPassFilter>(); I.cover.cutoffFrequency = 22000; g.SetActive(true); }
@@ -33,6 +33,7 @@ namespace PMW
             // A moment's patience, so a chase that ends as it starts does not flip the record twice.
             if (wantedFor > .35f && (now == null ? "" : now.name) != w && old == null && (w != "cruise" || (rest -= dt) < 0)) { old = now; now = w == "" ? null : Load(w); rolling = false; rest = 2.5f; }
             if (w != "cruise") rest = 2.5f;
+            if (Application.isEditor && now != null && Time.unscaledTime > told) { told = Time.unscaledTime + 10; var say = ""; foreach (var a in now.s) say += $" {a.isPlaying} {a.volume:0.00} at {a.time:0.00}"; Debug.Log($"[music] {now.name}{say}"); }
             to[0] = 1; to[1] = to[2] = 0; var dull = 22000f;
             if (now != null && now.name.StartsWith("race"))
             {

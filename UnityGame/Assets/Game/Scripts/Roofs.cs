@@ -92,6 +92,17 @@ namespace PMW
                     { Vector2 At(float t, int i) { var cut = 1 - .62f * t * t; if (i < 12) { var a = Mathf.PI * (i / 11f); return c + new Vector2(-Mathf.Cos(a) * hw * .92f * (.55f + .45f * cut), -Mathf.Sin(a) * hd * 1.25f * cut + hd * .42f); } return c + new Vector2((i == 12 ? 1 : i == 13 ? 0 : -1) * hw * .92f * (.55f + .45f * cut), hd * .62f); } Loft(At, 15, y0, y1, 3.5f, wall, true, false, .3f); for (var f = 0; f < 20; f++) foreach (var i in new[] { 0, 11 }) { Vector2 a = At(f / 20f, i), b = At((f + 1) / 20f, i); a += (a - c).normalized * .3f; b += (b - c).normalized * .3f; Beam(new(a.x, y0 + tall * f / 20, a.y), new(b.x, y0 + tall * (f + 1) / 20, b.y), .2f, light); } var q = At(1, 13); Beam(new(q.x, y1, q.y), new(q.x, y1 + 26, q.y), .18f, pole); } break;
             }
         }
+        /// Glass footbridges over the avenues, from one block's sixth floor to the next.
+        void Bridges()
+        {
+            var s = new Sheet(); foreach (var (i, j, up) in new[] { (3, 3, 21f), (4, 2, 24.5f), (2, 3, 24.5f) })
+            {
+                if (i >= NX - 1 || j >= NZ - 1) continue; var x = (rx[i] + rx[i + 1]) / 2 + 6; var z0 = rz[j] - RoadZ[j] / 2 - Walk - 2.6f; var z1 = rz[j] + RoadZ[j] / 2 + Walk + 2.6f; var y = Mathf.Max(Height(x, z0), Height(x, z1)) + up; const float w = 2.1f, h = 3.3f; s.Box(trim, new(x - w - .15f, y - .5f, z0), new(x + w + .15f, y, z1)); s.Box(trim, new(x - w - .15f, y + h, z0), new(x + w + .15f, y + h + .35f, z1)); var n = Mathf.RoundToInt((z1 - z0) / 3.2f); var d = (z1 - z0) / n;
+                for (var k = 0; k <= n; k++) { var z = z0 + k * d; foreach (var q in new[] { -w, w }) { s.Box(pole, new(x + q - .09f, y, z - .09f), new(x + q + .09f, y + h, z + .09f)); if (k == n) continue; Vector3 a = new(x + q, k % 2 == 0 ? y : y + h, z), b = new(x + q, k % 2 == 0 ? y + h : y, z + d); var t = Vector3.Cross(b - a, Vector3.right).normalized * .07f; s.Quad(pole, a - t, a + t, b + t, b - t); s.Quad(pole, b - t, b + t, a + t, a - t); s.Box(pole, new(x + q - .04f, y + 1.05f, z), new(x + q + .04f, y + 1.11f, z + d)); } s.Box(lamp, new(x - .5f, y + h - .08f, z - .05f), new(x + .5f, y + h - .03f, z + .05f)); }
+                for (var k = 0; k < 4; k++) Crowd.Put(new(x + (k % 2 == 0 ? -1.5f : 1.5f), y + .02f, Mathf.Lerp(z0, z1, .25f + k * .16f)), k % 2 == 0 ? -90 : 90, k == 2 ? Crowd.Doing.Phone : Crowd.Doing.Lean);
+            }
+            Reach.Add(s.Build("Bridges", transform), 700, 0);
+        }
         /// Whether the middle of town is close enough to have people on its pavements, and the block nearest a place.
         public static bool Near(Vector3 p, float reach) => I && p.x > I.Bounds.xMin - reach && p.x < I.Bounds.xMax + reach && p.z > I.Bounds.yMin - reach && p.z < I.Bounds.yMax + reach;
         public Rect? BlockNear(Vector3 p) { for (var i = 0; i < NX - 1; i++) for (var j = 0; j < NZ - 1; j++) { var r = Rect.MinMaxRect(rx[i] + RoadX[i] / 2, rz[j] + RoadZ[j] / 2, rx[i + 1] - RoadX[i + 1] / 2, rz[j + 1] - RoadZ[j + 1] / 2); if (p.x > r.xMin - 11 && p.x < r.xMax + 11 && p.z > r.yMin - 11 && p.z < r.yMax + 11) return r; } return null; }

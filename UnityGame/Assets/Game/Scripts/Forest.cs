@@ -7,7 +7,7 @@ namespace PMW
     {
         /// Air thickens a little among the trees.
         public static float Mist { get { var c = Camera.main; if (!c) return 0; var p = c.transform.position; mist = Mathf.Lerp(mist, Deep(p.x, p.z), 1 - Mathf.Exp(-Time.deltaTime)); return mist; } } static float mist; public static Forest I; public const float Near = 34, Mid = 74, Far = 124; public const int Mud = 11; static byte[] deep; static int nx, nz; static float x0, z0, step;
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; deep = null; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; deep = null; Lit.Clear(); }
         public static void Load(int w, int h, float x, float z, float s) { var t = Resources.Load<TextAsset>("World/forest"); deep = t ? t.bytes : null; nx = w; nz = h; x0 = x; z0 = z; step = s; }
         /// How deep in the woods a place is, 0 to 1.
         public static float Deep(float x, float z) { if (deep == null) return 0; float u = (x - x0) / step, v = (z - z0) / step; int i = Mathf.FloorToInt(u), j = Mathf.FloorToInt(v); if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return 0; u -= i; v -= j; var k = j * nx + i; return Mathf.Lerp(Mathf.Lerp(deep[k], deep[k + 1], u), Mathf.Lerp(deep[k + nx], deep[k + nx + 1], u), v) / 255f; }
@@ -26,6 +26,8 @@ namespace PMW
         public static void Rail(Sheet s, Vector3 a, Vector3 b, Vector3 inward) { Bar(s, Timber, a + Vector3.up * .42f, b + Vector3.up * .42f, .24f, .09f); Bar(s, Timber, a + Vector3.up * .84f, b + Vector3.up * .84f, .24f, .09f); for (var i = 0; i < 3; i++) { var p = Vector3.Lerp(a, b, i / 3f) - inward * .13f; var f = b - a; Stake(s, Timber, p, f, 1.08f, .085f); var q = p + inward * .19f; if (i == 0) { s.Quad(Shine, q + Vector3.up * .78f - f.normalized * .05f, q + Vector3.up * .90f - f.normalized * .05f, q + Vector3.up * .90f + f.normalized * .05f, q + Vector3.up * .78f + f.normalized * .05f); s.Quad(Shine, q + Vector3.up * .78f + f.normalized * .05f, q + Vector3.up * .90f + f.normalized * .05f, q + Vector3.up * .90f - f.normalized * .05f, q + Vector3.up * .78f - f.normalized * .05f); } } }
 
         static Material amber, board; static Material Amber => amber ? amber : amber = Art.Plain("trail lantern", new Color(1, .58f, .16f), .5f, 0, 2.2f); static Material Board => board ? board : board = Art.Plain("trail board", new Color(.05f, .05f, .06f), .5f);
+        /// Where the lanterns hang, for the lights that follow you at night.
+        public static readonly HashSet<Vector3> Lit = new(); public static void Lanterns(Vector3 p, float reach, List<(Vector3 at, float d)> found) { foreach (var q in Lit) { var d = (q - p).sqrMagnitude; if (d < reach * reach) found.Add((q, Mathf.Sqrt(d))); } }
         /// A lantern on a tall post: one every few lengths, left and right in turn, so the road can be read far ahead in mist and at night.
         public static void Lantern(Sheet s, Vector3 p, Vector3 along, Vector3 inward)
         {
