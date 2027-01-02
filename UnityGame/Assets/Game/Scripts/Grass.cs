@@ -38,7 +38,7 @@ namespace PMW
         void LateUpdate()
         {
             Drawn = 0; var g = Game.I; var cam = Camera.main; var reach = Reach; if (Hide || reach < 1 || !g || !g.player || !cam || !Island.I || Menu.Shopping) return; var me = cam.transform.position; var car = g.player.transform.position; Shader.SetGlobalVector("_GrassCar", new Vector4(car.x, car.y - .3f, car.z, 1)); Shader.SetGlobalVector("_GrassGust", new Vector4(.55f, 0, 0, 0)); Shader.SetGlobalFloat("_GrassFar", reach);
-            GeometryUtility.CalculateFrustumPlanes(cam, view); int cx = Mathf.FloorToInt(me.x / Cell), cz = Mathf.FloorToInt(me.z / Cell), n = Mathf.CeilToInt(reach / Cell); var make = 4; var rp = new RenderParams { camera = cam, layer = 0, renderingLayerMask = 1, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, worldBounds = new Bounds(me, Vector3.one * 200) };
+            GeometryUtility.CalculateFrustumPlanes(cam, view); int cx = Mathf.FloorToInt(me.x / Cell), cz = Mathf.FloorToInt(me.z / Cell), n = Mathf.CeilToInt(reach / Cell); var make = patches.Count < 60 ? 8 : 2; var rp = new RenderParams { camera = cam, layer = 0, renderingLayerMask = 1, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, worldBounds = new Bounds(me, Vector3.one * 200) };
             for (var ring = 0; ring <= n; ring++) for (var i = -ring; i <= ring; i++) for (var j = -ring; j <= ring; j++)
             {
                 if (Mathf.Max(Mathf.Abs(i), Mathf.Abs(j)) != ring) continue; var k = (cx + i, cz + j); float dx = Mathf.Max(0, Mathf.Max(k.Item1 * Cell - me.x, me.x - (k.Item1 + 1) * Cell)), dz = Mathf.Max(0, Mathf.Max(k.Item2 * Cell - me.z, me.z - (k.Item2 + 1) * Cell)), d = Mathf.Sqrt(dx * dx + dz * dz); if (d > reach) continue;

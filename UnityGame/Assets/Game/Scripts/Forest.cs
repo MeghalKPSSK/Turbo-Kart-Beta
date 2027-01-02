@@ -122,10 +122,10 @@ namespace PMW
                     var p = Island.Tree(k); float x = p.x - me.x, z = p.z - me.z, d = x * x + z * z; if (d > Far * Far) continue; Island.Shape(k, out var kind, out var size, out var turn); var lod = d < Near * Near ? 0 : d < Mid * Mid ? 1 : 2; if (!Seen(p + Vector3.up * (8 * size), (lod < 2 ? 16 : 11) * size) || Island.I.Gone(k)) continue; var b = tree[kind - 3, lod]; if (b.n < 1023) { b.far[b.n] = d; b.at[b.n++] = Matrix4x4.TRS(p, Quaternion.Euler(0, turn, 0), new Vector3(size, size * (.92f + turn % 7 * .03f), size)); }
                 }
             }
-            const float low = 52; var r2 = Mathf.CeilToInt(low / Cell); for (var i = cx - r2; i <= cx + r2; i++) for (var j = cz - r2; j <= cz + r2; j++)
+            var fresh = 0; const float low = 52; var r2 = Mathf.CeilToInt(low / Cell); for (var i = cx - r2; i <= cx + r2; i++) for (var j = cz - r2; j <= cz + r2; j++)
             {
                 var px = Mathf.Clamp(me.x, i * Cell, (i + 1) * Cell) - me.x; var pz = Mathf.Clamp(me.z, j * Cell, (j + 1) * Cell) - me.z; if (px * px + pz * pz > low * low || Deep((i + .5f) * Cell, (j + .5f) * Cell) < .05f) continue;
-                foreach (var t in Floor(i, j)) { var d = Mathf.Sqrt((t.p.x - me.x) * (t.p.x - me.x) + (t.p.z - me.z) * (t.p.z - me.z)); if (d > low || !Seen(t.p, 2.5f)) continue; var b = under[t.kind]; if (b.n >= 1023) continue; var g = Mathf.Clamp01((low - d) / 9); var m = t.m; if (g < 1) for (var c = 0; c < 3; c++) m.SetColumn(c, m.GetColumn(c) * g); b.at[b.n++] = m; }      // they rise out of the ground rather than pop up
+                if (!floor.ContainsKey((i, j)) && fresh++ > 0) continue; foreach (var t in Floor(i, j)) { var d = Mathf.Sqrt((t.p.x - me.x) * (t.p.x - me.x) + (t.p.z - me.z) * (t.p.z - me.z)); if (d > low || !Seen(t.p, 2.5f)) continue; var b = under[t.kind]; if (b.n >= 1023) continue; var g = Mathf.Clamp01((low - d) / 9); var m = t.m; if (g < 1) for (var c = 0; c < 3; c++) m.SetColumn(c, m.GetColumn(c) * g); b.at[b.n++] = m; }      // they rise out of the ground rather than pop up
             }
             for (var k = 0; k < 3; k++) for (var q = 0; q < 3; q++) if ((Hide & 1 << q) == 0) { var b = tree[k, q]; if (b.n > 1) System.Array.Sort(b.far, b.at, 0, b.n); Draw(b); if (q == 0 && b.n > 0 && (Hide & 16) == 0) Shade(b, tree[k, 1]); } if ((Hide & 8) == 0) foreach (var b in under) Draw(b); if (Time.time > solidAt) { solidAt = Time.time + .2f; Solids(); } Shafts(cam, me, woods); Drifting(cam, woods);
         }
