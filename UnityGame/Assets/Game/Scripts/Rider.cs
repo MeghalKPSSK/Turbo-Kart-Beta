@@ -26,6 +26,20 @@ namespace PMW
             foreach (var p in model.parts) { var g = new GameObject(p.name) { layer = layer }; g.transform.SetParent(go.transform, false); p.mesh.boneWeights = p.weights; p.mesh.bindposes = bind; var r = g.AddComponent<SkinnedMeshRenderer>(); r.sharedMesh = p.mesh; r.bones = me.bones; r.sharedMaterials = p.materials; r.quality = SkinQuality.Bone4; r.rootBone = me.bones[Spine]; r.localBounds = new Bounds(Vector3.zero, Vector3.one * 2.2f); r.skinnedMotionVectors = false; }
             me.Pose(0, 0, 0, 0, 0, 0, 0); return me;
         }
+        /// Lets go of the bike: eleven bodies joined at the joints, falling from the pose he was in. Gives back the hips.
+        public Rigidbody Loosen(Transform root, Vector3 speed, Vector3 push)
+        {
+            var at = new Dictionary<int, Rigidbody>(); var solid = new List<Collider>(); var grip = new PhysicsMaterial { dynamicFriction = .55f, staticFriction = .6f, bounciness = .05f };
+            void Limb_(int bone, Vector3 end, float r, float mass, int to, float bend, params int[] with)
+            {
+                var g = new GameObject("limb " + bone) { layer = 2 }; g.transform.SetParent(root, true); g.transform.SetPositionAndRotation(bones[bone].position, bones[bone].rotation); var b = g.AddComponent<Rigidbody>(); b.mass = mass; b.linearDamping = .12f; b.angularDamping = .9f; b.interpolation = RigidbodyInterpolation.Interpolate; b.maxAngularVelocity = 18; b.solverIterations = 12; bones[bone].SetParent(g.transform, true); foreach (var w in with) bones[w].SetParent(g.transform, true);
+                var line = end - J[bone]; var c = new GameObject("flesh") { layer = 2 }; c.transform.SetParent(g.transform, false); c.transform.localPosition = line / 2; c.transform.localRotation = Quaternion.FromToRotation(Vector3.up, line.normalized); var k = c.AddComponent<CapsuleCollider>(); k.radius = r; k.height = line.magnitude + r * 1.6f; k.material = grip; solid.Add(k); at[bone] = b; b.linearVelocity = speed + push * (to < 0 ? 1 : .9f + .25f * Random.value); b.angularVelocity = Random.insideUnitSphere * 4;
+                if (to < 0) return; var j = g.AddComponent<CharacterJoint>(); j.connectedBody = at[to]; j.anchor = Vector3.zero; j.axis = Vector3.right; j.swingAxis = Vector3.forward; j.lowTwistLimit = new SoftJointLimit { limit = -bend }; j.highTwistLimit = new SoftJointLimit { limit = bend }; j.swing1Limit = new SoftJointLimit { limit = bend * .5f }; j.swing2Limit = new SoftJointLimit { limit = bend * .5f }; j.enableProjection = true; j.enablePreprocessing = false;
+            }
+            Limb_(Hips, J[Hips] + Vector3.up * .08f, .14f, 14, -1, 0); Limb_(Spine, J[Neck], .15f, 24, Hips, 30, Chest, Neck, Shoulder, Shoulder + Side); Limb_(Skull, J[Skull] + Vector3.up * .16f, .13f, 6, Spine, 35);
+            for (var s = 0; s < 2; s++) { var o = s * Side; Limb_(Upper + o, J[Fore + o], .05f, 3, Spine, 80); Limb_(Fore + o, fist[s], .045f, 2.5f, Upper + o, 70, Twist + o, Hand + o); Limb_(Thigh + o, J[Shin + o], .075f, 8, Hips, 65); Limb_(Shin + o, J[Foot + o], .055f, 4.5f, Thigh + o, 70, Foot + o); }
+            for (var a = 0; a < solid.Count; a++) for (var b = a + 1; b < solid.Count; b++) Physics.IgnoreCollision(solid[a], solid[b]); enabled = false; return at[Hips];
+        }
         // ------------------------------------------------------------------ his own movement
         struct Sway { public float x, v; public void To(float want, float hz, float calm, float dt) { var w = 6.2832f * hz; for (var left = Mathf.Min(dt, .1f); left > 0; left -= .01f) { var h = Mathf.Min(left, .01f); v += (w * w * (want - x) - 2 * calm * w * v) * h; x += v * h; } } }
         Sway tuck, brake, hang, rise, foot; float steerNow; 
