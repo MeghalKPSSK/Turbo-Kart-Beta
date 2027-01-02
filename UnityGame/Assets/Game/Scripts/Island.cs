@@ -286,6 +286,29 @@ namespace PMW
             var w = new List<Leg>(); if (Out(p.x, p.z) < 25) { var s = city.Street(p); foreach (var q in new[] { s.a, s.b }) w.Add(new Leg { to = q.x * city.NZ + q.y, len = Flat(s.at, city.Node(q.x, q.y)), a = -1, b = -1 }); return (City.On(s.at.x, s.at.z), -1, s.north ? s.line : 100 + s.line, w); }
             var k = Nearest(p); var list = onRoad[owner[k]]; int lo = -1, hi = -1; foreach (var e in list) { if (e.point <= k) lo = e.node; if (e.point >= k && hi < 0) { hi = e.node; w.Add(new Leg { to = hi, len = (e.point - k) * Roads[owner[k]].step, a = k, b = e.point }); } } for (var q = list.Count - 1; q >= 0; q--) if (list[q].point < k) { w.Add(new Leg { to = list[q].node, len = (k - list[q].point) * Roads[owner[k]].step, a = k, b = list[q].point }); break; } return (P[k], k, -1, w);
         }
+        /// Where to shut the roads off a race's route: for every way that leaves it, the first place clear of the route, how far across, and which way is out.
+        public List<(Vector3 at, Vector3 away, float half)> Mouths(Course c)
+        {
+            var found = new List<(Vector3, Vector3, float)>(); var seen = new HashSet<int>(); var todo = new Queue<int>(); var bins = new Dictionary<(int, int), List<int>>(); const float B = 40; for (var i = 0; i < c.n; i += 2) { var q = (Mathf.FloorToInt(c.p[i].x / B), Mathf.FloorToInt(c.p[i].z / B)); if (!bins.TryGetValue(q, out var l)) bins[q] = l = new(); l.Add(i); }
+            float Off(Vector3 p, out int near) { var best = 79f; near = -1; int x = Mathf.FloorToInt(p.x / B), z = Mathf.FloorToInt(p.z / B); for (var i = x - 2; i <= x + 2; i++) for (var j = z - 2; j <= z + 2; j++) if (bins.TryGetValue((i, j), out var l)) foreach (var k in l) { var d = Flat(c.p[k], p); if (d < best) { best = d; near = k; } } return best; }
+            for (var i = 0; i < node.Count; i++) if (Off(node[i], out _) < (i < cityNodes ? 12 : 26) && seen.Add(i)) todo.Enqueue(i);
+            while (todo.Count > 0 && found.Count < 160)
+            {
+                var n = todo.Dequeue(); foreach (var l in legs[n])
+                {
+                    var open = false; var step = l.a >= 0 ? (l.b > l.a ? 1 : -1) : 0; var k = l.a; var from = node[n]; var to = node[l.to]; var along = l.a >= 0 ? 0 : Flat(from, to); var gone = 0f; var town = n < cityNodes || l.to < cityNodes; var was = from;
+                    for (var d = 4f; d < 420; d += 2)
+                    {
+                        Vector3 p, f; float half; if (l.a >= 0) { while (k != l.b && gone + Flat(P[k], P[k + step]) < d) { gone += Flat(P[k], P[k + step]); k += step; } if (k == l.b) break; var r = Roads[owner[k]]; f = (P[k + step] - P[k]); f.y = 0; f.Normalize(); p = Vector3.MoveTowards(P[k], P[k + step], d - gone); half = r.width / 2 + ((flag[k] & 16) != 0 ? 6.8f : 1.4f); if (r.kind == 0 && d < 40 && !(Railed(Mathf.Min(k, k + step), 1) && Railed(Mathf.Min(k, k + step), -1))) { if (Off(p, out _) < 60) { was = p; continue; } } }
+                        else { if (d > along - 3) break; p = Vector3.Lerp(from, to, d / along); f = (to - from); f.y = 0; f.Normalize(); half = 11 + 5.4f; if (Out(p.x, p.z) < 1) { p = City.On(p.x, p.z); var north = Mathf.Abs(f.z) > Mathf.Abs(f.x); var s = city.Street(p); half = (s.north ? city.WidthX(s.line) : city.WidthZ(s.line)) / 2 + City.Walk + .2f; if (s.north != north) continue; } }
+                        var side = new Vector3(f.z, 0, -f.x); var clear = true; for (var q = -1; q <= 1 && clear; q++) { var off = Off(p + side * (half * q), out var near); if (near < 0) continue; var room = Mathf.Max(c.wide[near] / 2, n < cityNodes ? 11 : 0) + 3.5f; if (near <= 2) room = Mathf.Max(room, 26); if (near >= c.n - 4) room = 78; if (off < room) clear = false; }
+                        if (clear) { found.Add((p, f, half)); open = true; break; }
+                    }
+                    if (!open && seen.Add(l.to)) todo.Enqueue(l.to);
+                }
+            }
+            for (var i = found.Count - 1; i > 0; i--) for (var j = 0; j < i; j++) if (Flat(found[i].Item1, found[j].Item1) < 5) { found.RemoveAt(i); break; } return found;
+        }
         static float Flat(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
         public void Way(Vector3 from, Vector3 facing, Vector3 to, List<Vector3> way, List<(int at, int side)> turns)
         {

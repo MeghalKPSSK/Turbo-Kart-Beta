@@ -31,7 +31,7 @@ namespace PMW
             var most = Spots.Racing ? Mathf.Min(7, Options.Fleet) : Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
                 if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
-                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); c.Shade(d < 70); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position))) || c.Wreck) c.gameObject.SetActive(false); else continue; }
+                if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); if (Cordon.On && !c.loose && Cordon.Ahead(c.transform.position, c.transform.forward, 16, out var leaving) && leaving && (d > 55 || !Seen(c.transform.position))) { c.gameObject.SetActive(false); continue; } c.Shade(d < 70); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position))) || c.Wreck) c.gameObject.SetActive(false); else continue; }
                 for (var tries = 0; tries < 4; tries++) if (Place(c, here)) break; break;
             }
         }
@@ -267,7 +267,7 @@ namespace PMW
 
         void FixedUpdate()
         {
-            var dt = Time.fixedDeltaTime; if (loose && !over && Time.time - looseAt > 4 + turnOrder % 5 && Time.time > noticeAt) { noticeAt = Time.time + .5f; if (!Rejoin()) return; } if (loose || over) return; var me = Game.I.player; Vector3 at = rb.position, f = rb.rotation * Vector3.forward, r = rb.rotation * Vector3.right; if (me) Notice(me, at, f, r); give = Mathf.MoveTowards(give, giveGoal, (Time.time < scared ? 3.4f : .9f) * Mathf.Clamp01(speed / 4) * dt); var want = turning ? Mathf.Min(cruise, 7.5f) : cruise;
+            var dt = Time.fixedDeltaTime; if (loose && !over && Time.time - looseAt > 4 + turnOrder % 5 && Time.time > noticeAt) { noticeAt = Time.time + .5f; if (!Rejoin()) return; } if (loose || over) return; var me = Game.I.player; Vector3 at = rb.position, f = rb.rotation * Vector3.forward, r = rb.rotation * Vector3.right; if (me) Notice(me, at, f, r); give = Mathf.MoveTowards(give, giveGoal, (Time.time < scared ? 3.4f : .9f) * Mathf.Clamp01(speed / 4) * dt); var want = turning ? Mathf.Min(cruise, 7.5f) : cruise; if (Cordon.On && Cordon.Ahead(at, f, 11, out var leaving) && !leaving) want = 0;
             if (Open)
             {
                 shift = Vector3.MoveTowards(shift, Vector3.zero, Mathf.Max(3, speed * .32f) * dt); var aim = Keep(lane) + give; var now = Mathf.MoveTowards(off, aim, (Time.time < scared ? 3.4f : Mathf.Clamp(speed * .11f, .5f, 2.3f)) * Mathf.Clamp01(Mathf.Abs(aim - off) * 1.2f + .25f) * dt); drifted = (now - off) / dt / Mathf.Max(5, speed) * 4.4f; off = now;
