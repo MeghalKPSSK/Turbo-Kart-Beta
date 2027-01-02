@@ -13,14 +13,14 @@ namespace PMW
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; clips.Clear(); Horning = false; }
         public static AudioClip Clip(string n) { if (clips.TryGetValue(n, out var c) && c) return c; c = Resources.Load<AudioClip>("Sounds/" + n); if (!c) Debug.LogWarning("[pmw] no sound " + n); return clips[n] = c; }
 
-        MotorOut engine; AudioSource road, gravel, wind, squeal, scrub, nitro, scrape, horn, city, country, sea; readonly List<AudioSource> shots = new(); int shot; AudioLowPassFilter glass; Vehicle seen; float hitAt = -9, air, fall, blip, coast, coastAt, rubbed; int gear; bool nos, off; string hornNow; int note, pops;
+        MotorOut engine; AudioSource road, gravel, wind, squeal, scrub, nitro, scrape, horn, city, country, sea, birds; readonly List<AudioSource> shots = new(); int shot; AudioLowPassFilter glass; Vehicle seen; float hitAt = -9, air, fall, blip, coast, coastAt, rubbed; int gear; bool nos, off; string hornNow; int note, pops;
         public static string EngineOf(string id) => id switch { "car_apex_gp" => "flat8", "car_northstar_gp" => "v12", "car_tempest" => "v10", "car_emberline_gp" or "car_brigand" or "car_bastion" or "car_regent" => "v8", "car_kitsune" or "car_halcyon" => "six", "bike_vector" or "bike_solstice" or "bike_phantasm" => "bike4", "bike_goliath" => "vtwin", "bike_wasp" => "single", _ => id.StartsWith("bike") ? "twin" : "four" };
 
         void Awake()
         {
             I = this; var e = new GameObject("Engine"); e.transform.SetParent(transform, false); var s = e.AddComponent<AudioSource>(); s.clip = AudioClip.Create("silence", AudioSettings.outputSampleRate, 2, AudioSettings.outputSampleRate, false); s.loop = true; s.spatialBlend = 0; s.priority = 0; engine = e.AddComponent<MotorOut>(); s.Play();
             var o = new GameObject("Outside"); o.transform.SetParent(transform, false); AudioSource Loop(string clip, Transform parent = null) { var a = (parent ? parent : o.transform).gameObject.AddComponent<AudioSource>(); a.clip = Clip(clip); a.loop = true; a.spatialBlend = 0; a.volume = 0; a.priority = 20; a.time = 0; a.Play(); return a; }
-            road = Loop("road"); var terrain = new GameObject("Terrain"); terrain.transform.SetParent(transform, false); gravel = Loop("gravel", terrain.transform); terrain.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1800; wind = Loop("wind"); squeal = Loop("squeal"); scrub = Loop("scrub"); nitro = Loop("nitro"); scrape = Loop("scrape"); horn = Loop("horn_car"); city = Loop("city"); country = Loop("country"); sea = Loop("sea"); glass = o.AddComponent<AudioLowPassFilter>(); glass.cutoffFrequency = 22000;
+            road = Loop("road"); var terrain = new GameObject("Terrain"); terrain.transform.SetParent(transform, false); gravel = Loop("gravel", terrain.transform); terrain.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1800; wind = Loop("wind"); squeal = Loop("squeal"); scrub = Loop("scrub"); nitro = Loop("nitro"); scrape = Loop("scrape"); horn = Loop("horn_car"); city = Loop("city"); country = Loop("country"); sea = Loop("sea"); birds = Loop("forest"); glass = o.AddComponent<AudioLowPassFilter>(); glass.cutoffFrequency = 22000;
             for (var i = 0; i < 14; i++) { var a = new GameObject("shot").AddComponent<AudioSource>(); a.transform.SetParent(transform, false); a.playOnAwake = false; a.dopplerLevel = 0; a.minDistance = 7; a.maxDistance = 260; a.priority = 60; shots.Add(a); }
         }
         /// A sound at a place in the world, or, with no place, right here on the paper.
@@ -48,7 +48,7 @@ namespace PMW
             horn.pitch = 1; horn.volume = Mathf.MoveTowards(horn.volume, Horning ? .55f * Master : 0, dt * 14);
             // Where we are: the town hums, the fields have birds, the coast has waves. Speed covers it all.
             if (Time.unscaledTime > coastAt) { coastAt = Time.unscaledTime + .4f; var at = p.transform.position; var wet = 0; for (var i = 0; i < 12; i++) { var a = i * 30 * Mathf.Deg2Rad; var r = 60 + i % 3 * 70; if (City.Height(at.x + Mathf.Cos(a) * r, at.z + Mathf.Sin(a) * r) < -.4f) wet++; } coast = Mathf.Clamp01(wet / 4f); }
-            var here = p.transform.position; var out_ = Mathf.Clamp01((Island.Out(here.x, here.z) - 20) / 250); var calm = (Menu.Open ? .5f : 1) * (Intro.Playing ? 0 : 1) * (1 - fast * .75f); To(city, calm * (1 - out_) * .5f, 1, dt, 2); To(country, calm * out_ * .6f * (1 - coast * .5f), 1, dt, 2); To(sea, calm * coast * .6f, 1, dt, 2);
+            var here = p.transform.position; var out_ = Mathf.Clamp01((Island.Out(here.x, here.z) - 20) / 250); var calm = (Menu.Open ? .5f : 1) * (Intro.Playing ? 0 : 1) * (1 - fast * .75f); To(city, calm * (1 - out_) * .5f, 1, dt, 2); var woods = Forest.Deep(here.x, here.z); To(country, calm * out_ * .6f * (1 - coast * .5f) * (1 - woods * .8f), 1, dt, 2); To(birds, calm * woods * .9f * (1 - Sky.Dark * .55f) * (1 - Sky.Drops * .6f), Mathf.Lerp(1, .8f, Sky.Dark), dt, 2); To(sea, calm * coast * .6f, 1, dt, 2);
         }
     }
 }

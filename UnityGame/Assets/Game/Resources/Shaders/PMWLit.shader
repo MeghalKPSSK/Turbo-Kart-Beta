@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0 _Shape("Bump holds the full model's own directions", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 _Line("Two-tone cut into the sheet", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Mud("Mud road", Float) = 0 _Soft("Lit as a whole crown", Float) = 0 _Near("Hidden nearer than", Float) = 0 _WoodST("Woods place", Vector) = (0,0,0,0) _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 _Line("Two-tone cut into the sheet", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -22,7 +22,7 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
@@ -34,6 +34,7 @@ Shader "PMW/Lit"
         {
             #if defined(_CUTOUT)    // leaves and stickers only: a shader that can throw pixels away stops the graphics card skipping what is hidden
             clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut);
+            if (_Near > 0) clip(distance(i.ws.xz, _WorldSpaceCameraPos.xz) - _Near - 9 * InterleavedGradientNoise(i.cs.xy, 0));     // the picture of a tree steps aside for the tree
             #endif
         }
         ENDHLSL
@@ -72,7 +73,7 @@ Shader "PMW/Lit"
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); clipped(i);
-                float3 n = normalize(i.n); if (!front) n = -n;
+                float3 n = normalize(i.n); if (!front && _Soft < .5) n = -n; if (_Soft > .5) n = normalize(n + _MainLightPosition.xyz * .45);      // light comes through leaves
                 float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
@@ -102,8 +103,14 @@ Shader "PMW/Lit"
                     {
                         float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb; float mean = max(SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, i.uv, 9).g, .02), away = saturate(distance(i.ws, _WorldSpaceCameraPos) / 220);
                         float grain = lerp(m.g, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv * .11).g, .4) / mean; float rock = smoothstep(.86, .7, n.y); s.albedo = lerp(lerp(g, dot(g, float3(.3, .59, .11)), .18) * .66, float3(.2, .185, .17), rock) * lerp(clamp(grain, .4, 1.7), 1, away * .8); s.smoothness = .08;
+                        if (_WoodST.x > 0) { float deep = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.ws.xz * _WoodST.xy + _WoodST.zw).r; if (deep > .02) { float3 f = SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.xz * .30).rgb; float3 f2 = SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.zx * .071).rgb; float k = saturate(deep * 2.2 - .25 + (f2.g - .25) * 1.2); s.albedo = lerp(s.albedo, lerp(f, f2, .35) * lerp(1, .8, away), k * (1 - rock)); } }
                     }
-                    if (_BumpAmount > 0) n = bump(i, n);
+                    if (_Mud > .5)      // the road's edge is lost in what lies beside it
+                    {
+                        float3 g = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.ws.xz * _AreaST.xy + _AreaST.zw).rgb * .66; float deep = SAMPLE_TEXTURE2D(_Glow, sampler_Glow, i.ws.xz * _WoodST.xy + _WoodST.zw).r; float3 f = lerp(SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.xz * .30).rgb, SAMPLE_TEXTURE2D(_Height, sampler_Height, i.ws.zx * .071).rgb, .35); g = lerp(g, f, saturate(deep * 2.2 - .1));
+                        float edge = saturate((i.col.a - .32 + (f.g - .22) * 1.5 + (m.g - .2) * .6) * 3.2); s.albedo = lerp(g, s.albedo * (1 - .25 * _Soak), edge); s.smoothness = lerp(.08, saturate(s.smoothness + .25 * _Soak), edge); s.occlusion = 1;
+                    }
+                    if (_BumpAmount > 0) n = _Mud > .5 ? normalize(lerp(n, bump(i, n), saturate(i.col.a * 1.6 - .3))) : bump(i, n);
                     if (_Baked > 0) { s.occlusion = lerp(1, i.uv1.x, _Baked); s.albedo *= lerp(1, saturate(.35 + i.uv1.x * .75), _Baked); }
                     if (_Skin > 0) { float nail = step(.75, i.uv1.x), warm = saturate(i.uv1.x * 2) * (1 - nail); s.albedo *= lerp(float3(1, 1, 1), float3(1.10, .80, .76), warm); s.albedo = lerp(s.albedo, s.albedo * float3(1.22, 1.16, 1.12) + .03, nail); s.smoothness = lerp(s.smoothness, .68, nail); }
                     if (_Burnt > 0) { float h = frac(i.uv.y * .9 + i.uv.x * .4); s.albedo = lerp(float3(.55, .36, .20), lerp(float3(.45, .20, .48), float3(.16, .30, .62), saturate(h * 2 - 1)), saturate(h * 2)); }
