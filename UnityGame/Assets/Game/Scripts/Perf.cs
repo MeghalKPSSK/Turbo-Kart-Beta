@@ -21,6 +21,14 @@ namespace PMW
         }
 #endif
 #if UNITY_EDITOR
+        int shown;
+        /// Every kind of traffic, parked ahead in daylight, two at a time.
+        void Parade()
+        {
+            var old = GameObject.Find("parade"); if (old) Destroy(old); var root = new GameObject("parade").transform; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 11; var g = Game.I; g.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, -90, 0), 0); foreach (var c in Traffic.I.cars) c.gameObject.SetActive(false);
+            var ids = new[] { "traffic_sedan", "traffic_hatch", "traffic_estate", "traffic_suv", "traffic_pickup", "traffic_van", "traffic_truck", "traffic_bus" }; var paint = new Color[] { new(.08f, .17f, .36f), new(.5f, .06f, .06f), new(.1f, .11f, .12f), new(.86f, .86f, .84f), new(.62f, .4f, .16f), new(.86f, .86f, .84f), new(.08f, .17f, .36f), new(.70f, .10f, .09f) };
+            for (var i = 0; i < 2; i++) { var n = (shown + i) % ids.Length; var big = n > 5; var at = City.On(146 - (big ? 15 : 9.5f), -798 + (i == 0 ? -1 : 1) * (big ? 4.6f : 3f), 0); var o = Art.Build(ids[n], root, null, Art.Body(ids[n], paint[n], big ? new Color(.88f, .84f, .74f) : Color.white, big ? 2 : 0), 9); o.transform.SetPositionAndRotation(at, Quaternion.Euler(0, (shown / 8) % 2 == 0 ? (i == 0 ? 60 : 120) : (i == 0 ? -125 : -55), 0)); } shown += 2;
+        }
         /// What each effect really costs: switched off one at a time, with the plain picture measured before and after.
         System.Collections.IEnumerator Sweep()
         {
@@ -41,6 +49,7 @@ namespace PMW
             // for measuring only, never in the built game: ] puts the car in the middle of town
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
             if (k != null && !Title.Open) foreach (var q in new[] { k.digit0Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key }) if (q.wasPressedThisFrame) Testing = true;
+            if (k != null && k.backslashKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Parade(); }
             if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
             if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, k.shiftKey.isPressed ? -90 : 0, 0), 0); }
 #endif
