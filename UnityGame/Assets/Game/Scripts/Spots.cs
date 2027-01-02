@@ -120,7 +120,7 @@ namespace PMW
                 for (var i = 0; i < j.foes.Count; i++) { var (ride, name, skill) = j.foes[i]; field.Add(new Racer(c, ride, name, skill, alone ? k : 2 + (i + 1) / 2 * 3, (alone ? -1 : i % 2 == 0 ? -1 : 1) * wide, ride == "car_meridian" ? new Color(.012f, .012f, .016f) : null)); }
                 if (j.mode == "ghost") { ghost = new Racer(c, "car_northstar_gp", "RAJAN", 1, 8, 0, new Color(.95f, .95f, .97f)); foreach (var b in ghost.car.GetComponentsInChildren<Collider>()) b.enabled = false; ghost.car.rb.interpolation = RigidbodyInterpolation.None; ghost.car.rb.isKinematic = true; ghost.car.enabled = false; ghostAt = 8 * Course.Step; }
             }
-            g.Settle(); if (j.legs.Count > 0) Next(); else gate.SetActive(false); Sound.Play("stamp", .7f); if (j.mode == "evade") Story.Radio(Script.Heat[Random.Range(0, Script.Heat.Length)]);
+            g.Settle(); if (!Perf.Testing) g.HandsOn(); if (j.legs.Count > 0) Next(); else gate.SetActive(false); Sound.Play("stamp", .7f); if (j.mode == "evade") Story.Radio(Script.Heat[Random.Range(0, Script.Heat.Length)]);
         }
         void Next() { var (at, name) = run.legs[leg]; gate.SetActive(true); gate.transform.position = at; var last = leg == run.legs.Count - 1; var say = last ? "Finish" : name is "Line" ? "Line" : $"Checkpoint {leg + 1}"; if (run.course != null) { var way = new List<Vector3>(); for (var i = leg == 0 ? 0 : run.marks[leg - 1]; i <= run.marks[leg]; i += 3) way.Add(run.course.p[i]); way.Add(at); if (!last) { var end = Mathf.Min(run.marks[leg] + 40, run.course.n - 1); for (var i = run.marks[leg] + 3; i <= end; i += 3) way.Add(run.course.p[i]); } World.Follow(way, say); } else World.Go(World.ToMap(at), say); }
         bool lost;
@@ -182,7 +182,7 @@ namespace PMW
         }
         static IEnumerator After(float s, System.Action then) { yield return new WaitForSeconds(s); then(); }
         /// Where the others are, for the mini map.
-        public static IEnumerable<Vector3> Others { get { if (I) foreach (var r in I.field) if (r.car && !r.gone) yield return r.car.transform.position; } }
+        public static IEnumerable<(Vehicle car, int place, bool boss)> Others { get { if (!I || I.run == null) yield break; var my = I.mine * Course.Step; foreach (var r in I.field) if (r.car && !r.gone) yield return (r.car, 1 + (my > r.Done && r.finish < 0 ? 1 : 0) + I.field.Count(q => q != r && !q.gone && (q.finish >= 0 && (r.finish < 0 || q.finish < r.finish) || r.finish < 0 && q.Done > r.Done)), I.run.rival != null); if (I.ghost != null) yield return (I.ghost.car, 1, true); } }
         IEnumerator Doors(Spot s)
         {
             inside = true; for (var a = 0f; a < 1; a += Time.unscaledDeltaTime * 4) { black = a; yield return null; } black = 1; Sound.Play("wrench", .6f); Visiting = s.place.kind; Menu.Show(1); yield return null; for (var a = 1f; a > 0; a -= Time.unscaledDeltaTime * 3) { black = a; yield return null; } black = 0; inside = false;
