@@ -30,6 +30,7 @@ Shader "PMW/Crowd"
             // Legs, arms and head are separate blocks: what the arms do while walking is each one's own, and the head looks where it likes.
             float own = floor(pose.w + .001), face = (frac(pose.w) - .45) * 3.57;
             if (pose.x < .5 && k < .3) { if (own == 1 && arm < 0) { sh = 1.0 * abs(arm); el = 2.0; } else if (own == 2 && arm > 0) { sh = .06 * abs(arm); el = .06; } else if (own == 3) { sh *= .25; sh += .28 * abs(arm); el = 1.15; } else if (own == 4) { sh *= 1.5; el = .5; } else if (own == 5 && arm > 0) { sh = .75 * abs(arm) + .05 * sin(ph); el = 1.5; } }
+            if (own == 6 && arm < 0) { sh = .55 * abs(arm); el = 1.75; }      // holding an umbrella
             if (k > .75) { float up = saturate((k - .75) * 4); sh = lerp(sh, (1.5 + .5 * sin(ph * 1.3 + arm * 2)) * abs(arm), up); el = lerp(el, .9, up); }      // arms up, getting clear
             { float top = smoothstep(_Shoulder.y + .05, _Shoulder.y + .13, p.y) * (1 - saturate(abs(arm) * 4)); float s2, c2; sincos(face * top, s2, c2); p.xz = float2(p.x * c2 + p.z * s2, p.z * c2 - p.x * s2); n.xz = float2(n.x * c2 + n.z * s2, n.z * c2 - n.x * s2); }
             hinge(p, n, _Knee.xyz, -bend * knee); hinge(p, n, _Hip.xyz, hip); hinge(p, n, _Elbow.xyz, el * elbow); hinge(p, n, _Shoulder.xyz, sh); p.y += drop; if (pose.x < .5) { float up = saturate((p.y - _Hip.y) * 2); p.z += up * (p.y - _Hip.y) * .16 * k; } p.x += sin(ph * (pose.x < .5 ? 1 : .5)) * .012 * saturate(p.y);
