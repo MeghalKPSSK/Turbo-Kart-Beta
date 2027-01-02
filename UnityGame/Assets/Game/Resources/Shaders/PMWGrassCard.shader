@@ -37,7 +37,7 @@ Shader "PMW/GrassCard"
             half4 frag(V i) : SV_Target
             {
                 float4 m = SAMPLE_TEXTURE2D(_Cards, sampler_Cards, i.uv); float a = saturate((m.a - .42) / max(fwidth(m.a), .001) + .5); clip(a - .02);
-                float3 to = GetWorldSpaceNormalizeViewDir(i.ws), n = float3(0, 1, 0); Light l = GetMainLight(TransformWorldToShadowCoord(i.ws)); float through = pow(saturate(dot(-to, l.direction)), 3) * i.c.a; float3 tint = i.c.rgb * m.rgb * m.rgb * 4.4;
+                float3 to = GetWorldSpaceNormalizeViewDir(i.ws), n = float3(0, 1, 0); Light l = GetMainLight(TransformWorldToShadowCoord(i.ws)); float through = pow(saturate(dot(-to, l.direction)), 3) * i.c.a; float3 tint = i.c.rgb * m.rgb * 4.8;
                 float3 c = tint * (SampleSH(n) + l.color * l.shadowAttenuation * (saturate(l.direction.y) * .92 + through * float3(.9, 1.1, .35)));
                 #if defined(_ADDITIONAL_LIGHTS)
                 { InputData inputData = (InputData)0; inputData.positionWS = i.ws; inputData.normalWS = n; inputData.viewDirectionWS = to; inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, i.ws); c += tint * q.color * (q.distanceAttenuation * (saturate(dot(n, q.direction)) * .7 + .3)); LIGHT_LOOP_END }
