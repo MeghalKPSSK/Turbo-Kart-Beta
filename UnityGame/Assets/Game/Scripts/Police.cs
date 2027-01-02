@@ -50,10 +50,10 @@ namespace PMW
         public static void Bump(Collision c, float hard) { if (!I || hard < 3 || Spots.ClosedEvent) return; var t = c.collider.GetComponentInParent<TrafficCar>(); if (t) { Offence(t.police ? "Rammed a patrol car" : t.bike ? "Knocked a rider off" : "Hit and run", t.police ? 1200 : 600, 4); if (t.police && I.on && !t.gameObject.activeSelf && I.cops.Count > 0) I.Ram(I.cops[^1], hard); return; } var v = c.collider.GetComponentInParent<Vehicle>(); if (v && v.npc) foreach (var q in I.cops) if (q.car == v && hard > 5) { I.Ram(q, hard); Offence("Rammed the police", Mathf.RoundToInt(hard * 40), 2.5f); } }
 #if UNITY_EDITOR
         /// For trying a takedown: one of theirs just ahead on the long street, at night or by day, and you coming up fast behind it.
-        public static void Dummy() { var p = Game.I.player; var turn = Quaternion.Euler(0, -90, 0); p.Place(new Vector3(146, 14.6f, -798), turn, 36); if (!I.on) { I.on = true; I.hiding = false; I.heat = 1; I.level = 1; I.bounty = 0; I.since = Time.time; I.blockAt = I.sendAt = Time.time + 60; I.last = p.transform.position; } I.Send(new Vector3(146 - 34, 14.7f, -798), turn, 16); }
+        public static void Dummy() { var p = Game.I.player; var turn = Quaternion.Euler(0, -90, 0); p.Place(new Vector3(146, 14.6f, -798), turn, 36); if (!I.on) { I.on = true; I.hiding = false; I.heat = 1; I.level = 1; I.bounty = 0; I.since = Time.time; I.blockAt = I.sendAt = Time.time + 60; I.last = p.transform.position; } I.Send(new Vector3(146 - 46, 14.7f, -798), Quaternion.Euler(0, 20, 0), 0, true); }
 #endif
         /// What each of theirs can take, in metres a second of blows. One proper ram finishes a cruiser, the heavy ones need two or three.
-        static float Tough(Cop c) => c.car.spec.id switch { "car_bastion" => 52, "car_tempest" => 34, _ => 27 }; int downs; float downAt = -99;
+        static float Tough(Cop c) => c.car.spec.id switch { "car_bastion" => 42, "car_tempest" => 26, _ => 19 }; int downs; float downAt = -99;
         /// Your car against one of theirs: it is shoved aside, and it counts.
         void Ram(Cop c, float hard)
         {
