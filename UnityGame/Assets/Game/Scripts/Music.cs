@@ -6,9 +6,9 @@ namespace PMW
     public class Music : MonoBehaviour
     {
         sealed class Set { public string name; public AudioSource[] s; public float[] v; public float loud; }
-        static Music I; Set now, old; string wanted = ""; float wantedFor, rest, told; AudioLowPassFilter cover; bool rolling; readonly float[] to = new float[3];
+        static Music I; static bool inRace; static int turn; Set now, old; string wanted = ""; float wantedFor, rest, told; AudioLowPassFilter cover; bool rolling; readonly float[] to = new float[3];
         public static string Playing => I && I.now != null ? I.now.name : "";
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => I = null;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; inRace = false; }
         public static void Begin() { var g = new GameObject("Music"); g.SetActive(false); I = g.AddComponent<Music>(); g.AddComponent<AudioSource>().playOnAwake = false; /* the filter will not go on without one */ I.cover = g.AddComponent<AudioLowPassFilter>(); I.cover.cutoffFrequency = 22000; g.SetActive(true); }
 
         Set Load(string name)
@@ -24,7 +24,8 @@ namespace PMW
         {
             if (Title.Open || Intro.Playing) return "";
             if (Police.Chasing) return "chase";
-            if (Spots.Running) return (Career.Down + Spots.Called.Length) % 2 == 0 ? "race_a" : "race_b";
+            if (Spots.Running) { if (!inRace) { inRace = true; turn = 1 - PlayerPrefs.GetInt("nlr.music.turn", 1); PlayerPrefs.SetInt("nlr.music.turn", turn); } return turn == 0 ? "race_a" : "race_b"; }     // the two take turns, race to race
+            inRace = false;
             return "cruise";
         }
         void Update()
