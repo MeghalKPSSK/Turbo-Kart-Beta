@@ -21,7 +21,7 @@ Shader "PMW/Crowd"
             V o; UNITY_SETUP_INSTANCE_ID(i); float4 pose = UNITY_ACCESS_INSTANCED_PROP(Who, _Pose), dress = UNITY_ACCESS_INSTANCED_PROP(Who, _Dress); float3 p = i.p.xyz, n = i.n; o.os = p;
             float leg = i.a.x, knee = i.a.y, arm = i.b.x, part = floor(i.b.y + .001), elbow = saturate((i.b.y - part) / .9), ph = pose.y, k = pose.z; float other = leg < 0 ? 3.14159 : 0, breath = sin(ph) * .5 + .5;
             float hip = 0, bend = .03, sh = 0, el = .25, drop = 0;
-            if (pose.x < .5) { hip = lerp(.42, .85, k) * sin(ph) * leg; bend = lerp(.85, 1.5, k) * max(0, cos(ph + other)) + .06; sh = -lerp(.38, .9, k) * sin(ph) * arm; el = lerp(.3, 1.5, k); drop = -abs(sin(ph)) * .035; }
+            if (pose.x < .5) { hip = lerp(.42, .85, k) * sin(ph) * leg; bend = lerp(.85, 1.5, k) * max(0, cos(ph + other)) + .06; sh = -lerp(.38, .9, k) * sin(ph) * arm; el = lerp(.3, 1.5, k); drop = -_Hip.y * .92 * (1 - cos(lerp(.42, .85, k) * sin(ph))) * lerp(1, .55, k); }
             else if (pose.x < 1.5) { sh = (.04 + .05 * breath) * abs(arm); el = .22 + .1 * breath; }
             else if (pose.x < 2.5) { sh = (arm < 0 ? .42 + .03 * breath : .04) * abs(arm); el = arm < 0 ? 1.95 : .2; }          // on the phone
             else if (pose.x < 3.5) { sh = .62 * abs(arm); el = .95 + .05 * breath; hip = .12 * abs(leg); }                       // leaning on a rail
@@ -33,6 +33,7 @@ Shader "PMW/Crowd"
             if (own == 6 && arm < 0) { sh = .55 * abs(arm); el = 1.75; }      // holding an umbrella
             if (k > .75) { float up = saturate((k - .75) * 4); sh = lerp(sh, (1.5 + .5 * sin(ph * 1.3 + arm * 2)) * abs(arm), up); el = lerp(el, .9, up); }      // arms up, getting clear
             { float top = smoothstep(_Shoulder.y + .05, _Shoulder.y + .13, p.y) * (1 - saturate(abs(arm) * 4)); float s2, c2; sincos(face * top, s2, c2); p.xz = float2(p.x * c2 + p.z * s2, p.z * c2 - p.x * s2); n.xz = float2(n.x * c2 + n.z * s2, n.z * c2 - n.x * s2); }
+            { float foot = smoothstep(_Knee.y * .30, _Knee.y * .17, p.y) * saturate(knee), swing = max(0, cos(ph + other)); hinge(p, n, float3(0, _Knee.y * .17, _Knee.z - .01), foot * (pose.x < .5 ? clamp(bend * lerp(1, .55, swing) - hip, -.45, .7) : bend - hip)); }      // the ankle keeps the sole to the ground
             hinge(p, n, _Knee.xyz, -bend * knee); hinge(p, n, _Hip.xyz, hip); hinge(p, n, _Elbow.xyz, el * elbow); hinge(p, n, _Shoulder.xyz, sh); p.y += drop; if (pose.x < .5) { float up = saturate((p.y - _Hip.y) * 2); p.z += up * (p.y - _Hip.y) * .16 * k; } p.x += sin(ph * (pose.x < .5 ? 1 : .5)) * .012 * saturate(p.y);
             float dye_ = -1; o.uv = float3(i.t, frac(dress.w * .37 + dress.y * .21) < .72 ? 1 : 0); if (part > 5.5) dye_ = dress.y; float dye = part < .5 ? dress.x : part < 1.5 ? dress.y : part < 2.5 ? dress.z : part < 3.5 ? 6 + fmod(dress.w, 3) : part < 4.5 ? 9 + fmod(dress.w, 5) : 14 + fmod(dress.w + dress.y, 22); if (dye_ >= 0) dye = dye_; o.dye = _Dyes[(int)(dye + .5)].rgb; o.part = part;
             o.ws = TransformObjectToWorld(p); o.n = TransformObjectToWorldNormal(n); o.cs = TransformWorldToHClip(o.ws); o.fog = ComputeFogFactor(o.cs.z); return o;

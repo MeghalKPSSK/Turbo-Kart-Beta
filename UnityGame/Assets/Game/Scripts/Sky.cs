@@ -19,7 +19,7 @@ namespace PMW
             // ACES filmic tonemapping + bloom + vignette (Most Wanted golden-hour grade), subtle DOF off for gameplay clarity.
             if(!v.TryGet<Tonemapping>(out var tm)) tm = v.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
             if(!v.TryGet<Bloom>(out var bloom)) bloom = v.Add<Bloom>(true); bloom.threshold.Override(.85f); bloom.intensity.Override(.55f); bloom.scatter.Override(.65f);
-            if(!v.TryGet<Vignette>(out var vig)) vig = v.Add<Vignette>(true); vig.intensity.Override(.22f); vig.smoothness.Override(.45f); hiss = gameObject.AddComponent<AudioSource>(); hiss.clip = Sound.Clip("rain"); hiss.loop = true; hiss.volume = 0; hiss.priority = 30; hiss.Play();
+            if(!v.TryGet<Vignette>(out var vig)) vig = v.Add<Vignette>(true); vig.intensity.Override(.22f); vig.smoothness.Override(.45f); hiss = gameObject.AddComponent<AudioSource>(); hiss.clip = Sound.Clip("rain"); hiss.loop = true; hiss.volume = 0; hiss.priority = 30; hiss.Play(); pour = gameObject.AddComponent<AudioSource>(); pour.clip = Sound.Clip("rain_heavy"); pour.loop = true; pour.volume = 0; pour.priority = 31; pour.Play(); roof = gameObject.AddComponent<AudioLowPassFilter>(); roof.cutoffFrequency = 22000;
             for (var i = 0; i < 14; i++) street.Add(Lamp("street light", new Color(1, .80f, .55f), 138, 30)); for (var i = 0; i < 4; i++) heads.Add(Lamp("traffic beam", new Color(1, .95f, .86f), 66, 48)); beam = Lamp("headlights", new Color(1, .97f, .91f), 82, 135); Rain();
         }
         Light Lamp(string n, Color c, float angle, float range) { var l = new GameObject(n).AddComponent<Light>(); l.transform.SetParent(transform, false); l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * .35f; l.range = range; l.color = c; l.shadows = LightShadows.None; l.enabled = false; return l; }
@@ -42,7 +42,7 @@ namespace PMW
             if (Options.Clock == 0) Hour += dt / 120; else Hour = Options.Clock == 1 ? 12 : Options.Clock == 2 ? 18.7f : 23; Hour %= 24;
             if (Options.Weather > 0) { var w = (Kind)(Options.Weather - 1); if (w != next) Turn(w); } else if (Time.time > changeAt) { var r = Random.value; Turn(next is Kind.Rain or Kind.Storm ? r < .5f ? Kind.Cloudy : r < .8f ? Kind.Clear : Kind.Fog : r < .34f ? Kind.Clear : r < .56f ? Kind.Cloudy : r < .78f ? Kind.Rain : r < .89f ? Kind.Storm : Kind.Fog); }
             now = Mood.Mix(from, Moods[(int)next], Ss(0, 24, Time.time - turnAt)); Soak = Mathf.MoveTowards(Soak, now.rain > .08f ? 1 : 0, dt / (now.rain > .08f ? 26 : 110)); Drops = now.rain; var shop = Menu.Shopping; Shader.SetGlobalFloat("_Soak", shop ? 0 : Soak); Shader.SetGlobalFloat("_Drops", shop ? 0 : Drops);
-            if (!shop) Light_(g, dt); Water(g, dt, shop); Beams(g, shop); hiss.volume = Mathf.Lerp(hiss.volume, shop || Menu.Open ? 0 : now.rain * (g.Inside ? .30f : .5f) * Sound.Master, 1 - Mathf.Exp(-3 * Time.unscaledDeltaTime));
+            if (!shop) Light_(g, dt); Water(g, dt, shop); Beams(g, shop); var ease = 1 - Mathf.Exp(-3 * Time.unscaledDeltaTime); var wet = shop || Menu.Open ? 0 : Mathf.Sqrt(now.rain) * Sound.Master; var hard = Ss(.72f, 1, now.rain); hiss.volume = Mathf.Lerp(hiss.volume, wet * (1 - hard * .7f) * .62f, ease); pour.volume = Mathf.Lerp(pour.volume, wet * hard * .66f, ease); roof.cutoffFrequency = Mathf.Lerp(roof.cutoffFrequency, g.Inside ? 1100 : 22000, ease);
         }
         void Light_(Game g, float dt)
         {
@@ -55,7 +55,7 @@ namespace PMW
             var want = Mathf.Max(night, Mathf.Max(dusk * .7f, Mathf.Max(now.rain * .45f, now.fog > .004f ? .5f : 0))); if (Mathf.Abs(want - glow) > .02f) { glow = want; City.I.Glow(glow); }
             if (Time.time > shadeAt) { shadeAt = Time.time + 2; if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp) rp.shadowDistance = Mathf.Lerp(new[] { 80, 120, 150 }[Options.Quality], 55, Mathf.Max(night, c * .8f)); }
             // Thunder: the flash first, the rest a moment later.
-            flash = Mathf.Max(0, flash - dt * 5.5f); if (next == Kind.Storm && now.rain > .8f) { if (thunderAt == 0) thunderAt = Time.time + Random.Range(3, 9); if (Time.time > thunderAt) { thunderAt = Time.time + Random.Range(7, 24); flash = 1; boomAt = Time.time + Random.Range(.35f, 2.6f); litAt = Time.time + .16f; } } if (litAt > 0 && Time.time > litAt) { litAt = 0; flash = .8f; } if (boomAt > 0 && Time.time > boomAt) { boomAt = -1; Sound.Play(Random.value < .5f ? "thunder1" : "thunder2", .9f, Random.Range(.88f, 1.08f)); }
+            flash = Mathf.Max(0, flash - dt * 5.5f); if (next == Kind.Storm && now.rain > .8f) { if (thunderAt == 0) thunderAt = Time.time + Random.Range(3, 9); if (Time.time > thunderAt) { thunderAt = Time.time + Random.Range(7, 24); flash = 1; boomGap = Random.Range(.25f, 2.6f); boomAt = Time.time + boomGap; litAt = Time.time + .16f; } } if (litAt > 0 && Time.time > litAt) { litAt = 0; flash = .8f; } if (boomAt > 0 && Time.time > boomAt) { boomAt = -1; Sound.Play(boomGap < .9f ? "thunder3" : boomGap < 1.7f ? "thunder1" : "thunder2", Mathf.Lerp(1, .55f, boomGap / 2.6f), Random.Range(.90f, 1.05f)); }
         }
         void Water(Game g, float dt, bool shop)
         {
@@ -63,19 +63,19 @@ namespace PMW
             count = Mathf.RoundToInt(760 * now.rain * dt); at = g.player.transform.position + v * .25f + cam.forward * 5; for (var i = 0; i < count; i++) { var p = at + new Vector3(Random.Range(-13f, 13), 0, Random.Range(-13f, 13)); p.y = Mathf.Abs(City.Height(p.x, p.z) - at.y) < 3 ? City.Height(p.x, p.z) + .05f : at.y - .25f; splash.Emit(new ParticleSystem.EmitParams { position = p, velocity = Vector3.up * .5f, startLifetime = Random.Range(.08f, .16f), startSize = Random.Range(.05f, .15f) }, 1); }
         }
         /// Every lamp post in sight throws its light on the ground, not only the few with a real light in them.
-        Mesh pool; Material poolMat; float poolMeshAt; readonly List<(Vector3 at, float d)> posts = new();
+        readonly List<Vector3> pv = new(); readonly List<Vector2> pu = new(); readonly List<Color> pc = new(); readonly List<int> pi = new(); Mesh pool; Material poolMat; float poolMeshAt; readonly List<(Vector3 at, float d)> posts = new();
         void Pools(Transform t, bool on)
         {
             var much = on ? Mathf.Clamp01((Dark - .2f) * 1.6f) : 0; if (much <= 0) return; if (!pool) { pool = new Mesh { name = "lamp light" }; pool.MarkDynamic(); var x = new Texture2D(64, 64, TextureFormat.RGBA32, true); for (var b = 0; b < 64; b++) for (var a = 0; a < 64; a++) { var d = new Vector2(a - 31.5f, b - 31.5f).magnitude / 32; x.SetPixel(a, b, new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - d), 1.9f))); } x.Apply(); poolMat = new Material(Resources.Load<Shader>("Shaders/PMWFx")); poolMat.SetTexture("_MainTex", x); poolMat.SetFloat("_Dst", 1); }
             if (Time.time > poolMeshAt)
             {
-                poolMeshAt = Time.time + .4f; posts.Clear(); Breakables.Lamps(t.position, 420, posts); var v = new List<Vector3>(); var u = new List<Vector2>(); var c = new List<Color>(); var ix = new List<int>();
+                poolMeshAt = Time.time + .4f; posts.Clear(); Breakables.Lamps(t.position, 420, posts); var v = pv; var u = pu; var c = pc; var ix = pi; v.Clear(); u.Clear(); c.Clear(); ix.Clear();
                 foreach (var (at, d) in posts) { if (v.Count > 2400) break; const float r = 10.5f; Vector3 G(float a, float b) { var p = at + new Vector3(a, 0, b); var y = City.Height(p.x, p.z); p.y = Mathf.Max(at.y - 7.18f, Mathf.Min(y + .12f, at.y - 6.6f)); return p; } var n = v.Count; v.Add(G(-r, -r)); v.Add(G(-r, r)); v.Add(G(r, r)); v.Add(G(r, -r)); u.Add(new(0, 0)); u.Add(new(0, 1)); u.Add(new(1, 1)); u.Add(new(1, 0)); var far = Mathf.Clamp01((420 - d) / 90) * Mathf.Lerp(.45f, 1, Mathf.Clamp01((d - 60) / 60)); var k = new Color(1, .74f, .44f, .30f * far); for (var q = 0; q < 4; q++) c.Add(k); ix.Add(n); ix.Add(n + 1); ix.Add(n + 2); ix.Add(n); ix.Add(n + 2); ix.Add(n + 3); }
                 pool.Clear(); pool.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; pool.SetVertices(v); pool.SetUVs(0, u); pool.SetColors(c); pool.SetTriangles(ix, 0); pool.bounds = new Bounds(t.position, Vector3.one * 1000);
             }
             poolMat.SetColor("_Color", new Color(1, 1, 1, much)); Graphics.RenderMesh(new RenderParams(poolMat) { camera = Game.I.cam, worldBounds = new Bounds(t.position, Vector3.one * 1000), shadowCastingMode = ShadowCastingMode.Off, renderingLayerMask = 1 }, pool, 0, Matrix4x4.identity);
         }
-        float poolAt, shadeAt;
+        AudioSource pour; AudioLowPassFilter roof; float boomGap; float poolAt, shadeAt;
         /// Real light from the nearest lamp posts and head lamps; the rest only look lit.
         void Beams(Game g, bool shop)
         {

@@ -25,7 +25,7 @@ public static class BuildMac
             AssetDatabase.ImportAsset("Assets/Game/NeverLiftRebelsIcon.png", ImportAssetOptions.ForceUpdate);
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/NeverLiftRebelsIcon.png");
             if (icon) { var sizes = PlayerSettings.GetIconSizes(NamedBuildTarget.Standalone, IconKind.Application); var icons = new Texture2D[sizes.Length]; for (int i=0;i<sizes.Length;i++) icons[i]=icon; PlayerSettings.SetIcons(NamedBuildTarget.Standalone, icons, IconKind.Application); }
-            PlayerSettings.productName = "Never Lift Rebels";
+            PlayerSettings.gcIncremental = true; PlayerSettings.productName = "Never Lift Rebels";
             PlayerSettings.companyName = "Lunara Studios";
             string outDir = Path.Combine(root, "Builds");
             Directory.CreateDirectory(outDir);
@@ -34,7 +34,7 @@ public static class BuildMac
                 scenes = new[] { scenePath },
                 locationPathName = outPath,
                 target = BuildTarget.StandaloneOSX,
-                options = BuildOptions.None
+                options = BuildOptions.CompressWithLz4HC
             };
             BuildReport report = BuildPipeline.BuildPlayer(opts);
             File.WriteAllText(log, $"result={report.summary.result} errors={report.summary.totalErrors} warnings={report.summary.totalWarnings} size={report.summary.totalSize} path={outPath} time={report.summary.totalTime}");
