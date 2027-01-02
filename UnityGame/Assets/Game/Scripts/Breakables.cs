@@ -44,8 +44,10 @@ namespace PMW
             for (var i = a - 1; i <= a + 1; i++) for (var j = b - 1; j <= b + 1; j++) if (cells.TryGetValue((i, j), out var l)) foreach (var s in l) if (!s.down && Meets(p, s.at, !Loose.Exact ? .22f : s.bin ? .29f : s.lamp ? .13f : .17f, out var hard)) { if (hard > s.need) Fell(p, s, hard); else if (hard > 3 && s.shiver < .05f) { s.shiver = Mathf.Min(1, hard / 12); s.since = Time.time; if (!busy.Contains(s)) busy.Add(s); if (!s.lamp) Fx.Leaves(s.at + Vector3.up * 2.5f, 8); } }
             if (Island.I) Island.I.Strike(p, (Vector3 at, out float hard) => Meets(p, at, .3f, out hard));
         }
+        public static float Gap;
         void Fell(Vehicle p, Post s, float hard)
         {
+            { var o = Quaternion.Inverse(p.rb.rotation) * (s.at - p.rb.position); Gap = new Vector2(Mathf.Max(0, Mathf.Abs(o.x) - p.spec.width / 2), Mathf.Max(0, Mathf.Abs(o.z) - p.spec.length / 2)).magnitude; }
             var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = s.bin ? Topple(s.t.gameObject, v * 1.7f, hard * 1.6f, Loose.Of("bin").mass, 1, .3f, out s.loose) : Topple(s.t.gameObject, v, hard, s.lamp ? Loose.Of("lamp").mass : Loose.Of("tree").mass, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); if (s.bin) { p.rb.linearVelocity *= .98f; Game.I.Shake(.12f); Fx.Sparks(s.at + Vector3.up * .5f, Vector3.up, 6); Sound.Play("bin", .8f, Random.Range(.9f, 1.1f), s.at); Stunts.Broke("BIN", 30); } else Impact(p, s.at, hard, s.lamp); s.loose.sharedMaterial = Loose.Skin(s.bin ? "bin" : s.lamp ? "lamp" : "tree");
         }
         /// What the crash does to the car, and what it looks like.

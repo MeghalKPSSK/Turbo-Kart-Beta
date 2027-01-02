@@ -24,6 +24,7 @@ namespace PMW
         public static void Begin() => new GameObject("Crowd").AddComponent<Crowd>();
         /// People along both sides of the line while a race gets ready and runs.
         public static void Line(IList<(Vector3 at, float yaw)> where) { if (!I) return; I.guests.Clear(); foreach (var (at, yaw) in where) { var f = I.Make(); f.at = f.home = at; f.yaw = f.homeYaw = yaw; f.doing = Random.value < .8f ? Doing.Cheer : Doing.Phone; f.fixed_ = true; I.guests.Add(f); } }
+        public static IEnumerable<(Vector3 at, float off)> Guests { get { foreach (var f in I.guests) yield return (f.at, Vector3.Distance(f.at, f.home)); } }
         public static void Home() { if (I) I.guests.Clear(); }
 
         static readonly Color[] dyes = { // skin, hair, shoes, then clothes

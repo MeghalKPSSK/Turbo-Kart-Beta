@@ -55,7 +55,10 @@ namespace PMW
             }
             var mesh = s.Mesh(out var mats); return shapes[kind] = (mesh, mats);
         }
-        static float heard; public static void Knocked(Collision c) { var v = c.relativeVelocity.magnitude; if (v < 1.5f || Time.time < heard) return; heard = Time.time + .07f; var n = c.rigidbody.name; Sound.Play(n is "drum" ? "bin" : n is "box" or "tyre" ? "tree" : "bin", Mathf.Clamp01(.15f + v * .03f), n == "cone" ? 1.5f : n == "tyre" ? .7f : n == "box" ? 1.3f : .9f, c.GetContact(0).point); if (v > 9) Stunts.Broke(n.ToUpperInvariant(), 10); }
+        #if UNITY_EDITOR
+        public static Vector3 Heap_(int n, out Vector3 f) { var h = I.heaps.Find(q => q.kind % 4 == n); f = Quaternion.Euler(0, h.yaw, 0) * Vector3.forward; return h.at; } public static Transform Up(int n) { var h = I.heaps.Find(q => q.kind % 4 == n); return h.up ? h.up.transform : null; }
+#endif
+        public static float Touched; static float heard; public static void Knocked(Collision c) { Touched = Time.time; var v = c.relativeVelocity.magnitude; if (v < 1.5f || Time.time < heard) return; heard = Time.time + .07f; var n = c.rigidbody.name; Sound.Play(n is "drum" ? "bin" : n is "box" or "tyre" ? "tree" : "bin", Mathf.Clamp01(.15f + v * .03f), n == "cone" ? 1.5f : n == "tyre" ? .7f : n == "box" ? 1.3f : .9f, c.GetContact(0).point); if (v > 9) Stunts.Broke(n.ToUpperInvariant(), 10); }
     }
     public partial class Island { public static float Yard(Site t) => YardOf(t); }
 }
