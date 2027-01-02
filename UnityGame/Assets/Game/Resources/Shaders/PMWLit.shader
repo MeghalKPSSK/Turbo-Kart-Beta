@@ -51,7 +51,6 @@ Shader "PMW/Lit"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
@@ -77,6 +76,27 @@ Shader "PMW/Lit"
                 #else
                 return 1;
                 #endif
+            }
+            // The sun's shade for everything solid: five lookups near you, where the soft edge shows, easing to one further off.
+            float shaded(float3 w, float away)
+            {
+                #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                float4 c = TransformWorldToShadowCoord(w); if (c.z <= 0 || c.z >= 1) return 1; float lit = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, c.xyz).r;
+                [branch] if (away < 48) { float2 o = _MainLightShadowmapSize.xy * 1.15; float4 q; q.x = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(c.xy + o * float2(-.5, -1), c.z)).r; q.y = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(c.xy + o * float2(1, -.5), c.z)).r; q.z = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(c.xy + o * float2(.5, 1), c.z)).r; q.w = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, float3(c.xy + o * float2(-1, .5), c.z)).r; lit = lerp((lit + dot(q, 1)) * .2, lit, saturate((away - 36) / 12)); }
+                return lerp(lerp(1, lit, GetMainLightShadowParams().x), 1, GetMainLightShadowFade(w));
+                #else
+                return 1;
+                #endif
+            }
+            // URP's own physically based light, with our shade in it.
+            half4 lit(InputData d, SurfaceData s, float away)
+            {
+                BRDFData b; InitializeBRDFData(s, b); BRDFData coat = CreateClearCoatBRDFData(s, b); AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(d, s); Light sun = GetMainLight(); sun.shadowAttenuation = shaded(d.positionWS, away); sun.color *= ao.directAmbientOcclusion;
+                half3 c = GlobalIllumination(b, coat, s.clearCoatMask, d.bakedGI, ao.indirectAmbientOcclusion, d.positionWS, d.normalWS, d.viewDirectionWS, d.normalizedScreenSpaceUV) + LightingPhysicallyBased(b, coat, sun, d.normalWS, d.viewDirectionWS, s.clearCoatMask, false);
+                #if defined(_ADDITIONAL_LIGHTS)
+                InputData inputData = d; uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, d, half4(1, 1, 1, 1), ao); c += LightingPhysicallyBased(b, coat, q, d.normalWS, d.viewDirectionWS, s.clearCoatMask, false); LIGHT_LOOP_END
+                #endif
+                return half4(c + s.emission, 1);
             }
             float hash21(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
@@ -174,7 +194,7 @@ Shader "PMW/Lit"
                 }
                 InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;
-                half4 c = UniversalFragmentPBR(d, s);
+                half4 c = lit(d, s, distance(i.ws, _WorldSpaceCameraPos));
                 if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * (l.shadowAttenuation * (pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .5 + saturate(-dot(n, l.direction)) * .34) + .05); }   // leaves let light through
                 if (_Skin > 0) { Light l = GetMainLight(d.shadowCoord); float k = dot(n, l.direction), wrap = saturate((k + .45) / 1.45) - saturate(k); c.rgb += s.albedo * l.color * l.shadowAttenuation * wrap * float3(.62, .24, .14); }   // light that gets in and comes out red
                 c.rgb = MixFog(c.rgb, i.fog); { Light l = GetMainLight(); float air = 1 - exp(-distance(i.ws, _WorldSpaceCameraPos) * .00035); c.rgb += l.color * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 5) * air * .16; }     // haze lit up towards the sun
