@@ -197,6 +197,14 @@ namespace PMW
             var rubber = Fx.Mat("skid", new Color(.02f, .02f, .02f, .75f), false); for (var i = 2; i < 4; i++) { var t = new GameObject("skid").AddComponent<TrailRenderer>(); t.transform.SetParent(transform, false); t.transform.localRotation = Quaternion.Euler(90, 0, 0); t.alignment = LineAlignment.TransformZ; t.time = 9; t.widthMultiplier = .24f; t.minVertexDistance = .35f; t.material = rubber; t.emitting = false; t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; marks[i] = t; }
             smoke = Fx.Smoke(transform, new Vector3(0, .2f, -spec.wheelbase / 2)); dust = Fx.Dust(transform, new Vector3(0, .15f, -spec.wheelbase / 2)); engineSmoke = Fx.Smoke(transform, new Vector3(0, .75f, spec.length / 2 - .5f)); { var m = engineSmoke.main; m.startColor = new Color(.16f,.16f,.17f,.8f); m.startSize = new(.35f,.8f); } if (!npc) flame = Nitro.On(this);
         }
+        /// Sets the car down on its wheels at once, for whenever time is stopped and it cannot drop onto its springs by itself. False if there is no ground there yet.
+        public bool Settle()
+        {
+            Physics.SyncTransforms(); var turn = Quaternion.Euler(0, transform.eulerAngles.y, 0); var at = transform.position; var h = new Vector3[4];
+            for (var i = 0; i < 4; i++) { var m = at + turn * new Vector3(mount[i].x, 0, mount[i].z); if (!Physics.Raycast(m + Vector3.up * 1.2f, Vector3.down, out var hit, 4f, world, QueryTriggerInteraction.Ignore) || hit.normal.y < .5f) return false; h[i] = hit.point; }
+            var along = h[0] + h[1] - h[2] - h[3]; var across = h[0] + h[2] - h[1] - h[3]; var up = Vector3.Cross(along, across).normalized; if (up.y < 0) up = -up; at.y = (h[0].y + h[1].y + h[2].y + h[3].y) / 4;
+            transform.SetPositionAndRotation(at, Quaternion.LookRotation(Vector3.ProjectOnPlane(turn * Vector3.forward, up), up)); rb.position = transform.position; rb.rotation = transform.rotation; for (var i = 0; i < 4; i++) spring[i] = restAt; return true;
+        }
         public void Place(Vector3 p, Quaternion q, float v = 0) { transform.SetPositionAndRotation(p, q); rb.position = p; rb.rotation = q; rb.linearVelocity = q * Vector3.forward * v; rb.angularVelocity = Vector3.zero; steer = driftBlend = driftSlip = 0; lastV = rb.linearVelocity; foreach (var m in marks) m?.Clear(); }
 
         public float GripAt(float v) { var t = Mathf.Clamp01(v / 38); var x = Mathf.Min(1.3f, v / Top); return spec.Grip * G * (1 + .32f * t * t * (3 - 2 * t)) * (1 + .45f * x * x) * Sky.Grip; }
