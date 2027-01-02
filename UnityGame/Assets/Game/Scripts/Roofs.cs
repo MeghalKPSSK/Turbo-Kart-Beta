@@ -11,6 +11,9 @@ namespace PMW
         /// A parasol or a little pointed roof.
         void Fan(Sheet s, Material m, Vector3 c, float r, float rise) { const int n = 8; for (var k = 0; k < n; k++) { float a = k * Mathf.PI * 2 / n, b = (k + 1) * Mathf.PI * 2 / n; Vector3 p = c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), q = c + new Vector3(Mathf.Cos(b) * r, 0, Mathf.Sin(b) * r), t = c + Vector3.up * rise; var tint = k % 2 == 0 ? Color.white : new Color(.82f, .82f, .82f, 1); s.Quad(m, q, t, t, p, new(0, 0), new(.5f, 1), new(.5f, 1), new(1, 0), tint, tint, tint, tint); s.Quad(m, p, t, t, q, new(0, 0), new(.5f, 1), new(.5f, 1), new(1, 0), tint * .55f, tint * .55f, tint * .55f, tint * .55f); s.Quad(m, p + Vector3.down * .2f, p, q, q + Vector3.down * .2f); s.Quad(m, q + Vector3.down * .2f, q, p, p + Vector3.down * .2f); } }
 
+        /// The same, for a building out in the town that stands at any angle.
+        internal void RoofOf(Sheet s, Rect r, float y, float h, int dice) { var was = fine; fine = s; taken.Clear(); Rooftop(r, y, h, 2, new System.Random(dice)); fine = was; }
+        internal Sheet Hush(Sheet s) { var was = fine; fine = s; return was; }
         void Rooftop(Rect r, float y, float h, int front, System.Random q)
         {
             Stuff(); int I(int n) => q.Next(n); float F(float a, float b) => a + (float)q.NextDouble() * (b - a); var inn = Rect.MinMaxRect(r.xMin + .9f, r.yMin + .9f, r.xMax - .9f, r.yMax - .9f); if (inn.width < 6 || inn.height < 6) return; var s = fine;

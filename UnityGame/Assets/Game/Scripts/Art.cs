@@ -117,6 +117,9 @@ namespace PMW
     {
         readonly List<Vector3> v = new(), n = new(); readonly List<Vector2> t = new(); readonly List<Color> col = new(); readonly Dictionary<Material, List<int>> sub = new();
         List<int> Of(Material m) { if (!sub.TryGetValue(m, out var l)) sub[m] = l = new List<int>(); return l; }
+        public int Count => v.Count; public void Dye(int from, Color c) { for (var i = from; i < col.Count; i++) col[i] = c; }
+        /// Turns everything added since a count, and moves it: x goes along right, z along ahead.
+        public void Place(int from, Vector3 at, Vector3 right, Vector3 ahead) { for (var i = from; i < v.Count; i++) { var p = v[i]; v[i] = at + right * p.x + ahead * p.z + Vector3.up * p.y; var q = n[i]; n[i] = right * q.x + ahead * q.z + Vector3.up * q.y; } }
         public int Vertex(Vector3 p, Vector3 normal, Vector2 uv, Color c = default) { v.Add(p); n.Add(normal); t.Add(uv); col.Add(c == default ? Color.white : c); return v.Count - 1; }
         public void Tri(Material m, int a, int b, int c) { var l = Of(m); l.Add(a); l.Add(b); l.Add(c); }
         /// The same, turned whichever way its corners' normals say is out.

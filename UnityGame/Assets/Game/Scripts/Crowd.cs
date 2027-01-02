@@ -11,9 +11,12 @@ namespace PMW
         sealed class Lot { public readonly Matrix4x4[] at = new Matrix4x4[Most]; public readonly Vector4[] pose = new Vector4[Most], dress = new Vector4[Most]; public int n; public MaterialPropertyBlock block; }
         const int Most = 120, Walkers = 46; const float Reach_ = 92; static Crowd I; static readonly List<(Vector3 at, float yaw, Doing doing, int who)> posts = new(); static readonly string[] names = { "tee", "hood", "kurta", "anarkali", "denim", "worker" };
         readonly List<Kind> kinds = new(); readonly List<Fellow> walkers = new(), guests = new(); readonly Dictionary<(int, int), List<Fellow>> still = new(); readonly Lot[] near = new Lot[6], far = new Lot[6]; Material mat; int seen; readonly Plane[] view = new Plane[6]; public static int Shown { get; private set; }
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; posts.Clear(); Shown = 0; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; posts.Clear(); Silent = false; Ahead = Vector3.zero; Shown = 0; }
         /// Somebody who stays where they are put. Yaw in degrees; who picks one of the six, or -1 for anyone.
-        public static void Put(Vector3 at, float yaw, Doing doing, int who = -1) => posts.Add((at, yaw, doing, who));
+        public static void Put(Vector3 at, float yaw, Doing doing, int who = -1) { if (Silent) return; if (Ahead != Vector3.zero) { at = From + new Vector3(Ahead.z, 0, -Ahead.x) * at.x + Ahead * at.z + Vector3.up * at.y; yaw += Mathf.Atan2(Ahead.x, Ahead.z) * Mathf.Rad2Deg; } posts.Add((at, yaw, doing, who)); }
+        /// Set while a building is drawn square and then turned to its street, so its people turn with it.
+        public static Vector3 From, Ahead; public static bool Silent;
+        public static Vector3 Near(Vector3 p, bool high, out float yaw) { var best = 1e9f; Vector3 at = p; yaw = 0; if (!I) return at; if (!high) foreach (var f in I.walkers) { var d = (f.at - p).sqrMagnitude; if (d < best) { best = d; at = f.at; yaw = f.yaw; } } else foreach (var q in posts) { if (q.at.y < p.y + 9) continue; var d = (q.at - p).sqrMagnitude; if (d < best) { best = d; at = q.at; yaw = q.yaw; } } return at; }
         public static void Begin() => new GameObject("Crowd").AddComponent<Crowd>();
         /// People along both sides of the line while a race gets ready and runs.
         public static void Line(IList<(Vector3 at, float yaw)> where) { if (!I) return; I.guests.Clear(); foreach (var (at, yaw) in where) { var f = I.Make(); f.at = f.home = at; f.yaw = f.homeYaw = yaw; f.doing = Random.value < .8f ? Doing.Cheer : Doing.Phone; f.fixed_ = true; I.guests.Add(f); } }

@@ -217,11 +217,14 @@ namespace PMW
 
         // ------------------------------------------------------------------ buildings
         /// A box turned to face any way: half its width, half its depth, bottom and top.
+        Color wash = Color.white;       // what colour this building's stone is
         void Block(Sheet s, Material m, Vector3 at, Vector3 face, float hw, float hd, float y0, float y1, float scale = .25f, bool lid = true, float u0 = 0)
         {
+            var from = m == city.trim && wash != Color.white ? s.Count : -1;
             face.y = 0; face.Normalize(); var r = new Vector3(face.z, 0, -face.x); Vector3 C(float a, float b, float y) => new(at.x + r.x * a * hw + face.x * b * hd, y, at.z + r.z * a * hw + face.z * b * hd); var h = (y1 - y0) * scale;
             void Side(float a0, float b0, float a1, float b1, float len) { len *= scale; s.Quad(m, C(a0, b0, y0), C(a0, b0, y1), C(a1, b1, y1), C(a1, b1, y0), new(u0, 0), new(u0, h), new(u0 + len, h), new(u0 + len, 0)); } Side(1, 1, -1, 1, hw * 2); Side(-1, 1, -1, -1, hd * 2); Side(-1, -1, 1, -1, hw * 2); Side(1, -1, 1, 1, hd * 2);
             if (lid) s.Quad(m, C(-1, -1, y1), C(-1, 1, y1), C(1, 1, y1), C(1, -1, y1), new(0, 0), new(0, hd * 2 * scale), new(hw * 2 * scale, hd * 2 * scale), new(hw * 2 * scale, 0));
+            if (from >= 0) s.Dye(from, wash);
         }
         /// The shop windows along the bottom of a building.
         void Shops(Sheet s, Material m, Vector3 at, Vector3 face, float hw, float hd, float y0, float y1, float u) { face.y = 0; face.Normalize(); var r = new Vector3(face.z, 0, -face.x); Vector3 C(float a, float b, float y) => new(at.x + r.x * a * hw + face.x * b * hd, y, at.z + r.z * a * hw + face.z * b * hd); void Side(float a0, float b0, float a1, float b1, float len) => s.Quad(m, C(a0, b0, y0), C(a0, b0, y1), C(a1, b1, y1), C(a1, b1, y0), new(u, .004f), new(u, 1), new(u + len / 56, 1), new(u + len / 56, .004f)); Side(1, 1, -1, 1, hw * 2); Side(-1, 1, -1, -1, hd * 2); Side(-1, -1, 1, -1, hw * 2); Side(1, -1, 1, 1, hd * 2); }

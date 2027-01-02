@@ -25,11 +25,13 @@ namespace PMW
         {
             var q = l.Pick(4, 3); string n; if (l.kind == 0) n = l.h > 48 ? l.seed % 3 > 0 ? "f_glass" : "f_office" : l.quarter switch { Quarter.Old => new[] { "f_plaster", "f_brick", "f_stone", "f_plaster" }[q], Quarter.Rich => new[] { "f_glass", "f_plaster", "f_stone", "f_glass" }[q], Quarter.Hill => new[] { "f_plaster", "f_stone", "f_brown", "f_plaster" }[q], _ => new[] { "f_brick", "f_brown", "f_stone", "f_office" }[q] }; else n = l.seed % 3 == 0 ? "f_brick" : "f_plaster"; var v = l.Pick(4, 9); return city.fronts[v == 0 ? n : n + v];
         }
+        readonly Dictionary<int, (int style, bool roofed)> manner = new(); readonly HashSet<int> peopled = new(); static int Cut(string n) { var e = 2; while (e < n.Length && char.IsLetter(n[e])) e++; return e; }
         static bool Mansard(in Lot l) => l.kind == 0 && l.h < 24 && (l.quarter == Quarter.Old || l.quarter == Quarter.Hill && l.seed % 3 == 0); static bool Garden(in Lot l) => l.kind == 1 && l.quarter is Quarter.Hill or Quarter.Rich && l.seed % 5 < 2;
         /// The walls and the roof, seen from as far as the building is seen at all.
         void House(Sheet s, int k)
         {
             var l = Plot(k); var (at, f, w, d, h, lo, hi, u) = (l.at, l.f, l.w, l.d, l.h, l.lo, l.hi, l.u); const float bay = 1 / 28f; void At(Material m, float x, float z, float hw, float hd, float y0, float y1, float scale = .25f, bool lid = true) => Block(s, m, l.P(x, 0, z), f, hw, hd, hi + y0, hi + y1, scale, lid);
+            wash = l.kind == 0 ? City.Stone_(l.seed * 31 + 7) : Color.white;
             if (l.kind == 0)
             {
                 var m = Front(l); var glass = m.name.Contains("f_glass"); Block(s, city.trim, at, f, w, d, lo, hi, 1, false); Shops(s, city.shops[l.seed % 2], at, f, w - .35f, d - .35f, hi, hi + 4.6f, u); Block(s, glass ? city.pole : city.trim, at, f, w + .3f, d + .3f, hi + 4.35f, hi + 4.75f); var top = Mansard(l) ? h - 2.6f : h;
@@ -39,6 +41,7 @@ namespace PMW
                 }
                 else Block(s, m, at, f, w, d, hi + 4.75f, hi + top, bay, false, u);
                 if (Mansard(l)) { Block(s, city.trim, at, f, w + .4f, d + .4f, hi + top, hi + top + .35f); Slope(s, slate, l, w + .15f, d + .15f, top + .35f, w - 1.25f, d - 1.25f, h + 1.1f); At(slate, 0, 0, w - 1.25f, d - 1.25f, h + 1, h + 1.15f, .5f); } else if (h <= 30) { Block(s, city.trim, at, f, w + .25f, d + .25f, hi + h, hi + h + .35f); Parapet(s, l, h, .9f); }
+                if (!Mansard(l)) { var from = s.Count; var box = new Rect(-w, -d, w * 2, d * 2); var step = h > 30; var v = m.name; var kind = v.StartsWith("f_") ? v[..(v.IndexOf('.') > 0 ? Cut(v) : Cut(v))] : "f_brick"; Crowd.From = new(at.x, 0, at.z); Crowd.Ahead = f; var keep = city.Hush(new Sheet()); manner[k] = city.Character(s, box, new Rect(-w * .84f, -d * .84f, w * 1.68f, d * 1.68f), hi, hi + 4.75f, hi + (step ? h * .55f : h), hi + (step ? h * .82f : h), kind, m, Color.white, wash, 2, step, u, 0, l.seed * 7919 + 1, step); city.Hush(keep); Crowd.Ahead = Vector3.zero; s.Place(from, new(at.x, 0, at.z), l.r, f); }
             }
             else if (l.kind == 1)
             {
@@ -78,11 +81,12 @@ namespace PMW
                 yield return wait; var cam = Camera.main; if (!cam) continue; var me = cam.transform.position; float Gap((int x, int z) c) { var x = Mathf.Clamp(me.x, c.x * Plotted, (c.x + 1) * Plotted) - me.x; var z = Mathf.Clamp(me.z, c.z * Plotted, (c.z + 1) * Plotted) - me.z; return Mathf.Sqrt(x * x + z * z); }
                 gone.Clear(); foreach (var c in fitted.Keys) if (Gap(c) > Fitted * 1.5f) gone.Add(c); foreach (var c in gone) { var g = fitted[c]; if (g) { Destroy(g.GetComponent<MeshFilter>().sharedMesh); Destroy(g); } fitted.Remove(c); }
                 int cx = Mathf.FloorToInt(me.x / Plotted), cz = Mathf.FloorToInt(me.z / Plotted); var best = Fitted; (int, int) pick = default; for (var i = cx - 2; i <= cx + 2; i++) for (var j = cz - 2; j <= cz + 2; j++) { var c = (i, j); if (fitted.ContainsKey(c) || !lots.ContainsKey(c)) continue; var d = Gap(c); if (d < best) { best = d; pick = c; } } if (best >= Fitted) continue;
-                var s = new Sheet(); var n = 0; foreach (var k in lots[pick]) { Dress(s, Plot(k)); if (++n % 7 == 0) yield return null; } if (s.Empty) { fitted[pick] = null; continue; } var o = s.Build("Trim", transform, false); Reach.Add(o, 0, Fitted); fitted[pick] = o;
+                var s = new Sheet(); var n = 0; foreach (var k in lots[pick]) { Dress(s, Plot(k), k); if (++n % 7 == 0) yield return null; } if (s.Empty) { fitted[pick] = null; continue; } var o = s.Build("Trim", transform, false); Reach.Add(o, 0, Fitted); fitted[pick] = o;
             }
         }
-        void Dress(Sheet s, Lot l)
+        void Dress(Sheet s, Lot l, int key)
         {
+            var (style, roofed) = manner.TryGetValue(key, out var how) ? how : (-1, true); wash = l.kind == 0 ? City.Stone_(l.seed * 31 + 7) : Color.white;
             void B(Material m, float x, float z, float hw, float hd, float y0, float y1, float scale = .5f) => Block(s, m, l.P(x, 0, z), l.f, hw, hd, l.hi + y0, l.hi + y1, scale); var glass = l.kind == 0 && Front(l).name.Contains("f_glass"); float w = l.w, d = l.d, h = l.h;
             void Air(float x, float y, float z) { B(white, x, z, .42f, .2f, y, y + .6f); B(iron, x, z + Mathf.Sign(z) * .2f, .24f, .015f, y + .08f, y + .52f); } void Lamp(float x, float y) { B(iron, x, d + .25f, .03f, .28f, y + .2f, y + .26f); B(lampOn, x, d + .5f, .13f, .13f, y, y + .2f); }
             void Tank(float x, float z, float y) { for (var q = 0; q < 4; q++) B(iron, x + (q % 2 * 2 - 1) * .55f, z + (q / 2 * 2 - 1) * .55f, .05f, .05f, y, y + 1.1f); Drum(s, tank, l.P(x, y + 1.1f, z), .85f, 1.5f); }
@@ -95,11 +99,12 @@ namespace PMW
                 {
                     foreach (var side in new[] { -1, 1 }) for (var q = 0; q < 2; q++) { for (float y = 5; y < h - 1; y += 1.3f) B(city.trim, side * (w - .2f), (q * 2 - 1) * (d - .1f), .32f, .2f, y, y + .9f); }       // quoins
                     for (var i = 1; i < floors; i += 2) { B(city.trim, 0, d + .06f, w, .1f, 4.75f + i * 3.5f - .1f, 4.75f + i * 3.5f + .12f); B(city.trim, 0, -d - .06f, w, .1f, 4.75f + i * 3.5f - .1f, 4.75f + i * 3.5f + .12f); } var bays = Mathf.Max(1, Mathf.RoundToInt(w * 2 / 3.5f)); var step = w * 2 / bays;
-                    for (var i = 0; i < Mathf.Min(floors, 7); i++) for (var q = 0; q < bays; q++) { var x = -w + (q + .5f) * step; var y = 4.75f + i * 3.5f; var t = l.Pick(9, 40 + i * 13 + q); if (t < (l.quarter == Quarter.Old ? 4 : 2)) Balcony(s, l, x, y + .15f, Mathf.Min(1.35f, step * .42f), t == 0); else if (t == 7) Air(x, y + .5f, d + .22f); else if (t == 8 && l.quarter == Quarter.Old) { B(timbers[l.seed % 4], x - .85f, d + .05f, .28f, .05f, y + .9f, y + 2.6f); B(timbers[l.seed % 4], x + .85f, d + .05f, .28f, .05f, y + .9f, y + 2.6f); } } B(city.metal, w - .5f, d + .12f, .07f, .07f, .3f, h); B(city.metal, -w + .5f, -d - .12f, .07f, .07f, .3f, h);
+                    for (var i = 0; i < Mathf.Min(floors, 7); i++) for (var q = 0; q < bays; q++) { var x = -w + (q + .5f) * step; var y = 4.75f + i * 3.5f; var t = l.Pick(9, 40 + i * 13 + q); if (style is 1 or 2) { } else if (t < (l.quarter == Quarter.Old ? 4 : 2)) Balcony(s, l, x, y + .15f, Mathf.Min(1.35f, step * .42f), t == 0); else if (t == 7) Air(x, y + .5f, d + .22f); else if (t == 8 && l.quarter == Quarter.Old) { B(timbers[l.seed % 4], x - .85f, d + .05f, .28f, .05f, y + .9f, y + 2.6f); B(timbers[l.seed % 4], x + .85f, d + .05f, .28f, .05f, y + .9f, y + 2.6f); } } B(city.metal, w - .5f, d + .12f, .07f, .07f, .3f, h); B(city.metal, -w + .5f, -d - .12f, .07f, .07f, .3f, h);
                     if (!Mansard(l)) for (var i = 0; i < Mathf.RoundToInt(w * 2 / .9f); i++) B(city.trim, -w + .45f + i * .9f, d + .3f, .12f, .16f, h - .15f, h + .25f);
                     else for (var i = 0; i < Mathf.Max(1, Mathf.RoundToInt(w * 2 / 4)); i++) { var k = Mathf.Max(1, Mathf.RoundToInt(w * 2 / 4)); var x = Spread(i, k, w); B(white, x, d - .35f, .75f, .55f, h - 2.15f, h - .25f); B(glassy, x, d + .21f, .55f, .02f, h - 1.95f, h - .45f); B(white, x, d + .23f, .04f, .02f, h - 1.95f, h - .45f); B(slate, x, d - .25f, .95f, .75f, h - .25f, h - .08f); }
                 }
-                if (h > 8 && !Mansard(l) && h <= 30) { Tank(w * .45f, -d * .35f, h + .3f); if (l.seed % 2 == 0) Tank(w * .15f, -d * .45f, h + .3f); B(city.roof, -w * .45f, -d * .2f, 1.7f, 1.5f, h + .3f, h + 2.7f); B(iron, -w * .45f, -d * .2f + 1.5f, .45f, .03f, h + .3f, h + 2.3f); for (var i = 0; i < 3; i++) Air(-w * .1f + i * 1.3f, h + .34f, d * .35f); B(iron, w * .7f, d * .5f, .03f, .03f, h, h + 4); B(iron, w * .7f, d * .5f, .6f, .02f, h + 3.5f, h + 3.56f); }
+                if (h > 8 && !Mansard(l) && h <= 30 && !roofed && Mathf.Min(w, d) > 4) { var from = s.Count; Crowd.From = new(l.at.x, 0, l.at.z); Crowd.Ahead = l.f; Crowd.Silent = !peopled.Add(key); city.RoofOf(s, new Rect(-w, -d, w * 2, d * 2), l.hi + h + .35f, h, l.seed * 31 + 5); Crowd.Silent = false; Crowd.Ahead = Vector3.zero; s.Place(from, new(l.at.x, 0, l.at.z), l.r, l.f); }
+                else if (h > 8 && !Mansard(l) && h <= 30 && !roofed) { Tank(w * .45f, -d * .35f, h + .3f); if (l.seed % 2 == 0) Tank(w * .15f, -d * .45f, h + .3f); B(city.roof, -w * .45f, -d * .2f, 1.7f, 1.5f, h + .3f, h + 2.7f); B(iron, -w * .45f, -d * .2f + 1.5f, .45f, .03f, h + .3f, h + 2.3f); for (var i = 0; i < 3; i++) Air(-w * .1f + i * 1.3f, h + .34f, d * .35f); B(iron, w * .7f, d * .5f, .03f, .03f, h, h + 4); B(iron, w * .7f, d * .5f, .6f, .02f, h + 3.5f, h + 3.56f); }
             }
             else if (l.kind == 1)
             {

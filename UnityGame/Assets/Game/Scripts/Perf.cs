@@ -41,6 +41,23 @@ namespace PMW
             File.AppendAllText("Logs/perf.txt", "sweep done\n"); rp.shadowDistance = sd; sweeping = false; Options.Apply();
         }
 #endif
+        /// Places to look from while testing: over the town, at people, on roofs, up at a tower, round the port.
+        public static int View = -1; public static void Look(Camera cam)
+        {
+            var me = Game.I.player.transform.position; var b = City.I.Bounds; var mid = new Vector3(b.center.x, 0, b.center.y); Vector3 from, at; var t = Time.unscaledTime * .05f; var port = World.Places.Find(q => q.kind == "port"); var quay = port == null ? me : World.ToGame(new(port.x, port.y)); quay.y = City.Height(quay.x, quay.z);
+            switch (View)
+            {
+                case 0: at = mid + Vector3.up * 50; from = mid + new Vector3(Mathf.Cos(t) * 330, 170, Mathf.Sin(t) * 330); break;
+                case 1: at = Crowd.Near(me, false, out var yaw) + Vector3.up * 1.1f; from = at + Quaternion.Euler(0, yaw + 25, 0) * Vector3.forward * 4.2f + Vector3.up * .35f; break;
+                case 2: at = Crowd.Near(me, true, out yaw) + Vector3.up * 1; from = at + Quaternion.Euler(0, yaw + 20, 0) * Vector3.forward * 11 + Vector3.up * 4.5f; break;
+                case 3: at = mid + Vector3.up * 90; from = mid + new Vector3(-150, 6, -150); from.y = City.Height(from.x, from.z) + 30; break;
+                case 4: at = quay + Vector3.up * 12; from = quay + new Vector3(Mathf.Cos(t) * 75, 24, Mathf.Sin(t) * 75); break;
+                case 5: at = quay + Vector3.up * 2; from = quay + new Vector3(Mathf.Cos(t) * 24, 4, Mathf.Sin(t) * 24); break;
+                case 6: at = me + Vector3.up * 14; from = me + new Vector3(Mathf.Cos(t) * 60, 42, Mathf.Sin(t) * 60); break;
+                default: at = me + Vector3.up * 3; from = me + new Vector3(Mathf.Cos(t) * 14, 2.2f, Mathf.Sin(t) * 14); break;
+            }
+            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from)); cam.fieldOfView = 55;
+        }
         void Update()
         {
             FrameTimingManager.CaptureFrameTimings(); var dt = Time.unscaledDeltaTime; if (FrameTimingManager.GetLatestTimings(1, last) > 0) { gpu += (float)last[0].gpuFrameTime; cpu += (float)last[0].cpuMainThreadFrameTime; } all += dt; n++; since += dt;
@@ -50,6 +67,7 @@ namespace PMW
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
             if (k != null && !Title.Open) foreach (var q in new[] { k.digit0Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key }) if (q.wasPressedThisFrame) Testing = true;
             if (k != null && Game.I && Game.I.player && !Title.Open && !Menu.Open) { if (k.jKey.wasPressedThisFrame) { Testing = true; Spots.Ace(); } if (k.kKey.wasPressedThisFrame) { Testing = true; Career.Skip(); } if (k.iKey.wasPressedThisFrame) { Testing = true; Career.Fell(); Game.I.hud.Say($"{Career.Down} down"); } if (k.lKey.wasPressedThisFrame) { Testing = true; Career.Free = !Career.Free; Game.I.hud.Say(Career.Free ? "All open" : "As earned"); } if (k.yKey.wasPressedThisFrame) { Testing = true; Spots.Lengths(); } if (k.oKey.wasPressedThisFrame) { Testing = true; Spots.Visit(); } }
+            if (k != null && k.f6Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; View = View >= 7 ? -1 : View + 1; }
             if (k != null && k.backslashKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Parade(); }
             if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.bKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 10; var r = System.Array.Find(Island.Roads, q => q.name == "forest trail"); var at = r.start + 22 + 44 * spot - 7; spot = (spot + 1) % 8; var way = Island.Along(at); Game.I.player.Place(Island.P[at] + Vector3.up * .5f, Quaternion.LookRotation(way), 0); }
             if (k != null && k.commaKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Dummy(); } if (k != null && k.nKey.wasPressedThisFrame && !Title.Open) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = Sky.Hour is > 6 and < 19 ? 22 : 11; }
