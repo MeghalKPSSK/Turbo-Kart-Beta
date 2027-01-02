@@ -220,20 +220,20 @@ namespace PMW
                 if (terrace) return; // setback terrace: parapet and slab are the detail, clutter stays on the real roof
                 for (var k = 1 + R(3); k > 0; k--) // HVAC boxes with dark fan tops
                 {
-                    float w = R(2, 5), dep = R(2, 4), x = R(rr.xMin + 1, Mathf.Max(rr.xMin + 1.1f, rr.xMax - w - 1)), z = R(rr.yMin + 1, Mathf.Max(rr.yMin + 1.1f, rr.yMax - dep - 1)), hh = R(1.2f, 2.6f);
+                    float w = R(2, 5), dep = R(2, 4), x = R(rr.xMin + 1, Mathf.Max(rr.xMin + 1.1f, rr.xMax - w - 1)), z = R(rr.yMin + 1, Mathf.Max(rr.yMin + 1.1f, rr.yMax - dep - 1)), hh = R(1.2f, 2.6f); taken.Add(new Rect(x - .3f, z - .3f, w + .6f, dep + .6f));
                     s.Box(metal, new(x, yy, z), new(x + w, yy + hh, z + dep), .25f, true, Shade(R(.7f, .95f)));
                     s.Quad(dark, new(x + .3f, yy + hh + .02f, z + .3f), new(x + .3f, yy + hh + .02f, z + dep - .3f), new(x + w - .3f, yy + hh + .02f, z + dep - .3f), new(x + w - .3f, yy + hh + .02f, z + .3f));
                 }
                 if (R(10) < 4) // stair bulkhead with a door
                 {
                     float x = R(rr.xMin + 1, Mathf.Max(rr.xMin + 1.1f, rr.xMax - 4.5f)), z = R(rr.yMin + 1, Mathf.Max(rr.yMin + 1.1f, rr.yMax - 4));
-                    s.Box(trim, new(x, yy, z), new(x + 3.4f, yy + 2.7f, z + 3), .25f, true, Stone(.85f));
+                    taken.Add(new Rect(x - .3f, z - .9f, 4, 4.2f)); s.Box(trim, new(x, yy, z), new(x + 3.4f, yy + 2.7f, z + 3), .25f, true, Stone(.85f));
                     s.Quad(dark, new(x + 1.2f, yy, z - .02f), new(x + 1.2f, yy + 2.1f, z - .02f), new(x + 2.2f, yy + 2.1f, z - .02f), new(x + 2.2f, yy, z - .02f));
                     s.Box(roof, new(x - .2f, yy + 2.7f, z - .2f), new(x + 3.6f, yy + 2.95f, z + 3.2f), .25f, true, Shade(.75f));
                 }
                 if (h < 48 && R(10) < 3 && rr.width > 12 && rr.height > 12) // water tank on legs, cone roof
                 {
-                    var c = new Vector3(R(rr.xMin + 3.5f, rr.xMax - 3.5f), yy, R(rr.yMin + 3.5f, rr.yMax - 3.5f));
+                    var c = new Vector3(R(rr.xMin + 3.5f, rr.xMax - 3.5f), yy, R(rr.yMin + 3.5f, rr.yMax - 3.5f)); taken.Add(new Rect(c.x - 2, c.z - 2, 4, 4));
                     foreach (var dx in new[] { -1.2f, 1.2f }) foreach (var dz in new[] { -1.2f, 1.2f }) s.Box(pole, new(c.x + dx - .09f, yy, c.z + dz - .09f), new(c.x + dx + .09f, yy + 1.5f, c.z + dz + .09f));
                     Cyl(s, c, 1.75f, yy + 1.5f, yy + 4.3f, trim, Stone(.62f), true);
                 }
@@ -261,6 +261,12 @@ namespace PMW
                 breakY = first + Mathf.Round(h * R(.42f, .62f) / 3.5f) * 3.5f; if (breakY > top - 10.5f) breakY = top - 10.5f;
                 var ins = R(1.7f, 3.4f); upper = Rect.MinMaxRect(r.xMin + ins, r.yMin + ins, r.xMax - ins, r.yMax - ins);
             }
+            taken.Clear(); var spire = Spire(root, r, core); Sheet keep = s, keepFine = fine;
+            if (spire)      // the first floors stand as they did and carry a skyscraper; what stood above is still thrown for, into nothing, so the rest of the city keeps its dice
+            {
+                var f1 = first + Mathf.Max(7, Mathf.Floor(Mathf.Min(breakY - first, 17.5f) / 3.5f) * 3.5f); var dice = random; int ac = acLeft, bal = balLeft; random = new System.Random(Dice(r)); Wall(r, first, f1, true); Ledge(r, first - .2f, .3f, .32f, 1); Ledge(r, f1 - .55f, .48f, .42f, .95f); Roof(r, f1, true); random = dice; acLeft = ac; balLeft = bal;
+                Skyscraper(s, r, f1 + .05f, first, name, tint); s = new Sheet(); fine = new Sheet();
+            }
             Wall(r, first, breakY, true);
             Ledge(r, first - .2f, .3f, .32f, 1); // fascia over the shopfronts
             var step = home || name == "f_stone" ? 7f : 10.5f;
@@ -275,7 +281,7 @@ namespace PMW
             var crown = tiered ? upper : r;
             Ledge(crown, top - .62f, .52f, .44f, .95f); Ledge(crown, top - .18f, .3f, .3f, 1); // main cornice
             Roof(crown, top, false);
-            Character(s, r, upper, street, first, breakY, top, name, m, tint, stone, front, tiered, ou, ov);
+            if (spire) { s = keep; fine = keepFine; } else Character(s, r, upper, street, first, breakY, top, name, m, tint, stone, front, tiered, ou, ov);
             var box = new GameObject("wall") { isStatic = true }; box.transform.SetParent(root, false); var col = box.AddComponent<BoxCollider>(); col.center = new(r.center.x, y + 20, r.center.y); col.size = new(r.width, 40, r.height);
         }
         /// A low-poly cylinder (tanks, vents) merged into the same sheet.

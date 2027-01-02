@@ -109,6 +109,11 @@ Shader "PMW/Lit"
                 else if (d == t.x) c = paint * .78 * (abs(back - .5) < .17 && q.y > .25 && q.y < .72 ? .45 : 1);
                 else { c = paint; float2 w = float2(q.x, q.y); float s = frac(h1 * 7); if (abs(w.x - .28 - s * .4) < .13 && w.y > .46 && w.y < .70) c = lerp(float3(.25, .10, .08), float3(.10, .20, .28), frac(h2 * 5)) * 1.3;   /* a picture */
                     if (w.y < .30 + .10 * step(.5, s) && abs(w.x - .62 + s * .3) < .24) c = lerp(float3(.12, .08, .06), float3(.20, .22, .26), frac(h1 * 3)) * (w.y > .27 ? 1.3 : 1); if (w.x > .84 - s * .08 && w.y < .62) c = float3(.07, .05, .045); }   /* a sofa, a cupboard */
+                if (h1 > .52)       // someone at home: standing a step back from the glass, moving a little
+                {
+                    float3 m = o + r * ((.22 + h2 * .3) / r.z); float x = m.x - (.3 + frac(h1 * 11) * .4) - sin(_Time.y * (.3 + h2 * .5) + h1 * 40) * .03, y = m.y; float tall = .46 + .05 * frac(h2 * 9); float head = length(float2(x, (y - tall) * .88)) - .034, neck = max(abs(x) - .014, abs(y - tall + .05) - .03), body = max(abs(x) - lerp(.055, .078, saturate((y - .18) / .2)), max(y - tall + .065, .06 - y)), armL = max(abs(abs(x) - .088) - .014, max(y - tall + .08, .2 - y)); float h3 = frac(h1 * 31);
+                    if (m.x > 0 && m.x < 1) { if (min(body, armL) < 0) c = y < .24 ? float3(.05, .06, .09) : lerp(lerp(float3(.6, .08, .06), float3(.10, .25, .5), step(.33, h3)), float3(.75, .7, .6), step(.66, h3)); if (min(head, neck) < 0) c = y > tall + .008 ? float3(.03, .02, .02) : float3(.45, .28, .19); }
+                }
                 lampless = lerp(1, .22, saturate(back)) ; return c;
             }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
