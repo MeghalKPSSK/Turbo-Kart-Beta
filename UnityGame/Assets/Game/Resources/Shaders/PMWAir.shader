@@ -18,7 +18,7 @@ Shader "PMW/Air"
             half4 frag(Varyings i) : SV_Target
             {
                 float2 uv = i.texcoord; float3 c = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb; float raw = SampleSceneDepth(uv), dither = InterleavedGradientNoise(i.positionCS.xy, 0);
-                if (_Crisp > .5)
+                if (_Crisp > .5 && !open(raw))
                 {
                     // Sharpens by the four neighbours, never past the lightest or darkest of them, so no halos round lamps.
                     float2 t = _BlitTexture_TexelSize.xy; float3 n = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(0, t.y)).rgb, s = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv - float2(0, t.y)).rgb, e = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(t.x, 0)).rgb, w = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv - float2(t.x, 0)).rgb;

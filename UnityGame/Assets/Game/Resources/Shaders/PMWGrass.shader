@@ -32,7 +32,7 @@ Shader "PMW/Grass"
                 else
                 {
                     float3 g = SAMPLE_TEXTURE2D_LOD(_Area, sampler_Area, root.xz * _AreaST.xy + _AreaST.zw, 0).rgb; keep = smoothstep(1.0, 1.12, g.g / max(g.r, .001)); base = lerp(g, dot(g, float3(.3, .59, .11)), .18) * .66;
-                    float deep = SAMPLE_TEXTURE2D_LOD(_Woods_, sampler_Woods_, root.xz * _WoodST.xy + _WoodST.zw, 0).r; base = lerp(base, float3(.055, .085, .022), saturate(deep * 2) * .7); keep = max(keep, step(.08, deep)); base = lerp(base, float3(.23, .19, .075), dry * dry * .3);
+                    float deep = SAMPLE_TEXTURE2D_LOD(_Woods_, sampler_Woods_, root.xz * _WoodST.xy + _WoodST.zw, 0).r; base = lerp(base, float3(.105, .165, .04), saturate(deep * 2) * .75); keep = max(keep, step(.08, deep)); base = lerp(base, float3(.23, .19, .075), dry * dry * .3);
                 }
                 // clumps lean together, blades keep a little will of their own, tips curl over
                 float2 cell = floor(root.xz / .9 + soft(root.xz * 2) * .6); float turn = h21(cell) * 6.283 + (chance - .5) * 1.6; float2 lean = float2(cos(turn), sin(turn)); float bend = (.16 + .30 * h21(cell + 7)) * t * t + .16 * t * t * t * t;
@@ -40,7 +40,7 @@ Shader "PMW/Grass"
                 float2 off = root.xz - _GrassCar.xz; float d = length(off), push = saturate(1.9 - d) * _GrassCar.w * step(abs(root.y - _GrassCar.y), 2); ws.xz += off / max(d, .01) * push * t * tall; ws.y -= push * tall * .75;       // flattened under the car
                 float away = distance(root, _WorldSpaceCameraPos); keep *= saturate((_GrassFar - away) / (_GrassFar * .3)); ws = lerp(root - float3(0, .04, 0), ws, keep);
                 float3 side = normalize(float3(-lean.y, 0, lean.x)); o.n = normalize(float3(0, 1, 0) + float3(lean.x, 0, lean.y) * (.35 + bend) + side * (i.uv.x - .5) * .9); o.ws = ws; o.cs = TransformWorldToHClip(ws); o.fog = ComputeFogFactor(o.cs.z);
-                o.c = float4(base * lerp(.48, 1.55, t) * lerp(.82, 1.18, chance), t); return o;
+                o.c = float4(base * lerp(.38, 1.75, t) * lerp(.82, 1.18, chance), t); return o;
             }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
