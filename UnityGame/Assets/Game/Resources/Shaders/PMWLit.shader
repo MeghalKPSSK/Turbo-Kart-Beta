@@ -96,7 +96,7 @@ Shader "PMW/Lit"
                 }
                 else
                 {
-                    s.albedo = m.rgb * _Color.rgb * sunk * i.col.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .5 ? m.a * .92 : _Smooth;
+                    s.albedo = m.rgb * _Color.rgb * sunk * i.col.rgb; s.metallic = _Metal; s.smoothness = _UseAlpha > .1 ? m.a * .92 : _Smooth;
                     if (_Clear > .5) { s.clearCoatMask = 1 - _Matte; s.clearCoatSmoothness = .99; s.smoothness = lerp(s.smoothness, .92, 1 - _Matte); }   // VehiclePaint (bikes/bus/traffic): same lacquer cars get, instead of flat plastic
                     if (_Land > .5)     // the island: colour from its map, grain from the texture, bare rock where it is steep
                     {

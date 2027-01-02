@@ -59,6 +59,7 @@ namespace PMW
         {
             var key = id + ":" + i.name + i.map; if (materials.TryGetValue(key, out var m)) return m; m = new Material(Lit) { name = key, enableInstancing = true };
             var tint = new Color(i.color[0], i.color[1], i.color[2]).gamma; if (Cloth(m, i.name, tint)) return materials[key] = m;
+            if (i.name == "Hero") { m.SetTexture("_MainTex", Tex(i.map)); m.SetTexture("_Bump", Tex(i.map + "_nor_gl")); m.SetFloat("_BumpAmount", 1); m.SetFloat("_UseAlpha", .3f); return materials[key] = m; }
             if (i.name == "CarBody") { m.SetFloat("_Kind", 1); m.EnableKeyword("_COAT"); if (id.StartsWith("kit_")) id = id[4..]; m.SetTexture("_MainTex", Tex(id)); m.SetFloat("_Line", i.map == "cut" || Tex(id) && Tex(id).width <= 512 ? 1 : 0); m.SetTexture("_Glow", Tex(id + "_glow")); m.SetFloat("_Tail", 1); m.SetFloat("_Head", 2.5f); var shape = Tex(id + "_shape"); if (shape) { m.SetTexture("_Bump", shape); m.SetFloat("_Shape", 1); } }
             else if (i.map != "") { m.SetTexture("_MainTex", Tex(i.map)); m.SetFloat("_Smooth", .15f); if (i.map.Contains("leaves") || i.map.Contains("branches")) { m.SetFloat("_Cut", .4f); m.EnableKeyword("_CUTOUT"); m.SetFloat("_Cull", 0); m.SetColor("_Color", new Color(1.1f, 1.02f, .78f)); } }
             else
@@ -101,7 +102,7 @@ namespace PMW
                 go.transform.SetParent(at, false); if (p.wheel == "") go.transform.localPosition = p.pivot; go.AddComponent<MeshFilter>().sharedMesh = p.mesh; var mats = (Material[])p.materials.Clone(); if (body) for (var k = 0; k < mats.Length; k++) if (mats[k].name.Contains(":CarBody") || mats[k].name.Contains(":VehiclePaint")) mats[k] = body;
                 go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             }
-            if (id.StartsWith("bike_")) { var man = new GameObject("Rider") { layer = layer }; man.transform.SetParent(root.transform, false); Parts("rider_" + id, man.transform, _ => true, m => null, layer); }
+            if (id.StartsWith("bike_")) Rider.Put(root.transform, id, "dev", layer);   // bikes are Dev's
             return root;
         }
         public static Material Body(string id, Color paint, Color? second = null, int livery = 0, float matte = 0)

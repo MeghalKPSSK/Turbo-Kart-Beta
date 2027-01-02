@@ -126,6 +126,6 @@ namespace PMW
         }
         public static readonly Color[] Tones = { new(.24f, .135f, .085f), new(.42f, .25f, .165f), new(.58f, .38f, .27f), new(.72f, .52f, .40f), new(.82f, .64f, .54f) };
         /// The hoodie, jeans and hands, in the cabin and on the bikes alike.
-        static void Clothe(string id, bool bike) { void On(string model) { if (!Art.Has(model)) return; foreach (var p in Art.Load(model).parts) foreach (var m in p.materials) { var c = m.name.Contains(":Top_") ? Tint("me", "top") : m.name.Contains(":Jeans") ? Tint("me", "jeans") : m.name.Contains(":Skin") ? Tones[Mathf.Clamp(Int("me", "tone", 1), 0, 4)] : m.name.Contains(":Helmet_Shell") ? Tint("me", "lid") : null; if (c != null) m.SetColor("_Color", m.name.Contains(":Skin") ? c.Value : m.name.Contains(":Jeans") ? Color.Lerp(c.Value, Color.white, .1f) : c.Value * .85f); } } On(bike ? "rider_" + id : "driver"); }
+        static void Clothe(string id, bool bike) { void On(string model) { if (!Art.Has(model)) return; foreach (var p in Art.Load(model).parts) foreach (var m in p.materials) { var c = m.name.Contains(":Top_") ? Tint("me", "top") : m.name.Contains(":Jeans") ? Tint("me", "jeans") : m.name.Contains(":Skin") ? Tones[Mathf.Clamp(Int("me", "tone", 1), 0, 4)] : m.name.Contains(":Helmet_Shell") ? Tint("me", "lid") : null; if (c != null) m.SetColor("_Color", m.name.Contains(":Skin") ? c.Value : m.name.Contains(":Jeans") ? Color.Lerp(c.Value, Color.white, .1f) : c.Value * .85f); } } On(bike ? "hero_dev" : "driver"); }
     }
 }

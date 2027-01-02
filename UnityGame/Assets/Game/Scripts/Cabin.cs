@@ -5,7 +5,7 @@ namespace PMW
     public class Cabin : MonoBehaviour
     {
         public Vector3 Eye { get; private set; } public Vector3 Sway { get; private set; } Vehicle car; Transform wheel; Driver driver; Image revs, nitro; Text gear, speed, unit, place; RawImage map; RectTransform arrow; float mapAt, shift; int lastGear; bool stick; Vector3 before; readonly List<(Renderer r, ShadowCastingMode was)> outside = new();
-        public static Vector3 EyeOf(Spec s) => s.bike ? (Art.Load("rider_" + s.id).places.TryGetValue("Eye", out var eye) ? eye + new Vector3(0, .03f, .07f) : new Vector3(0, 1.42f, -.1f)) : new Vector3(-.36f * s.width / 1.93f, s.roof - .235f, -.16f);
+        public static Vector3 EyeOf(Spec s) => s.bike ? (Game.I && Game.I.player && Game.I.player.rider ? Game.I.player.rider.Eye + new Vector3(0, .02f, .05f) : new Vector3(0, 1.42f, -.1f)) : new Vector3(-.36f * s.width / 1.93f, s.roof - .235f, -.16f);
         public static Cabin Fit(Vehicle v) { var c = new GameObject("Cabin").AddComponent<Cabin>(); c.transform.SetParent(v.transform, false); c.car = v; c.Eye = EyeOf(v.spec); if (!v.spec.bike) c.Build(); return c; }
 
         void Build()
