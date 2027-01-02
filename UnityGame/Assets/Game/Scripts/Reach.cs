@@ -5,7 +5,7 @@ namespace PMW
     public class Reach : MonoBehaviour
     {
         class Thing { public Renderer near, far; public Bounds box; public float plain, end; public int state = -1; }
-        static Reach me; readonly List<Thing> all = new(); int at; static Material flat; static readonly Dictionary<Material, Color> mean = new(); static Texture2D dot; float spent; static int logged;
+        static Reach me; readonly List<Thing> all = new(); int at; static Material flat; static readonly Dictionary<Material, Color> mean = new(); static Texture2D dot; float spent;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { me = null; flat = null; mean.Clear(); }
         static Reach I { get { if (!me) me = new GameObject("Reach").AddComponent<Reach>(); return me; } }
         /// plain: where the simple shape takes over (0: never). end: where it stops being drawn (0: never).
@@ -28,9 +28,6 @@ namespace PMW
         {
             if (!r.TryGetComponent<MeshFilter>(out var f) || !f.sharedMesh || !f.sharedMesh.isReadable) return null; var m = f.sharedMesh; var mats = r.sharedMaterials; var col = m.colors; if (col.Length != m.vertexCount) { col = new Color[m.vertexCount]; System.Array.Fill(col, Color.white); } var ix = new List<int>(); var done = new bool[col.Length];
             for (var k = 0; k < m.subMeshCount && k < mats.Length; k++) { var q = m.GetIndices(k); var c = Mean(mats[k]); foreach (var i in q) { if (done[i]) continue; done[i] = true; col[i] = new Color(col[i].r * c.r, col[i].g * c.g, col[i].b * c.b, 1); } ix.AddRange(q); }
-#if UNITY_EDITOR
-            { var sum = Vector3.zero; foreach (var q in col) sum += new Vector3(q.r, q.g, q.b); sum /= Mathf.Max(1, col.Length); if (logged++ < 40) { var say = ""; for (var k = 0; k < mats.Length && k < 8; k++) say += $" {(mats[k] ? mats[k].name : "none")}={(mats[k] ? Mean(mats[k]) : Color.clear)}"; Debug.Log($"[reach] pale {r.name} {sum} {m.vertexCount} vertices{say}"); } }
-#endif
             var o = new Mesh { name = m.name + " plain", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; o.SetVertices(m.vertices); o.SetNormals(m.normals); o.SetColors(col); o.SetTriangles(ix, 0); o.RecalculateBounds(); o.UploadMeshData(true);
             if (!flat) { flat = new Material(Art.Lit) { name = "plain", enableInstancing = true }; flat.SetTexture("_MainTex", Texture2D.whiteTexture); flat.SetColor("_Color", Color.white); flat.SetFloat("_Smooth", .25f); flat.SetFloat("_Metal", 0); }
             var g = new GameObject(r.name + " plain") { layer = r.gameObject.layer }; g.transform.SetParent(r.transform, false); g.AddComponent<MeshFilter>().sharedMesh = o; var w = g.AddComponent<MeshRenderer>(); w.sharedMaterial = flat; w.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return w;
@@ -40,7 +37,7 @@ namespace PMW
         {
             if (!m) return Color.gray; if (mean.TryGetValue(m, out var c)) return c; c = Color.white; var t = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
             if (t) { var rt = RenderTexture.GetTemporary(1, 1, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear); var was = RenderTexture.active; Graphics.Blit(t, rt); RenderTexture.active = rt; if (!dot) dot = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true); dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); dot.Apply(); c = dot.GetPixel(0, 0); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); }
-            if (m.HasProperty("_Color")) c *= m.GetColor("_Color").linear; return mean[m] = c;
+            if (m.HasProperty("_Color")) c *= m.GetColor("_Color").linear; var deep = m.HasProperty("_Facade") && m.GetFloat("_Facade") > .5f ? .42f : .58f; c *= deep; /* the shade of recesses, ledges and dark glass, which the plain shape has none of: without it far blocks stood out white in bright weather */ return mean[m] = c;
         }
     }
 }
