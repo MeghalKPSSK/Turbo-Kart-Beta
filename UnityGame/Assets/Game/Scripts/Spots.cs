@@ -149,7 +149,7 @@ namespace PMW
             var head = j.mode switch { "run" or "load" => Medal[m], "evade" => "CLEAN AWAY", "knock" => "LAST ONE STANDING", "drift" => $"{drifted:N0} POINTS", "ghost" => "HIS LINE. YOUR HANDS", _ => j.rival != null ? "TAKEN DOWN" : "FIRST" }; Say($"{head}   {(j.mode == "drift" || j.mode == "evade" ? "" : Clock(t) + "   ")}+{pay:N0} REP");
             switch (j.story)
             {
-                case "boss": Fallen(j.rival, false); break; case "dev": Career.DevWon(); Story.Radio(One(Script.DevWin)); Home(j, 3.2f); break;
+                case "boss": Police.Forget(); Fallen(j.rival, false); break; case "dev": Career.DevWon(); Story.Radio(One(Script.DevWin)); Home(j, 3.2f); break;
                 case "rescue": Career.Finished("rescue"); Story.Scene(rescue ? Script.Saved : Script.Chased); break; case "father": Career.Finished("father"); Story.Scene(Script.RouteEnd); break; case "gauntlet": Career.Finished("gauntlet"); Story.Scene(Script.GauntletEnd); break;
                 default: if (j.mode is "load" or "evade") Career.SideDone(); else if (!again) Career.RaceWon(j.title); if (Random.value < .45f) Story.Radio(One(Script.Won)); break;
             }
