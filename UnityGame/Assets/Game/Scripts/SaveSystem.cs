@@ -115,7 +115,7 @@ namespace PMW
         /// One line about a save: when, in what, and how far on.
         public static string Line(SaveData d)
         {
-            if (d == null) return "EMPTY"; string Of(string k) => d.entries.FirstOrDefault(e => e.key == k)?.value ?? "0"; int.TryParse(Of("nlr.rep"), out var rep); int.TryParse(Of("nlr.wins"), out var wins); var ride = d.ride != null && Spec.All.TryGetValue(d.ride, out var s) ? s.name.ToUpperInvariant() : "-"; return $"{ride}   {rep:N0} REP   {wins} WIN{(wins == 1 ? "" : "S")}   {Of("nlr.c.down")}/10 DOWN   {d.savedAt}";
+            if (d == null) return "EMPTY"; string Of(string k) => d.entries.FirstOrDefault(e => e.key == k)?.value ?? "0"; int.TryParse(Of("nlr.rep"), out var rep); int.TryParse(Of("nlr.wins"), out var wins); var ride = d.ride != null && Spec.All.TryGetValue(d.ride, out var s) ? s.name.ToUpperInvariant() : "-"; return $"{ride}   {rep:N0} REP   {Of("nlr.c.down")}/10 DOWN   {d.savedAt}";
         }
         public static void ShowFolder() => Application.OpenURL(new Uri(SaveFolder + "/").AbsoluteUri);
 
