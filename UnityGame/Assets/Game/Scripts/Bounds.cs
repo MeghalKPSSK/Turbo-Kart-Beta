@@ -39,17 +39,11 @@ namespace PMW
 #endif
                     }
                 }
-                // A row of posts across the pavement now and then: room for people, not for a car.
-                if ((k - r.start) % 4 == 2 && Free(k) && Clear(a.x, a.z) > Walk_ - .15f && !Yard_(a.x, a.z, 4)) for (var c = 0; c < 4; c++) { var at = Edge(k, q * (w + 1.0f + c * 1.55f), .1f); Post(s, hard, at, Along(k), what, c == 1 || c == 2); }
+                // No posts across the pavement: they stopped cars dead where nobody could see why. In a race the light along the kerb keeps you on the road.
             }
         }
         void Hard_(Sheet hard, Vector3 a, Vector3 b, float half, float tall) { half = Mathf.Max(half, .45f); tall = Mathf.Max(tall, 3.2f);      // a car at full speed rides up over the kerb: taller than it looks
             var f = b - a; f.y = 0; if (f.sqrMagnitude < .01f) return; f.Normalize(); tall += .8f;     /* a car that rears up as it hits still stays this side */ var x = new Vector3(f.z, 0, -f.x) * half; a -= f * .12f; b += f * .12f; Vector3 d = Vector3.down * .7f, u = Vector3.up * tall; void Q(Vector3 p, Vector3 e) => hard.Quad(asphalt, p + d, p + u, e + u, e + d); Q(a + x, b + x); Q(b - x, a - x); Q(b + x, b - x); Q(a - x, a + x); hard.Quad(asphalt, a - x + u, b - x + u, b + x + u, a + x + u); }
-        void Post(Sheet s, Sheet hard, Vector3 p, Vector3 f, Quarter what, bool tub)
-        {
-            f.y = 0; f.Normalize(); var r = new Vector3(f.z, 0, -f.x) * .2f; Hard_(hard, p - r, p + r, .2f, 1.1f); if (tub && what is Quarter.Town or Quarter.Rich or Quarter.Hill) { Block(s, city.kerb, p, f, .34f, .34f, p.y - .2f, p.y + .62f); city.Bush(s, hedge, p + Vector3.up * .72f, .40f, .48f); return; }
-            if (what == Quarter.Old) { Drum(s, stone_, p + Vector3.down * .2f, .17f, 1.0f); Drum(s, stone_, p + Vector3.up * .78f, .22f, .1f); } else if (what is Quarter.Docks or Quarter.Works) { Drum(s, city.yellow, p + Vector3.down * .2f, .15f, 1.15f); Drum(s, iron, p + Vector3.up * .55f, .16f, .16f); } else { Drum(s, iron, p + Vector3.down * .2f, .09f, 1.1f); Drum(s, white, p + Vector3.up * .68f, .095f, .09f); }
-        }
         /// One length of whatever closes the street here, with something solid of the same shape inside it.
         void Bar_(Sheet s, Sheet hard, Vector3 a, Vector3 b, Quarter what, int n, bool first)
         {

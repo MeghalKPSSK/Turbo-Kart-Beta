@@ -78,6 +78,25 @@ namespace PMW
             }
             body.SetFloat("_Dirt", Mathf.Max(dirt, bent * .8f));
         }
+        // ------------------------------------------------------------------ what it has been through, so that a loaded game shows the same dents
+        readonly List<(Vector3 at, Vector3 n, float hit)> blows = new(); const int Kept = 24; static readonly System.Globalization.CultureInfo Plain_ = System.Globalization.CultureInfo.InvariantCulture;
+        void Remember(Vector3 point, Vector3 normal, float hit) { blows.Add((transform.InverseTransformPoint(point), transform.InverseTransformDirection(normal), hit)); if (blows.Count <= Kept) return; var least = 0; for (var i = 1; i < blows.Count; i++) if (blows[i].hit < blows[least].hit) least = i; blows.RemoveAt(least); }
+        /// Blows, then the panels that are gone, then how loose the others are.
+        public string Scars()
+        {
+            if (Damage < .005f) return ""; string N(float x) => x.ToString("0.##", Plain_); var b = new List<string>(); foreach (var (at, n, hit) in blows) b.Add($"{N(at.x)},{N(at.y)},{N(at.z)},{N(n.x)},{N(n.y)},{N(n.z)},{N(hit)}"); var s = new List<string>(); foreach (var (k, v) in strain) if (!shed.Contains(k)) s.Add($"{k}={N(v)}");
+            return string.Join(";", b) + "|" + string.Join(";", shed) + "|" + string.Join(";", s) + "|" + N(bentTo);
+        }
+        /// The same dents again, without the noise. The health is set by whoever calls this.
+        public void Scar(string was)
+        {
+            if (string.IsNullOrEmpty(was)) return; var part = was.Split('|'); if (part.Length < 4) return; float F(string x) => float.TryParse(x, System.Globalization.NumberStyles.Float, Plain_, out var v) ? v : 0; Gather(); bentTo = F(part[3]);
+            foreach (var n in part[1].Split(';')) if (n != "") shed.Add(n); foreach (var q in part[2].Split(';')) { var e = q.IndexOf('='); if (e > 0) strain[q[..e]] = F(q[(e + 1)..]); }
+            foreach (var b in part[0].Split(';')) { var x = b.Split(','); if (x.Length < 7 || blows.Count >= Kept) continue; var at = new Vector3(F(x[0]), F(x[1]), F(x[2])); var n = new Vector3(F(x[3]), F(x[4]), F(x[5])); var hit = Mathf.Clamp(F(x[6]), 0, 120); blows.Add((at, n, hit)); Crumple(transform.TransformPoint(at), transform.TransformDirection(n), hit); } ApplyDamageVisual();
+        }
+        /// For a moment after a big shunt: thrown, but not over the rooftops.
+        float tameTill, tameTop, tameUp; public void Tame(float seconds, float top, float up) { tameTill = Time.time + seconds; tameTop = top; tameUp = up; }
+        void Tamed() { if (Time.time > tameTill || rb.isKinematic) return; var v = rb.linearVelocity; var h = new Vector3(v.x, 0, v.z); if (h.sqrMagnitude > tameTop * tameTop) h = h.normalized * tameTop; rb.linearVelocity = new(h.x, Mathf.Min(v.y, tameUp), h.z); rb.angularVelocity = Vector3.ClampMagnitude(rb.angularVelocity, 5); }
         readonly System.Collections.Generic.HashSet<string> caved = new();
         /// Finished: it lifts, spins, throws its loose panels and smokes where it stops.
         public void Wreck(Vector3 from, float hard)
@@ -203,7 +222,7 @@ namespace PMW
             var col = junk.AddComponent<BoxCollider>(); col.center = box.center; col.size = Vector3.Max(box.size * .9f, new Vector3(.1f, .06f, .1f)); var r = junk.AddComponent<Rigidbody>(); r.mass = 9; var outward = (mid - transform.position); outward.y = 0; r.linearVelocity = rb.linearVelocity * .6f + Vector3.up * Random.Range(2.5f, 4.5f) + outward.normalized * Random.Range(1.5f, 3.5f); r.angularVelocity = Random.insideUnitSphere * 7; Destroy(junk, 14); Fx.Sparks(mid, Vector3.up, 24);
         }
         static Mesh Backed(Mesh m) { var b = Instantiate(m); var tris = new List<int>(); for (var i = 0; i < m.subMeshCount; i++) tris.AddRange(m.GetTriangles(i)); for (var i = 0; i < tris.Count; i += 3) (tris[i], tris[i + 1]) = (tris[i + 1], tris[i]); b.subMeshCount = m.subMeshCount + 1; b.SetTriangles(tris, m.subMeshCount); return b; }
-        public void Repair(float fraction = 1) { health = Mathf.Clamp01(health + Damage * Mathf.Clamp01(fraction)); Uncrumple(Mathf.Clamp01(fraction)); if (health > .995f) { health = 1; dirt = 0; shed.Clear(); strain.Clear(); straight.Clear(); Uncave(); if (sectional) Panels(); } }
+        public void Repair(float fraction = 1) { health = Mathf.Clamp01(health + Damage * Mathf.Clamp01(fraction)); if (fraction >= 1) blows.Clear(); else for (var i = 0; i < blows.Count; i++) blows[i] = (blows[i].at, blows[i].n, 3 + (blows[i].hit - 3) * (1 - Mathf.Clamp01(fraction))); Uncrumple(Mathf.Clamp01(fraction)); if (health > .995f) { health = 1; dirt = 0; shed.Clear(); strain.Clear(); straight.Clear(); Uncave(); if (sectional) Panels(); } }
         public void Pipes(Transform kit) => flame.Pipes(kit);
         /// A flash from the pipe when it bangs on the overrun.
         public void Pop() { if (flame && !nitroOn) flame.Pop(); }
@@ -226,7 +245,7 @@ namespace PMW
         public float GripAt(float v) { var t = Mathf.Clamp01(v / 38); var x = Mathf.Min(1.3f, v / Top); return spec.Grip * G * (1 + .32f * t * t * (3 - 2 * t)) * (1 + .45f * x * x) * Hold; }
         void FixedUpdate()
         {
-            float dt = Time.fixedDeltaTime; Vector3 up = transform.up, f = transform.forward, right = transform.right, v = rb.linearVelocity; float m = spec.mass; rb.AddForce(Vector3.down * G, ForceMode.Acceleration); lastV = v;
+            Tamed(); float dt = Time.fixedDeltaTime; Vector3 up = transform.up, f = transform.forward, right = transform.right, v = rb.linearVelocity; float m = spec.mass; rb.AddForce(Vector3.down * G, ForceMode.Acceleration); lastV = v;
             speed = Vector3.Dot(v, f); lateral = Vector3.Dot(v, right); var abs = v.magnitude; var flat = new Vector2(v.x, v.z).magnitude; slip = flat > 6 && speed > 0 ? Mathf.Atan2(lateral, Mathf.Max(.1f, speed)) : 0;
             // What the driver wants.
             float drive = 0, stop = 0; reversing = false; if (brake > .05f && throttle > .05f) stop = brake; else if (brake > .05f) { if (speed > 1.2f) stop = brake; else { drive = -brake; reversing = true; } } else if (throttle > .05f) { if (speed < -1.2f) stop = throttle; else drive = throttle; } if (hold) { drive = 0; stop = 1; } else if (drive == 0 && stop == 0 && !boost && Mathf.Abs(speed) < 1.2f) stop = .4f; // parked cars stay parked
@@ -302,7 +321,7 @@ namespace PMW
         float fell, upAt;
         /// Another rider in the race, hit hard: off he comes, and it costs him four seconds to get going again.
         void Unseat(Collision c, float hit) { if (!npc || !spec.bike || !rider || !rider.gameObject.activeSelf || hit < 5 || upAt > Time.time) return; var by = c.collider.GetComponentInParent<Vehicle>(); if (!by) return; upAt = Time.time + 3.6f; Tumble.Off(visual, spec.id, "dev_far", rb.linearVelocity * .8f, Vector3.up * 2.4f + (rb.position - by.rb.position).normalized * 1.5f, Color.white, Color.white); rider.gameObject.SetActive(false); }
-        Vector3 before; void OnCollisionEnter(Collision c) { if (c.rigidbody && c.rigidbody.gameObject.layer == Loose.Layer) { Loose.Knocked(c); return; } Unseat(c, c.relativeVelocity.magnitude); var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { var before = Damage; var armour = 1 - Mathf.Clamp01((spec.armor + spec.up[4]) * .045f); health = Mathf.Max(0, health - (hit - 3) * .0075f * armour); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(48, hit * 2.4f)); if (!npc) { Crumple(c.GetContact(0).point, c.GetContact(0).normal, hit); if (sectional) Strain(c.GetContact(0).point, hit, armour); else ApplyDamageVisual(); foreach (var t in new[] { .38f, .58f, .78f }) if (before < t && Damage >= t) ShedPart(); } } Hit?.Invoke(c, hit); }
+        Vector3 before; void OnCollisionEnter(Collision c) { if (c.rigidbody && c.rigidbody.gameObject.layer == Loose.Layer) { Loose.Knocked(c); return; } Unseat(c, c.relativeVelocity.magnitude); var hit = c.relativeVelocity.magnitude * Mathf.Abs(Vector3.Dot(c.relativeVelocity.normalized, c.GetContact(0).normal)); if (hit > 3) { var before = Damage; var armour = 1 - Mathf.Clamp01((spec.armor + spec.up[4]) * .045f); health = Mathf.Max(0, health - (hit - 3) * .0075f * armour); Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, (int)Mathf.Min(48, hit * 2.4f)); if (!npc) { Remember(c.GetContact(0).point, c.GetContact(0).normal, hit); Crumple(c.GetContact(0).point, c.GetContact(0).normal, hit); if (sectional) Strain(c.GetContact(0).point, hit, armour); else ApplyDamageVisual(); foreach (var t in new[] { .38f, .58f, .78f }) if (before < t && Damage >= t) ShedPart(); } } Hit?.Invoke(c, hit); }
         void OnCollisionStay(Collision c) { rubbing = Mathf.Max(rubbing, c.relativeVelocity.magnitude); if (c.relativeVelocity.magnitude > 9 && Random.value < .4f) Fx.Sparks(c.GetContact(0).point, c.GetContact(0).normal, 2); }
     }
 

@@ -125,7 +125,7 @@ namespace PMW
 
             foreach (var spec in Spec.All.Values)
             {
-                keys.Add("nlr.build." + spec.id); keys.Add("nlr.s.dmg." + spec.id);
+                keys.Add("nlr.build." + spec.id); keys.Add("nlr.s.dmg." + spec.id); keys.Add("nlr.s.scars." + spec.id);
             }
             keys.Add("nlr.build.me");
 

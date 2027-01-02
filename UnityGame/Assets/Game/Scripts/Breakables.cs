@@ -16,7 +16,7 @@ namespace PMW
         {
             var c = City.I; if (!lampMesh) { var s = new Sheet(); s.Box(c.PoleMat, new(-.09f, 0, -.09f), new(.09f, 7.5f, .09f)); s.Box(c.PoleMat, new(-.2f, 0, -.2f), new(.2f, .8f, .2f)); s.Box(c.PoleMat, new(-.05f, 7.4f, -.05f), new(.05f, 7.5f, 2.4f)); s.Box(c.PoleMat, new(-.3f, 7.42f, 1.9f), new(.3f, 7.56f, 2.7f)); s.Box(c.lamp, new(-.23f, 7.395f, 1.98f), new(.23f, 7.425f, 2.62f)); lampMesh = s.Mesh(out lampMats); }
             var g = new GameObject("lamp") { layer = 6 }; g.transform.SetParent(Me.transform, false); arm.y = 0; g.transform.SetPositionAndRotation(at, Quaternion.LookRotation(arm)); g.AddComponent<MeshFilter>().sharedMesh = lampMesh; g.AddComponent<MeshRenderer>().sharedMaterials = lampMats; var b = g.AddComponent<BoxCollider>(); b.center = new(0, 2, 0); b.size = new(.26f, 4, .26f);
-            Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 8.5f, size = 1, at = at, rest = g.transform.rotation });
+            Me.Add(new Post { t = g.transform, col = b, lamp = true, need = 4.5f, size = 1, at = at, rest = g.transform.rotation });
         }
         static Mesh binMesh; static Material[] binMats;
         public static void Bin(Vector3 at)
@@ -53,7 +53,7 @@ namespace PMW
         /// What the crash does to the car, and what it looks like.
         public static void Impact(Vehicle p, Vector3 at, float hard, bool lamp)
         {
-            var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .9f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .4f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0015f : .004f)); Game.I.Shake(lamp ? .35f : .85f); var n = -v.normalized + Vector3.up; Sound.Play(lamp ? "lamp" : "tree", .95f, Random.Range(.9f, 1.08f), at); Sound.Hit(at, hard * .6f); if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); }
+            var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .96f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .15f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0005f : .004f)); Game.I.Shake(lamp ? .25f : .85f); var n = -v.normalized + Vector3.up; Sound.Play(lamp ? "lamp" : "tree", .95f, Random.Range(.9f, 1.08f), at); Sound.Hit(at, hard * .6f); if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); }
             Stunts.Smash(lamp); Police.Breaker(at + (v.sqrMagnitude > 1 ? v.normalized * 3 : Vector3.zero), lamp ? .5f : .75f, lamp ? "LAMP POST" : "TREE");
         }
         public static Rigidbody Topple(GameObject g, Vector3 v, float hard, float mass, float tall, float thick, out Collider c)
