@@ -19,14 +19,6 @@ Shader "PMW/Lit"
         #if defined(_COAT)      // lacquer and window glass only: everything else skips the second reflection
         #define _CLEARCOAT 1
         #endif
-        #if defined(_CUTOUT)    // leaves lie over one another many times: one crisp shadow lookup each, no soft ones
-        #undef _SHADOWS_SOFT
-        #undef _SHADOWS_SOFT_LOW
-        #undef _SHADOWS_SOFT_MEDIUM
-        #undef _SHADOWS_SOFT_HIGH
-        #undef _REFLECTION_PROBE_BLENDING
-        #undef _REFLECTION_PROBE_ATLAS
-        #endif
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
@@ -77,6 +69,15 @@ Shader "PMW/Lit"
                 float3 p2 = cross(dp2, n), p1 = cross(n, dp1); float3 T = p2 * d1.x + p1 * d2.x, B = p2 * d1.y + p1 * d2.y; float m = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
                 return normalize(T * m * t.x + B * m * t.y + n * t.z);
             }
+            // One lookup, no softening: leaves lie over one another many times and nobody can see the difference.
+            float crisp(float3 w)
+            {
+                #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                float4 c = TransformWorldToShadowCoord(w); float lit = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, c.xyz).r; return c.z <= 0 || c.z >= 1 ? 1 : lerp(1, lit, GetMainLightShadowParams().x);
+                #else
+                return 1;
+                #endif
+            }
             float hash21(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
@@ -85,7 +86,7 @@ Shader "PMW/Lit"
                 if (_Soft > .5)     // a whole crown's leaves: plain light, shade and what shines through them, and nothing they do not need
                 {
                     float3 to = i.ws - _WorldSpaceCameraPos; float away = length(to); to /= max(away, 1e-3); float3 nl = normalize(i.n + _MainLightPosition.xyz * .45); float3 a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb * _Color.rgb * i.col.rgb * float3(.95, .91, .74); float inside = lerp(1, i.uv1.x, _Baked); a *= saturate(.35 + inside * .75);
-                    Light l = GetMainLight(); float shade = away < 140 ? lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(i.ws)), 1, saturate((away - 110) / 30)) : 1; float3 c = a * (SampleSH(nl) * lerp(.55, 1, inside) + l.color * shade * (saturate(dot(nl, l.direction)) * .82 + pow(saturate(dot(to, l.direction)), 3) * .5 + .04));
+                    Light l = GetMainLight(); float shade = away < 140 ? lerp(crisp(i.ws), 1, saturate((away - 110) / 30)) : 1; float3 c = a * (SampleSH(nl) * lerp(.55, 1, inside) + l.color * shade * (saturate(dot(nl, l.direction)) * .82 + pow(saturate(dot(to, l.direction)), 3) * .5 + .04));
                     #if defined(_ADDITIONAL_LIGHTS)
                     if (away < 70) { InputData inputData = (InputData)0; inputData.positionWS = i.ws; inputData.normalWS = nl; inputData.viewDirectionWS = -to; inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, i.ws); c += a * q.color * (q.distanceAttenuation * (saturate(dot(nl, q.direction)) * .8 + .15)); LIGHT_LOOP_END }
                     #endif
