@@ -20,6 +20,37 @@ namespace PMW
             var g = Game.I; var car = g.player; TrafficCar b = null; var best = 1e9f; foreach (var c in Traffic.I.cars) if (c.gameObject.activeSelf && !c.loose && c.bike) { var d = (c.transform.position - car.transform.position).sqrMagnitude; if (d < best) { best = d; b = c; } } if (!b) { Debug.Log("[knock] no bike about"); yield break; }
             var t = b.transform; car.Place(t.position - t.forward * 16 + Vector3.up * .4f, t.rotation, 0); yield return new WaitForFixedUpdate(); car.rb.linearVelocity = t.forward * 34; var end = Time.time + 1.4f; while (Time.time < end) { car.throttle = 1; yield return new WaitForFixedUpdate(); } car.throttle = 0; View = 20; Debug.Log($"[knock] bike hit {b.loose}, tumbling bodies {FindObjectsByType<Tumble>().Length}"); end = Time.time + 3; while (Time.time < end) { car.brake = 1; yield return new WaitForFixedUpdate(); } yield return new WaitForSeconds(3); View = -1;
         }
+        /// One thing at a time, off and on and off and on again, at the same places with the same light and the picture at full size. Logs/bench.txt and a picture of each.
+        static readonly System.Collections.Generic.List<(string name, System.Action<bool> set, int[] at)> trials = new() { ("gust", on => Gust.On = on, new[] { 0, 1 }) };
+        void Stand(int at)
+        {
+            var g = Game.I; Sky.Turn(at == 3 ? Sky.Kind.Rain : Sky.Kind.Clear, true); Sky.Hour = at is 2 or 5 ? 22 : 10.5f; View = -1; var trail = System.Array.Find(Island.Roads, q => q.name == "forest trail"); var open = new System.Collections.Generic.List<int>(); for (var q = 0; q < Island.P.Length; q += 60) if (!Forest.Wood(Island.Roads[Island.Owner(q)]) && Forest.Deep(Island.P[q].x, Island.P[q].z) < .05f && Island.Out(Island.P[q].x, Island.P[q].z) > 900 && Island.P[q].y > 4) open.Add(q);
+            if (at is 2 or 4 or 5) g.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, -90, 0), 0); else { var n = at == 1 ? open[37 * 2 % open.Count] : trail.start + 59 + (at == 3 ? 44 : 0); g.player.Place(Island.P[n] + Vector3.up * .5f, Quaternion.LookRotation(Island.Along(n)), 0); }
+        }
+        System.Collections.IEnumerator Bench()
+        {
+            Testing = sweeping = true; var g = Game.I; var rp = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline; Directory.CreateDirectory("Logs/bench"); File.AppendAllText("Logs/bench.txt", $"bench {System.DateTime.Now:HH:mm}\n"); Application.targetFrameRate = -1;
+            foreach (var (name, set, at) in trials) foreach (var spot_ in at)
+            {
+                Stand(spot_); yield return new WaitForSeconds(5); float[] ms = new float[2]; long[] dr = new long[2], tr = new long[2]; int frames0 = 0;
+                for (var pass = 0; pass < 6; pass++)
+                {
+                    var on = pass % 2; set(on == 1); rp.renderScale = 1; rp.upscalingFilter = Options.Filter(1); var until = Time.time + 1.3f; while (Time.time < until) { Hands(spot_); yield return null; } if (pass < 2) { yield return new WaitForEndOfFrame(); ScreenCapture.CaptureScreenshot($"Logs/bench/{name}_{spot_}_{(on == 1 ? "on" : "off")}.png"); for (var q = 0; q < 12; q++) { Hands(spot_); yield return null; } }
+                    var from = Time.unscaledTime; frames0 = Time.frameCount; while (Time.unscaledTime < from + 2.2f) { Hands(spot_); yield return null; } ms[on] += (Time.unscaledTime - from) / (Time.frameCount - frames0) * 1000 / 3; dr[on] += draws.LastValue / 3; tr[on] += tris.LastValue / 3;
+                }
+                File.AppendAllText("Logs/bench.txt", $"  {name,-10} place {spot_}   off {ms[0]:0.00} ms {1000 / ms[0]:0.0} fps {dr[0]} draws {tr[0] / 1000} k tris   on {ms[1]:0.00} ms {1000 / ms[1]:0.0} fps {dr[1]} draws {tr[1] / 1000} k tris\n");
+            }
+            File.AppendAllText("Logs/bench.txt", "bench done\n"); Application.targetFrameRate = 120; sweeping = false; Options.Apply();
+        }
+        /// Keeps the car turning on the spot where the smoke is what is being measured.
+        static void Hands(int at) { if (at is 4 or 5) { var p = Game.I.player; p.throttle = p.brake = 1; p.steerInput = 1; } }
+        /// The gust from the side, car standing, first the old sway and then the new; after that the same verge from the moving car.
+        System.Collections.IEnumerator WindFilm()
+        {
+            Testing = sweeping = true; Stand(0); yield return new WaitForSeconds(4); var p = Game.I.player.transform.position; Vector3 wind = new(Gust.Way.x, 0, Gust.Way.y), look = Vector3.Cross(wind, Vector3.up); aside = p - look * 15 + Vector3.up * 2.6f; asideTo = p + look * 6; View = 21; Gust.On = false; yield return new WaitForSeconds(1); StartCoroutine(Film()); yield return new WaitForSeconds(5); Gust.On = true; Gust.Replay(p); yield return new WaitForSeconds(6); Gust.Cross = 4; Gust.Replay(p); yield return new WaitForSeconds(7); Gust.Cross = 2; View = -1; Gust.Replay(p, -10); var end = Time.time + 6; while (Time.time < end) { Game.I.player.throttle = .45f; yield return null; }
+            Time.captureFramerate = 0; sweeping = false; Options.Apply();
+        }
+        static Vector3 aside, asideTo;
         static void Count()
         {
             var by = new System.Collections.Generic.Dictionary<string, (int n, int seen, int subs, long tris, int shadow)>(); foreach (var r in FindObjectsByType<Renderer>()) { if (!r.enabled) continue; var t = r.transform; var name = ""; while (t) { var q = System.Text.RegularExpressions.Regex.Replace(t.name, "[-0-9.,() ]+", "#"); name = name == "" ? q : (t.parent == null || t.parent.parent == null ? q + "/" : "") + name; t = t.parent; } name += " L" + r.gameObject.layer + " " + r.GetType().Name; by.TryGetValue(name, out var c); var m = r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null; long k = 0; if (m) for (var i = 0; i < m.subMeshCount; i++) k += m.GetIndexCount(i) / 3; var s = r.sharedMaterials.Length; by[name] = (c.n + 1, c.seen + (r.isVisible ? 1 : 0), c.subs + (r.isVisible ? s : 0), c.tris + (r.isVisible ? k : 0), c.shadow + (r.isVisible && r.shadowCastingMode != ShadowCastingMode.Off ? s : 0)); }
@@ -63,6 +94,7 @@ namespace PMW
             var me = Game.I.player.transform.position; var b = City.I.Bounds; var mid = new Vector3(b.center.x, 0, b.center.y); Vector3 from, at; var t = Time.unscaledTime * .05f; var port = World.Places.Find(q => q.kind == "port"); var quay = port == null ? me : World.ToGame(new(port.x, port.y)); quay.y = City.Height(quay.x, quay.z);
             switch (View)
             {
+                case 21: at = asideTo; from = aside; break;
                 case 20: { var w = FindAnyObjectByType<Tumble>(); at = w ? w.transform.position : me; foreach (var q in FindObjectsByType<Rigidbody>()) if (w && q.transform.IsChildOf(w.transform)) { at = q.position; break; } from = at + new Vector3(4.2f, 1.9f, 3.4f); break; }
                 case 10: case 11: case 12: case 13: { var spot = new Vector2[] { new(-610, 3452), new(3180, 3302), new(4260, 2892), new(1870, 3052) }[View - 10]; float best = 0; var low = Vector3.zero; for (var q = 0; q < 24; q++) { var d = Quaternion.Euler(0, q * 15, 0) * Vector3.forward; var h = City.Height(spot.x + d.x * 70, spot.y + d.z * 70); if (h < best) { best = h; low = d; } } at = new Vector3(spot.x, 7, spot.y); var side = new Vector3(low.z, 0, -low.x); from = at + low * (View % 2 == 0 ? 55 : 30) + side * 45 + Vector3.up * (View % 2 == 0 ? 3 : 14); at -= side * 20; break; }
                 case 8: case 9: { var it = GameObject.Find(View == 8 ? "Cathedral solid" : "Viaduct solid"); var c = it ? it.GetComponentInChildren<BoxCollider>().transform : null; if (!c) { at = mid; from = mid + Vector3.up * 200; break; } at = c.position + Vector3.up * (View == 8 ? 26 : 8) + c.forward * (View == 8 ? 0 : 45); from = c.position + Vector3.up * (View == 8 ? 16 : 7) + (View == 8 ? c.forward * 82 + c.right * 46 : c.right * 52 + c.forward * 10); break; }
@@ -79,6 +111,8 @@ namespace PMW
         }
         void Update()
         {
+            // with the frame meter up: G sends a fresh gust past you, shift+G makes it lazier or brisker
+            if (meter && Game.I && Game.I.player && UnityEngine.InputSystem.Keyboard.current is { } keys && keys.gKey.wasPressedThisFrame) { if (keys.shiftKey.isPressed) Gust.Cross = Gust.Cross > 3 ? 2 : 4; Gust.Replay(Game.I.player.transform.position); Game.I.hud.Say($"Gust, {Gust.Cross:0} seconds across"); }
             if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f3Key.wasPressedThisFrame) { if (meter) Destroy(meter); else meter = gameObject.AddComponent<Meter>(); }
             FrameTimingManager.CaptureFrameTimings(); var dt = Time.unscaledDeltaTime; if (FrameTimingManager.GetLatestTimings(1, last) > 0) { gpu += (float)last[0].gpuFrameTime; cpu += (float)last[0].cpuMainThreadFrameTime; } all += dt; n++; since += dt;
 #if UNITY_EDITOR
@@ -89,7 +123,8 @@ namespace PMW
             if (k != null && Game.I && Game.I.player && !Title.Open && !Menu.Open) { if (k.jKey.wasPressedThisFrame) { Testing = true; Spots.Ace(); } if (k.kKey.wasPressedThisFrame) { Testing = true; Career.Skip(); } if (k.iKey.wasPressedThisFrame) { Testing = true; Career.Fell(); Game.I.hud.Say($"{Career.Down} down"); } if (k.lKey.wasPressedThisFrame) { Testing = true; Career.Free = !Career.Free; Game.I.hud.Say(Career.Free ? "All open" : "As earned"); } if (k.yKey.wasPressedThisFrame) { Testing = true; Spots.Lengths(); } if (k.oKey.wasPressedThisFrame) { Testing = true; if (k.shiftKey.isPressed && Cordon.On) { var n = 0; foreach (var (at, away, half) in Cordon.Walls) if (n++ == wall % Cordon.Count) { Game.I.player.Place(at - away * 15 + Vector3.up * .6f, Quaternion.LookRotation(away), 0); break; } wall++; } else Spots.Visit(); } }
             if (k != null && k.f5Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; StartCoroutine(Island.Tour()); }
             if (k != null && k.f10Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; StartCoroutine(Island.Ram()); }
-            if (k != null && k.gKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; StartCoroutine(Knock()); }
+            if (k != null && k.minusKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; StartCoroutine(Knock()); }
+            if (k != null && k.equalsKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Bench()); if (k != null && k.xKey.wasPressedThisFrame && Testing && Game.I && Game.I.player && !Spots.Running && !sweeping) StartCoroutine(WindFilm());
             if (k != null && k.f9Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; var say = Island.Both(Game.I.player.transform.position, 170); Debug.Log(say); System.IO.File.AppendAllText("Logs/flood.txt", say + "\n"); }
             if (k != null && k.f7Key.wasPressedThisFrame && Game.I) { Testing = true; if (Time.captureFramerate == 0) StartCoroutine(Film()); else Time.captureFramerate = 0; }
             if (k != null && k.f6Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; if (k.shiftKey.isPressed) { View = View is >= 10 and < 13 ? View + 1 : View == 13 ? -1 : 10; var on = View < 10 ? 0 : View - 10; Game.I.player.Place(City.On(new[] { -610, 3180, 4260, 1870 }[on], new[] { 3400, 3250, 2840, 3000 }[on], 1.5f), Quaternion.identity, 0); } else View = View >= 7 ? -1 : View + 1; }

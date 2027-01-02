@@ -17,13 +17,14 @@ Shader "PMW/Cloth"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "PMWGust.hlsl"
             float4 _Color, _Second; float _Bird, _Soak;
             struct A { float4 p : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float2 uv : TEXCOORD1; float fog : TEXCOORD2; };
             V vert(A i)
             {
                 V o; UNITY_SETUP_INSTANCE_ID(i); float3 p = i.p.xyz, root = TransformObjectToWorld(float3(0, 0, 0)); float who = frac(dot(root.xz, float2(.137, .271))) * 6.28;
                 if (_Bird > .5) { float beat = sin(_Time.y * 9 + who * 3) * saturate(sin(_Time.y * .7 + who) + .7); p.y += abs(p.x) * beat * .9; o.ws = TransformObjectToWorld(p); }
-                else { float h = i.uv.x, t = _Time.y * 4.2 + who, gust = .6 + .4 * sin(_Time.y * .8 + who); o.ws = TransformObjectToWorld(p); float3 side = normalize(TransformObjectToWorldDir(float3(0, 0, 1))); o.ws += side * (sin(h * 7 - t) * .22 + sin(h * 13 - t * 1.7 + p.y * 2) * .07) * h * gust; o.ws.y -= h * h * (.5 * (1 - gust) + .5 * _Soak) + sin(h * 7 - t) * h * .05; }
+                else { float h = i.uv.x, t = _Time.y * 4.2 + who, gust = .6 + .4 * sin(_Time.y * .8 + who); if (_GustNow.z > .5) gust = .34 + .75 * gustAt(root.xz); o.ws = TransformObjectToWorld(p); float3 side = normalize(TransformObjectToWorldDir(float3(0, 0, 1))); o.ws += side * (sin(h * 7 - t) * .22 + sin(h * 13 - t * 1.7 + p.y * 2) * .07) * h * gust; o.ws.y -= h * h * (.5 * (1 - gust) + .5 * _Soak) + sin(h * 7 - t) * h * .05; }
                 o.cs = TransformWorldToHClip(o.ws); o.uv = i.uv; o.fog = ComputeFogFactor(o.cs.z); return o;
             }
             half4 frag(V i) : SV_Target

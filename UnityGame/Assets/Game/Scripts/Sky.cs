@@ -34,6 +34,7 @@ namespace PMW
 
         void Update()
         {
+            Gust.Tick();
             var dt = Time.deltaTime; var g = Game.I; if (!g || !g.player || !sun) return;
 #if UNITY_EDITOR
             // Trying things out: [ an hour on, ] the next weather.

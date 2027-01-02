@@ -19,6 +19,7 @@ Shader "PMW/Grass"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "PMWGust.hlsl"
             TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Woods_); SAMPLER(sampler_Woods_); float4 _AreaST, _WoodST, _Color, _GrassCar, _GrassGust; float _Lawn, _GrassFar;
             struct A { float4 p : POSITION; float3 root : NORMAL; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };      // root: where the blade stands (x,z) and its own chance (y)
             struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float4 c : TEXCOORD2; float fog : TEXCOORD3; };
@@ -36,7 +37,7 @@ Shader "PMW/Grass"
                 }
                 // clumps lean together, blades keep a little will of their own, tips curl over
                 float2 cell = floor(root.xz / .9 + soft(root.xz * 2) * .6); float turn = h21(cell) * 6.283 + (chance - .5) * 1.6; float2 lean = float2(cos(turn), sin(turn)); float bend = (.16 + .30 * h21(cell + 7)) * t * t + .16 * t * t * t * t;
-                float gust = soft(root.xz * .11 - _Time.y * float2(.95, .55)), sway = (gust * gust * 1.1 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * .07) * (.35 + _GrassGust.x); ws.xz += (lean * bend + float2(.86, .5) * sway * t * t * .55) * tall / max(t, .01); ws.y -= tall * (bend * .35 + sway * sway * t * .18);
+                float gust = soft(root.xz * .11 - _Time.y * float2(.95, .55)), sway = (gust * gust * 1.1 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * .07) * (.35 + _GrassGust.x); if (_GustNow.z > .5) { float g = gustAt(root.xz); sway = g * 1.35 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * (.05 + .07 * g); } ws.xz += (lean * bend + float2(.866, .5) * sway * t * t * .55) * tall / max(t, .01); ws.y -= tall * (bend * .35 + sway * sway * t * .18);
                 float2 off = root.xz - _GrassCar.xz; float d = length(off), push = saturate(1.9 - d) * _GrassCar.w * step(abs(root.y - _GrassCar.y), 2); ws.xz += off / max(d, .01) * push * t * tall; ws.y -= push * tall * .75;       // flattened under the car
                 float away = distance(root, _WorldSpaceCameraPos); keep *= saturate((_GrassFar - away) / (_GrassFar * .3)); ws = lerp(root - float3(0, .04, 0), ws, keep);
                 float3 side = normalize(float3(-lean.y, 0, lean.x)); o.n = normalize(float3(0, 1, 0) + float3(lean.x, 0, lean.y) * (.35 + bend) + side * (i.uv.x - .5) * .9); o.ws = ws; o.cs = TransformWorldToHClip(ws); o.fog = ComputeFogFactor(o.cs.z);
