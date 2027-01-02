@@ -32,7 +32,11 @@ namespace PMW
         void Fill(Text t, string s, int width) { var l = Wrap(s, width).Split('\n'); t.text = string.Join("\n", l); var w = 0f; foreach (var q in l) w = Mathf.Max(w, Ui.Width(q, t.font, t.fontSize)); ((RectTransform)t.transform.parent).sizeDelta = new(w + t.fontSize * 1.7f, t.fontSize * (1.15f * l.Length + .7f)); }
         void Next()
         {
-            now = queue[0]; queue.RemoveAt(0); began = Time.unscaledTime; var s = now; Hide(); voice.Stop(); var long_ = 1.3f + s.line.Length * .058f; var clip = s.ask == null ? Resources.Load<AudioClip>("Voice/" + Key(s.who + ":" + s.line)) : null; if (clip && Options.Sound > 0) { voice.clip = clip; voice.volume = Options.Sound / 8f; voice.Play(); long_ = clip.length + .45f; } until = began + long_;
+            now = queue[0]; queue.RemoveAt(0); began = Time.unscaledTime; var s = now; Hide(); voice.Stop(); var long_ = 1.3f + s.line.Length * .058f; var clip = s.ask == null ? Resources.Load<AudioClip>("Voice/" + Key(s.who + ":" + s.line)) : null;
+#if UNITY_EDITOR
+            Debug.Log(clip ? $"[voice] {s.who} {clip.length:0.0} s" : $"[voice] none for {s.who}: {s.line}");
+#endif
+            if (clip && Options.Sound > 0) { voice.clip = clip; voice.volume = Options.Sound / 8f; voice.Play(); long_ = clip.length + .45f; } until = began + long_;
             if (s.ask is { } q) { pick = 0; Fill(line, s.line, 64); Put(line, true); Ui.Refit(optA, "1   " + q.a, 520); Ui.Refit(optB, "2   " + q.b, 520); Put(optA, true); Put(optB, true); hint.text = "LEFT / RIGHT  choose      ENTER  decide"; hint.gameObject.SetActive(true); until = 1e9f; return; }
             if (s.scene) { shot++; Ui.Refit(who, s.who); Fill(line, s.line, 62); Put(who, true); Put(line, true); hint.text = "SPACE  next      ENTER  skip the scene"; hint.gameObject.SetActive(true); } else { Ui.Refit(radioWho, s.who); Fill(radioLine, s.line, 44); var h = ((RectTransform)radioLine.transform.parent).sizeDelta.y; ((RectTransform)radioLine.transform.parent).anchoredPosition = new(60, -254 - h / 2); Put(radioWho, true); Put(radioLine, true); Sound.Play("radio", .35f); }
         }
