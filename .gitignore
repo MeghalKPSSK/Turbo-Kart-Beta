@@ -39,3 +39,5 @@ assets/previews/
 # Raw Meshy textured originals: kept on the Mac in UnityGame/ArtSource/meshy-originals
 tools/unity/meshy/models/*_tex.glb
 tools/unity/meshy/models/t_*.glb
+tools/unity/meshy/models/b_*.glb
+tools/unity/people/heroes/*.glb

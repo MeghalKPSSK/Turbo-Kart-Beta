@@ -73,6 +73,16 @@ namespace PMW
             body.SetFloat("_Dirt", Mathf.Max(dirt, bent * .8f));
         }
         readonly System.Collections.Generic.HashSet<string> caved = new();
+        /// Finished: it lifts, spins, throws its loose panels and smokes where it stops.
+        public void Wreck(Vector3 from, float hard)
+        {
+            health = 0; hold = true; throttle = brake = 0; boost = false; var away = rb.worldCenterOfMass - from; away.y = 0; away = away.sqrMagnitude > .1f ? away.normalized : transform.forward; var k = Mathf.Clamp(hard / 18, .7f, 1.5f); rb.linearVelocity += away * (4.5f * k) + Vector3.up * (4.2f * k); var side = Mathf.Sign(Vector3.Dot(transform.right, away)); rb.angularVelocity += Vector3.up * (side * 3.2f * k) - transform.forward * (side * 2.6f * k); Fx.Sparks(transform.position + Vector3.up * .7f, Vector3.up, 48);
+            if (!sectional || !npc) { for (var i = 0; i < 3; i++) ShedPart(); return; } var n = 0; for (var i = visual.childCount - 1; i >= 0 && n < 5; i--) { var t = visual.GetChild(i); if (!(t.name is "hood_" or "front_stock" or "wing_stock" or "Mirror_L" or "Mirror_R") || t.name == "front_stock" && Random.value < .4f) continue; Throw(t); n++; }
+        }
+        void Throw(Transform part)
+        {
+            var g = part.gameObject; foreach (var r in g.GetComponentsInChildren<MeshRenderer>()) r.forceRenderingOff = false; var b = new Bounds(part.position, Vector3.zero); var first = true; foreach (var r in g.GetComponentsInChildren<MeshRenderer>()) { if (first) { b = r.localBounds; first = false; } } part.SetParent(null, true); g.layer = 2; var c = g.AddComponent<BoxCollider>(); c.center = b.center; c.size = Vector3.Max(b.size, new Vector3(.12f, .08f, .12f)); var q = g.AddComponent<Rigidbody>(); q.mass = 9; q.linearVelocity = rb.linearVelocity * .7f + Vector3.up * Random.Range(3f, 6f) + transform.right * Random.Range(-3f, 3f); q.angularVelocity = Random.insideUnitSphere * 9; Destroy(g, 14);
+        }
         /// A shed part leaves the car for real: the actual part is detached (no clone left behind),
         /// the factory shape under it is caved in and a dark cavity shows where it was. Bonnet off = bonnetless.
         void ShedPart()

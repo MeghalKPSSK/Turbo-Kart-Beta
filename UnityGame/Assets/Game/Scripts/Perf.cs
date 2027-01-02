@@ -50,7 +50,8 @@ namespace PMW
             var k = UnityEngine.InputSystem.Keyboard.current; if (k != null && Game.I && Game.I.player && !Menu.Open) { if (k.leftBracketKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "safe"; Menu.Show(1); } if (k.quoteKey.wasPressedThisFrame) { Testing = true; Spots.Visiting = "garage"; Menu.Show(1); } }
             if (k != null && !Title.Open) foreach (var q in new[] { k.digit0Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key }) if (q.wasPressedThisFrame) Testing = true;
             if (k != null && k.backslashKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Parade(); }
-            if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
+            if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep()); if (k != null && k.commaKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Dummy(); } if (k != null && k.nKey.wasPressedThisFrame && !Title.Open) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = Sky.Hour is > 6 and < 19 ? 22 : 11; }
+            if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
             if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, k.shiftKey.isPressed ? -90 : 0, 0), 0); }
 #endif
             if (since < 1) return; var f = all / n; var g = gpu / n / 1000f; var c = cpu / n / 1000f; change -= since; since = 0;
