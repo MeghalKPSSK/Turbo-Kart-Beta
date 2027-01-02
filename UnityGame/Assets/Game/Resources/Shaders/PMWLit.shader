@@ -25,7 +25,7 @@ Shader "PMW/Lit"
         float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
-        float _CardNear, _Soak, _Drops;       // how wet the world is, and whether it is still coming down
+        float _CardNear, _Soak, _Drops, _Show_;       // how wet the world is, and whether it is still coming down
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float4 col : COLOR; float3 at : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; float4 col : TEXCOORD6; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
@@ -218,7 +218,7 @@ Shader "PMW/Lit"
                 }
                 InputData d = (InputData)0; d.positionWS = i.ws; d.positionCS = i.cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog; d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs); d.shadowMask = 1;
-                half4 c = lit(d, s, distance(i.ws, _WorldSpaceCameraPos));
+                half4 c = lit(d, s, distance(i.ws, _WorldSpaceCameraPos)); if (_Show_ > .5) return half4(_Show_ < 1.5 ? s.albedo : _Show_ < 2.5 ? d.bakedGI : _Show_ < 3.5 ? n * .5 + .5 : _Show_ < 4.5 ? s.emission : _Show_ < 5.5 ? c.rgb : i.fog.xxx, 1);
                 if (_Cut > 0) { Light l = GetMainLight(d.shadowCoord); c.rgb += s.albedo * l.color * (l.shadowAttenuation * (pow(saturate(dot(-d.viewDirectionWS, l.direction)), 3) * .5 + saturate(-dot(n, l.direction)) * .34) + .05); }   // leaves let light through
                 if (_Skin > 0) { Light l = GetMainLight(d.shadowCoord); float k = dot(n, l.direction), wrap = saturate((k + .45) / 1.45) - saturate(k); c.rgb += s.albedo * l.color * l.shadowAttenuation * wrap * float3(.62, .24, .14); }   // light that gets in and comes out red
                 c.rgb = MixFog(c.rgb, i.fog); { Light l = GetMainLight(); float air = 1 - exp(-distance(i.ws, _WorldSpaceCameraPos) * .00035); c.rgb += l.color * pow(saturate(dot(-d.viewDirectionWS, l.direction)), 5) * air * .16; }     // haze lit up towards the sun
