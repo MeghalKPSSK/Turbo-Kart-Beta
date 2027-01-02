@@ -1,5 +1,5 @@
 """Any car of the fleet: the Meshy body, wearing its own design sheet, in panels.   python3 fleetcar.py car_meridian [...]"""
-import sys; from car import *; import car as K, seg, wrap, vector, skin, pipes; from fleet import CARS; from scipy import ndimage as N; from PIL import Image
+import sys; from car import *; import car as K, seg, wrap, vector, skin, pipes, panes, smooth; from fleet import CARS; from scipy import ndimage as N; from PIL import Image
 VW = dict(side=0, top=1, front=2, rear=3)
 def donor(base):
     p = HERE / f'wheels/deck_{base}.json'
@@ -39,9 +39,15 @@ def maps(sheet, kit):
         thin_ = (k == 2) & ~N.binary_opening(k == 2, np.ones((11, 11))) & ~N.binary_dilation(k == 4, iterations=14); k = fill(k, thin_) if thin_.any() else k
         t = k.copy(); t[(k == 4) & ((v == 'rear') | ((v in ('side', 'top')) & (u > .5)))] = 5; out[v] = (t, c)
     return out
+# the black posts between side windows, on the side drawing (share of its length, share of its height from the top)
+slim = lambda a, b, w=.0045: [(a - w, 0), (a + w, 0), (b + w, .5), (b - w, .5)]
+POSTS = dict(regent=[[(.597, 0), (.614, 0), (.603, .40), (.573, .40)], [(.727, .05), (.745, .05), (.766, .40), (.744, .40)]], norden=[[(.610, 0), (.637, 0), (.627, .45), (.587, .45)], [(.732, 0), (.746, 0), (.746, .45), (.732, .45)]],
+    bastion=[[(.598, 0), (.619, 0), (.612, .45), (.578, .45)], [(.722, .05), (.745, .05), (.770, .45), (.737, .45)]], pip=[[(.682, 0), (.727, 0), (.736, .47), (.670, .47)]], kitsune=[slim(.677, .696)], rebelgtr=[slim(.667, .652)], halcyon=[slim(.668, .650)], emberline=[slim(.660, .682)], vector=[slim(.650, .638)], tempest=[slim(.637, .647)], apex=[slim(.661, .651)], northstar=[slim(.612, .612)])
 def fill(k, mask): i = N.distance_transform_edt(mask, return_distances=False, return_indices=True); q = k.copy(); q[mask] = k[tuple(x[mask] for x in i)]; return q
 def build(id_):
     C = CARS[id_]; base = id_ if (HERE / f'wheels/deck_{id_}.json').exists() or id_ not in ('car_meridian', 'car_rebel_gtr') else 'car_northstar_gp'; D = donor(base); L = C['length']; M = maps(C['sheet'], False)
+    k_ = M['side'][0]; y_, x_ = np.mgrid[0:k_.shape[0], 0:k_.shape[1]]
+    for o_ in POSTS.get(C['sheet'], []): k_[(k_ == 3) & contains_xy(Polygon(o_), (x_ + .5) / k_.shape[1], (y_ + .5) / k_.shape[0])] = 2
     hv, ht = symmetric(str(HERE / f"models/{C['sheet']}.glb"), L); hv, hn, ht = half(hv, ht, 1); hv = crisp(hv, ht, 10, .22, pin=hv[:, 0] == 0); lv_, lt_ = hv, ht; hv, ht = wrap.even(hv, ht); H, W = hv[:, 1].max(), hv[:, 0].max(); lv_[:, 1] -= hv[:, 1].min(); hv[:, 1] -= hv[:, 1].min(); Z = lambda u: L / 2 - np.asarray(u) * L
     if C.get('metres'): C['mirror'] = (*[(L / 2 - a) / L for a in C['mirror'][:2]], C['mirror'][2] / W, C['mirror'][3] / H, C['mirror'][4] / W)
     side = (lambda P: list(P)) if C.get('metres') else (lambda P: [(float(Z(u)), h * H) for u, h in P]); top = lambda P: [(float(Z(u)), w * W) for u, w in P]
@@ -91,7 +97,8 @@ def build(id_):
     fixed[(hf[:, 1] < -.75) & (hc[:, 1] < .25)] = 2; fixed[hw_] = 1 if C['sheet'] == 'kitsune' else 2; fixed[hm] = np.where(hc[hm, 1] < (hb - .015) * H, 2, np.where(hf[hm, 2] < -.75, 3, 0))
     for nm, poly, cl_ in C.get('lamps', []): a_, b_ = wrap.AX[nm][:2]; fixed[contains_xy(Polygon(poly), hc[:, a_], hc[:, b_]) & (hf[:, wrap.AX[nm][2]] * wrap.AX[nm][3] > .1) & (np.abs(hc[:, 2]) > L * .38)] = cl_
     lab, pairs = wrap.paint(hv, ht, views, fixed); lab = vector.tidy(hv, ht, lab, pairs, hm | hw_)
-    v, t = thin(lv_, lt_, C.get('tris', 15000)); v[np.abs(v[:, 0]) < 2e-3, 0] = 0; fv, ft = thin(lv_, lt_, 2600); cv, cn, ct = corners(lv_, lt_, 30); k = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1) > 1e-10; t = t[k]; v, n, t = corners(v, t, 32); n = borrow(v, n, cv, cn, cKDTree(cv)); e = (v[:, 0] == 0) & (np.abs(n[:, 0]) < .5); n[e, 0] = 0; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    raw = hv.copy(); glass_ = panes.sweep(hv, ht, lab, hc, hf, L, hm | hw_); rn = smooth.calm(raw, ht, smooth.normals(raw, ht), 26, .014); gp = np.unique(ht[lab == 3]); rn[gp] = panes.glaze(hv[gp], rn[gp], glass_, .5); lv_ = hv[:len(lv_)].copy()
+    v, t = thin(lv_, lt_, C.get('tris', 15000)); v[np.abs(v[:, 0]) < 2e-3, 0] = 0; fv, ft = thin(lv_, lt_, 2600); cv, cn, ct = corners(lv_, lt_, 30); k = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1) > 1e-10; t = t[k]; v, n, t = corners(v, t, 32); n = panes.glaze(v, borrow(v, n, cv, cn, cKDTree(cv)), glass_); e = (v[:, 0] == 0) & (np.abs(n[:, 0]) < .5); n[e, 0] = 0; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     s = Skin(v, n, t); s.mats = list(SW)
     # panels
     P = s.mark; g = .0035; P('side', side(C['front']), None, 'front_stock', edge=g); P('side', side(C['rear']), None, 'rear_stock', edge=g); hz = [z_ for z_, w in top(C['hood']) if w <= 0]; hz = [max(hz), min(hz)]; low = .36 * H; P('top', top(C['hood']), lambda c, n: (c[:, 1] > low) & (n[:, 1] > -.3), 'hood_', edge=g)
@@ -101,8 +108,8 @@ def build(id_):
     if 'wing' in C: P('side', side(C['wing']), None, 'wing_stock')
     zs = [float(Z(m0)) + .03, float(Z(m1)) - .03]; P('side', [(zs[0], (hb - .12) * H), (zs[0], 2), (zs[1], 2), (zs[1], (hb - .12) * H)], isM, 'Mirror'); [s.cut('side', [(-9, y), (9, y), (9, y + 9), (-9, y + 9)], None) for y in (.055, .115, .195)]
     win = s.part == (s.parts.index('wing_stock') if 'wing_stock' in s.parts else -1); paint_u = []
-    wingname = 'wing_stock' in s.parts; src = skin.source(HERE / f"models/{C['sheet']}_tex.glb", L); skin.sheet(s, src, hv, ht, lab, lambda nm: s.mat == SWI[nm] if nm in SWI else np.zeros(len(s.t), bool), C.get('px', 2048), RES / f'Textures/{id_}.png', RES / f'Textures/{id_}_glow.png', low=C.get('low', 0.), drawn=C.get('lamps'), line=(lambda p, n_: contains_xy(Polygon(C['two']), p[:, 2], p[:, 1]) & ((p[:, 2] > 1.5) | (p[:, 0] > .62) | (p[:, 2] < -1.75))) if 'two' in C else None); win = s.part == (s.parts.index('wing_stock') if wingname else -1)
-    im_ = np.asarray(Image.open(RES / f'Textures/{id_}.png')).astype(int)[::-1]; dt = N.distance_transform_edt((im_[..., 0] > 250) & (im_[..., 2] < 8)); q = np.unravel_index(dt.argmax(), dt.shape); plain = V([(q[1] + .5) / im_.shape[1], (q[0] + .5) / im_.shape[0]]); group = np.zeros(len(s.t), int)
+    wingname = 'wing_stock' in s.parts; src = skin.source(HERE / f"models/{C['sheet']}_tex.glb", L); skin.sheet(s, src, hv, ht, lab, lambda nm: s.mat == SWI[nm] if nm in SWI else np.zeros(len(s.t), bool), C.get('px', 2048), RES / f'Textures/{id_}.png', RES / f'Textures/{id_}_glow.png', low=C.get('low', 0.), drawn=C.get('lamps'), shape=(hv, ht, rn), line=(lambda p, n_: contains_xy(Polygon(C['two']), p[:, 2], p[:, 1]) & ((p[:, 2] > 1.5) | (p[:, 0] > .62) | (p[:, 2] < -1.75))) if 'two' in C else None); win = s.part == (s.parts.index('wing_stock') if wingname else -1)
+    im_ = np.asarray(Image.open(RES / f'Textures/{id_}.png')).astype(int)[::-1]; dt = N.distance_transform_edt((im_[..., 0] > 250) & (im_[..., 2] < 8)); q = np.unravel_index(dt.argmax(), dt.shape); plain = V([(q[1] + .5) / im_.shape[1], (q[0] + .5) / im_.shape[0]]); group = np.zeros(len(s.t), int); sp_ = np.asarray(Image.open(RES / f'Textures/{id_}_shape.png')).copy(); cy_, cx_ = sp_.shape[0] - 1 - q[0], q[1]; sp_[max(cy_ - 14, 0):cy_ + 15, max(cx_ - 14, 0):cx_ + 15] = 128; Image.fromarray(sp_).save(RES / f'Textures/{id_}_shape.png', optimize=True)
     up_ = V([0, lift, fore]); body = s.v; s.v = s.v + up_; shade = lambda v: np.clip(.62 + (v[:, 1] - .10) * 1.6, .62, 1)
     def piece(part, both=True, warp=None, all=None, skin=None):
         k = s.part == s.parts.index(part); acc = {}

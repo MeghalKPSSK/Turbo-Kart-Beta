@@ -162,7 +162,7 @@ namespace PMW
                     t.localRotation = turn; t.localPosition = at - turn * at;
                 }
             }
-            body.SetFloat("_Dirt", Mathf.Max(dirt, Damage * .5f));
+            body.SetFloat("_Dirt", Mathf.Max(dirt, Damage * .5f)); if (body.GetFloat("_Shape") > 0) body.SetFloat("_Shape", Mathf.Clamp(1 - Damage * 1.4f, .02f, 1)); /* dents must show */
         }
         float bentTo;
         void Strain(Vector3 point, float hit, float armour)

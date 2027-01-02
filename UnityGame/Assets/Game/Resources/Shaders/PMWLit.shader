@@ -6,7 +6,7 @@ Shader "PMW/Lit"
     {
         _MainTex("Map", 2D) = "white" {} _Glow("Glow", 2D) = "black" {} [Normal] _Bump("Normal", 2D) = "bump" {}
         _Color("Colour", Color) = (1,1,1,1) _Emit("Emission", Color) = (0,0,0,0) _Scale("Map scale", Float) = 1
-        _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0
+        _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0 _Shape("Bump holds the full model's own directions", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
         _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 _Line("Two-tone cut into the sheet", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
@@ -22,7 +22,7 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film; float _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
@@ -78,6 +78,7 @@ Shader "PMW/Lit"
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
                 {
+                    if (_Shape > .01) { float3 o = SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv).rgb * 2 - 1; if (i.os.x < 0) o.x = -o.x; n = normalize(lerp(n, TransformObjectToWorldDir(o), _Shape * smoothstep(.3, .6, dot(o, o)))); }   // light follows the million-triangle original, not the light game mesh
                     float paintRaw = m.r, glassRaw = m.g; float paint = smoothstep(.35, .65, paintRaw), glass = smoothstep(.35, .65, glassRaw);   // sharpen the sheet's masks: bilinear/mip bleed at paint-glass-trim borders is what made edges look moulded/toy-like
                     float gap = max(paintRaw * (1 - paintRaw), glassRaw * (1 - glassRaw)) * 4 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 45);   // panel-gap line where the mask crosses over, faded out with distance so far cars don't darken whole
                     float room = lerp(.28, 1, i.uv1.x); float3 body = _Paint.rgb;

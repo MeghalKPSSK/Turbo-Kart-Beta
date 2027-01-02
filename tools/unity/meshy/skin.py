@@ -37,7 +37,7 @@ def grey(pos, nor, src):
 def spread(hv, ht, lab, K, far):
     """How much of each material lies within about `far` metres of every corner."""
     return wrap.fields(hv, ht, lab, K, soft=far)
-def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None, low=0., drawn=None):
+def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None, low=0., drawn=None, shape=None):
     """kinds: per triangle, None or a fixed material name. Writes the sheet and its glow."""
     unwrap(s, px); y, x, i, pos, nor = spots(s, px); g = grey(pos, nor, src); c, f = hv[ht].mean(1), wrap.faces(hv, ht); d, j = cKDTree(c).query(pos, k=5, workers=-1); sc = d + .03 * np.clip(.6 - (f[j] * nor[:, None]).sum(2), 0, 2); near = j[np.arange(len(j)), sc.argmin(1)]; X = spread(hv, ht, lab, 6, .030)[ht].mean(1)[near]; S = spread(hv, ht, lab, 6, .008)[ht].mean(1)[near]
     # what the texture itself says, kept only where it forms a solid shape: no hairlines, no highlights along dark edges
@@ -56,4 +56,7 @@ def sheet(s, src, hv, ht, lab, kinds, px, path, glow, lo=.52, hi=.70, line=None,
     for nm, (r_, g_, b_, t_, l_) in dict(gap=(0, 0, .05, 0, 0), trim=(0, 0, .20, 0, 0), mirror=(0, 1, 0, 0, 0)).items():
         m = kinds(nm)[i]; R[m], G[m], B[m], gr[m], gg[m] = r_, g_, b_, t_, l_
     if line is not None: m = line(pos, nor) & (R > .5); B[m] = 1
-    im, gl = np.zeros((px, px, 3)), np.zeros((px, px, 3)); use = np.zeros((px, px), bool); use[y, x] = True; im[y, x] = np.stack([R, G, B], 1); gl[y, x] = np.stack([gr, gg, 0 * gg], 1); k = N.distance_transform_edt(~use, return_distances=False, return_indices=True); im, gl = im[tuple(k)], gl[tuple(k)]; [Image.fromarray((np.clip(a[::-1], 0, 1) * 255).astype(np.uint8)).save(p, optimize=True) for a, p in ((im, path), (gl, glow))]; return s
+    im, gl = np.zeros((px, px, 3)), np.zeros((px, px, 3)); use = np.zeros((px, px), bool); use[y, x] = True; im[y, x] = np.stack([R, G, B], 1); gl[y, x] = np.stack([gr, gg, 0 * gg], 1); k = N.distance_transform_edt(~use, return_distances=False, return_indices=True); im, gl = im[tuple(k)], gl[tuple(k)]; 
+    if shape is not None:   # which way the full model faces at every spot
+        import smooth; nn = wrap.unit(smooth.sample(pos, nor, *shape, None)); sh = np.zeros((px, px, 3)); sh[y, x] = nn; sh = sh[tuple(k)] * .5 + .5; Image.fromarray((np.clip(sh[::-1], 0, 1) * 255).round().astype(np.uint8)).save(str(path).replace('.png', '_shape.png'), optimize=True)
+    [Image.fromarray((np.clip(a[::-1], 0, 1) * 255).astype(np.uint8)).save(p, optimize=True) for a, p in ((im, path), (gl, glow))]; return s
