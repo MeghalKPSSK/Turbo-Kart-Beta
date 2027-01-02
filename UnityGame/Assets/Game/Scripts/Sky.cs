@@ -20,7 +20,7 @@ namespace PMW
             if(!v.TryGet<Tonemapping>(out var tm)) tm = v.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
             if(!v.TryGet<Bloom>(out var bloom)) bloom = v.Add<Bloom>(true); bloom.threshold.Override(.85f); bloom.intensity.Override(.55f); bloom.scatter.Override(.65f);
             if(!v.TryGet<Vignette>(out var vig)) vig = v.Add<Vignette>(true); vig.intensity.Override(.22f); vig.smoothness.Override(.45f); hiss = gameObject.AddComponent<AudioSource>(); hiss.clip = Sound.Clip("rain"); hiss.loop = true; hiss.volume = 0; hiss.priority = 30; hiss.Play(); pour = gameObject.AddComponent<AudioSource>(); pour.clip = Sound.Clip("rain_heavy"); pour.loop = true; pour.volume = 0; pour.priority = 31; pour.Play(); roof = gameObject.AddComponent<AudioLowPassFilter>(); roof.cutoffFrequency = 22000;
-            for (var i = 0; i < 14; i++) street.Add(Lamp("street light", new Color(1, .82f, .60f), 152, 34)); for (var i = 0; i < 4; i++) heads.Add(Lamp("traffic beam", new Color(1, .95f, .86f), 66, 48)); beam = Lamp("headlights", new Color(1, .97f, .91f), 82, 135); Rain();
+            for (var i = 0; i < 11; i++) street.Add(Lamp("street light", new Color(1, .82f, .60f), 152, 34)); for (var i = 0; i < 4; i++) heads.Add(Lamp("traffic beam", new Color(1, .95f, .86f), 66, 48)); beam = Lamp("headlights", new Color(1, .97f, .91f), 82, 135); Rain();
         }
         Light Lamp(string n, Color c, float angle, float range) { var l = new GameObject(n).AddComponent<Light>(); l.transform.SetParent(transform, false); l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * .35f; l.range = range; l.color = c; l.shadows = LightShadows.None; l.enabled = false; return l; }
         void Rain()
