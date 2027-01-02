@@ -29,7 +29,7 @@ namespace PMW
             if (!r.TryGetComponent<MeshFilter>(out var f) || !f.sharedMesh || !f.sharedMesh.isReadable) return null; var m = f.sharedMesh; var mats = r.sharedMaterials; var col = m.colors; if (col.Length != m.vertexCount) { col = new Color[m.vertexCount]; System.Array.Fill(col, Color.white); } var ix = new List<int>(); var done = new bool[col.Length];
             for (var k = 0; k < m.subMeshCount && k < mats.Length; k++) { var q = m.GetIndices(k); var c = Mean(mats[k]); foreach (var i in q) { if (done[i]) continue; done[i] = true; col[i] = new Color(col[i].r * c.r, col[i].g * c.g, col[i].b * c.b, 1); } ix.AddRange(q); }
             var o = new Mesh { name = m.name + " plain", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; o.SetVertices(m.vertices); o.SetNormals(m.normals); o.SetColors(col); o.SetTriangles(ix, 0); o.RecalculateBounds(); o.UploadMeshData(true);
-            if (!flat) { flat = new Material(Art.Lit) { name = "plain", enableInstancing = true }; flat.SetTexture("_MainTex", Texture2D.whiteTexture); flat.SetColor("_Color", Color.white); flat.SetFloat("_Smooth", .25f); flat.SetFloat("_Metal", 0); }
+            if (!flat) { flat = new Material(Resources.Load<Shader>("Shaders/PMWFar")) { name = "plain" }; }
             var g = new GameObject(r.name + " plain") { layer = r.gameObject.layer }; g.transform.SetParent(r.transform, false); g.AddComponent<MeshFilter>().sharedMesh = o; var w = g.AddComponent<MeshRenderer>(); w.sharedMaterial = flat; w.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return w;
         }
         /// What colour a surface is from far away.
