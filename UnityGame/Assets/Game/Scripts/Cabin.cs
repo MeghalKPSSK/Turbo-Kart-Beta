@@ -47,7 +47,7 @@ namespace PMW
     /// One camera looking back, drawn small and every third frame. The torn-paper mirror and the ones in the car all show it.
     public class Mirror : MonoBehaviour
     {
-        static RenderTexture picture; Camera cam; public static RenderTexture Picture { get { if (!picture) { picture = new RenderTexture(896, 224, 24) { name = "mirror" }; picture.Create(); } return picture; } }
+        static RenderTexture picture; float woods; Camera cam; public static RenderTexture Picture { get { if (!picture) { picture = new RenderTexture(896, 224, 24) { name = "mirror" }; picture.Create(); } return picture; } }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { if (picture) picture.Release(); picture = null; }
         /// Shown at the top of the screen: from outside the car, if the player wants it.
         public static bool Up => Options.Mirror == 1 && Game.I && !(Game.I.Inside && !Game.I.player.spec.bike) && !Menu.Choosing && !Game.I.Behind;
@@ -55,7 +55,7 @@ namespace PMW
         void Awake() { cam = gameObject.AddComponent<Camera>(); cam.targetTexture = Picture; cam.fieldOfView = 21; cam.aspect = 4; cam.nearClipPlane = .3f; cam.farClipPlane = 600; cam.cullingMask = ~(1 << 8 | 1 << 5 | 1 << Room.Layer); cam.depth = -5; cam.allowMSAA = false; var far = new float[32]; for (var i = 0; i < 32; i++) far[i] = 240; far[6] = 90; far[9] = 160; cam.layerCullDistances = far; cam.enabled = false; var u = cam.GetUniversalAdditionalCameraData(); u.renderPostProcessing = true; u.renderShadows = false; u.antialiasing = AntialiasingMode.None; }
         void LateUpdate()
         {
-            var g = Game.I; if (!g || !g.player || Menu.Open || Title.Open || Intro.Playing || !Up && !(g.Inside && !g.player.spec.bike)) { cam.enabled = false; return; } var s = g.player.spec; var t = g.player.transform; transform.SetPositionAndRotation(t.TransformPoint(0, s.roof + .06f, -s.length * .22f), t.rotation * Quaternion.Euler(3.5f, 180, 0)); cam.enabled = Time.frameCount % 3 == 0;
+            var g = Game.I; if (!g || !g.player || Menu.Open || Title.Open || Intro.Playing || !Up && !(g.Inside && !g.player.spec.bike)) { cam.enabled = false; return; } var s = g.player.spec; var t = g.player.transform; transform.SetPositionAndRotation(t.TransformPoint(0, s.roof + .06f, -s.length * .22f), t.rotation * Quaternion.Euler(3.5f, 180, 0)); cam.enabled = Time.frameCount % 3 == 0; if (Mathf.Abs(Forest.Deep(t.position.x, t.position.z) - woods) > .3f) { woods = Forest.Deep(t.position.x, t.position.z); cam.farClipPlane = woods > .4f ? 190 : 600; }      // among trees nobody sees further back than this
         }
     }
 }
