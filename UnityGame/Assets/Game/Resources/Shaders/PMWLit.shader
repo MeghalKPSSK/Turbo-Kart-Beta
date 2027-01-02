@@ -79,6 +79,7 @@ Shader "PMW/Lit"
                 if (_Kind > .5)
                 {
                     if (_Shape > .01) { float3 o = SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv).rgb * 2 - 1; if (i.os.x < 0) o.x = -o.x; n = normalize(lerp(n, TransformObjectToWorldDir(o), _Shape * smoothstep(.3, .6, dot(o, o)))); }   // light follows the million-triangle original, not the light game mesh
+                    float3 eye = GetWorldSpaceNormalizeViewDir(i.ws); float away = dot(n, eye); if (away < .16) n = normalize(n + eye * (.16 - away));   // a visible surface can't face away from us: without this, edges turned into hard-edged mirrors
                     float paintRaw = m.r, glassRaw = m.g; float paint = smoothstep(.35, .65, paintRaw), glass = smoothstep(.35, .65, glassRaw);   // sharpen the sheet's masks: bilinear/mip bleed at paint-glass-trim borders is what made edges look moulded/toy-like
                     float gap = max(paintRaw * (1 - paintRaw), glassRaw * (1 - glassRaw)) * 4 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 45);   // panel-gap line where the mask crosses over, faded out with distance so far cars don't darken whole
                     float room = lerp(.28, 1, i.uv1.x); float3 body = _Paint.rgb;
@@ -87,7 +88,7 @@ Shader "PMW/Lit"
                     else if (_Livery < 2.5 && _Livery > 1.5) body = (_Line > .5 ? m.b > .5 && paintRaw > .5 : y < .52 + z * .07) ? _Paint2.rgb : body;                      // two-tone
                     else if (_Livery < 3.5 && _Livery > 2.5) body = abs(frac((z * .9 + y * 1.6) * .8) - .5) < .13 && x > .6 ? _Paint2.rgb : body;   // slashes
                     else if (_Livery > 3.5) body = z > -.95 && z < .85 && x > .55 ? _Paint2.rgb : (z > -1 && z < .4 && y > 1.1 ? _Paint2.rgb : body);     // police doors and roof
-                    float facing = saturate(dot(n, GetWorldSpaceNormalizeViewDir(i.ws))); body = lerp(body, _Paint2.rgb, _Pearl * pow(1 - facing, 1.6)); float3 grain = floor(i.os * 520); float fleck = frac(sin(dot(grain, float3(12.99, 78.23, 37.7))) * 43758.5); body *= 1 + _Flake * step(.965, fleck) * 2.2 * saturate(1 - distance(i.ws, _WorldSpaceCameraPos) / 9);
+                    float facing = saturate(dot(n, eye)); body = lerp(body, _Livery > .5 ? saturate(body * 1.5 + .03) : _Paint2.rgb, _Pearl * pow(1 - facing, 1.6)); float3 grain = floor(i.os * 520); float fleck = frac(sin(dot(grain, float3(12.99, 78.23, 37.7))) * 43758.5); body *= 1 + _Flake * step(.965, fleck) * 2.2 * saturate(1.6 - length(fwidth(i.os)) * 520);
                     s.albedo = (body * paint + pow(abs(m.b), 2.2) * (1 - paint) + _Film.rgb * step(.98, glass) * step(m.b, .05)) * room * (1 - .32 * gap);
                     s.smoothness = lerp(lerp(.34, .97, glass), lerp(.95, .45, _Matte), paint); s.metallic = lerp(lerp(.22, .55, _Flake), .05, _Matte) * paint;   // trim less plasticky, paint deeper/tighter highlight: more contrast between the two
                     s.clearCoatMask = max(glass, paint * (1 - _Matte)) * room; s.clearCoatSmoothness = .99;
