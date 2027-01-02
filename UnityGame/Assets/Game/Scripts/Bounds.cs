@@ -6,7 +6,11 @@ namespace PMW
     public partial class Island
     {
         const float Walk_ = 6.5f, Line_ = Walk_ + .2f, Look = 9f, Cell_ = 40; readonly Dictionary<(int, int), List<int>> near_ = new(); Material hedge, wire, stone_;
-        void Survey() { near_.Clear(); for (var k = 0; k < houses.Length / 10; k++) { var o = k * 10; float x = houses[o], z = houses[o + 1], m = Mathf.Sqrt(houses[o + 3] * houses[o + 3] + houses[o + 4] * houses[o + 4]) / 2 + .5f; for (var i = Mathf.FloorToInt((x - m) / Cell_); i <= Mathf.FloorToInt((x + m) / Cell_); i++) for (var j = Mathf.FloorToInt((z - m) / Cell_); j <= Mathf.FloorToInt((z + m) / Cell_); j++) { if (!near_.TryGetValue((i, j), out var l)) near_[(i, j)] = l = new(); l.Add(k); } } hedge = Art.Surface("grass", new Color(.26f, .40f, .18f), 1.5f, .1f, 1.3f, .4f); wire = Art.Plain("fence wire", new Color(.34f, .36f, .38f), .5f, .6f); stone_ = Art.Surface("plaster", new Color(.66f, .60f, .50f), .5f, .15f, 1.2f, .6f); }
+        void Survey() {
+#if UNITY_EDITOR
+            Spans.Clear();
+#endif
+            near_.Clear(); for (var k = 0; k < houses.Length / 10; k++) { var o = k * 10; float x = houses[o], z = houses[o + 1], m = Mathf.Sqrt(houses[o + 3] * houses[o + 3] + houses[o + 4] * houses[o + 4]) / 2 + .5f; for (var i = Mathf.FloorToInt((x - m) / Cell_); i <= Mathf.FloorToInt((x + m) / Cell_); i++) for (var j = Mathf.FloorToInt((z - m) / Cell_); j <= Mathf.FloorToInt((z + m) / Cell_); j++) { if (!near_.TryGetValue((i, j), out var l)) near_[(i, j)] = l = new(); l.Add(k); } } hedge = Art.Surface("grass", new Color(.26f, .40f, .18f), 1.5f, .1f, 1.3f, .4f); wire = Art.Plain("fence wire", new Color(.34f, .36f, .38f), .5f, .6f); stone_ = Art.Surface("plaster", new Color(.66f, .60f, .50f), .5f, .15f, 1.2f, .6f); }
         bool Inside(float x, float z, float pad) { if (!near_.TryGetValue((Mathf.FloorToInt(x / Cell_), Mathf.FloorToInt(z / Cell_)), out var l)) return false; foreach (var k in l) { var o = k * 10; float dx = x - houses[o], dz = z - houses[o + 1], a = houses[o + 2], s = Mathf.Sin(a), c = Mathf.Cos(a); if (Mathf.Abs(dx * c - dz * s) < houses[o + 3] / 2 + pad && Mathf.Abs(dx * s + dz * c) < houses[o + 4] / 2 + pad) return true; } return false; }
         static float YardOf(Site t) => t.kind switch { "street" or "circuit" or "drag" or "offroad" or "boss" => 0, "hospital" or "school" or "university" or "ground" => 46, "mall" => t.size * .68f, "safe" => t.size * .6f, "garage" or "cars" or "bikes" or "fuel" or "police" or "fire" or "port" => t.size * .66f, _ => t.size * .6f };
         static bool Yard_(float x, float z, float pad) { foreach (var t in Sites) { var h = YardOf(t); if (h <= 0) continue; float dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz > (h + 30) * (h + 30) * 2) continue; float s = Mathf.Sin(t.turn * Mathf.Deg2Rad), c = Mathf.Cos(t.turn * Mathf.Deg2Rad), a = dx * c - dz * s, b = dx * s + dz * c; if (Mathf.Abs(a) < h + pad && b > -h - pad && b < h + pad) return true; } return false; }
@@ -27,7 +31,11 @@ namespace PMW
                 {
                     var now = Behind(k, q, (i + .5f) / n); Vector3 p = Vector3.Lerp(a, b, i / (float)n), e = Vector3.Lerp(a, b, (i + 1f) / n);
                     // Where the line of walls steps back from the pavement, the fence turns in to meet them.
-                    if (now == 99 && was >= .5f && was < Look || was == 99 && now >= .5f && now < Look) { var d = (now == 99 ? was : now) + .25f; var m = p + o * d; m.y = Mathf.Max(City.Height(m.x, m.z) + .05f, p.y - .6f); Bar_(s, hard, p, m, what, i + k, true); } was = now; if (now == 99) Bar_(s, hard, p, e, what, i + k * n, i == 0);
+                    if (now == 99 && was >= .5f && was < Look || was == 99 && now >= .5f && now < Look) { var d = (now == 99 ? was : now) + .25f; var m = p + o * d; m.y = Mathf.Max(City.Height(m.x, m.z) + .05f, p.y - .6f); Bar_(s, hard, p, m, what, i + k, true); } was = now; if (now == 99) { Bar_(s, hard, p, e, what, i + k * n, i == 0);
+#if UNITY_EDITOR
+                        Spans.Add(((p + e) / 2, o));
+#endif
+                    }
                 }
                 // A row of posts across the pavement now and then: room for people, not for a car.
                 if ((k - r.start) % 4 == 2 && Free(k) && Clear(a.x, a.z) > Walk_ - .15f && !Yard_(a.x, a.z, 4)) for (var c = 0; c < 4; c++) { var at = Edge(k, q * (w + 1.0f + c * 1.55f), .1f); Post(s, hard, at, Along(k), what, c == 1 || c == 2); }
@@ -69,6 +77,18 @@ namespace PMW
         bool Town(Vector3 p) { var n = 0; for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) if (near_.TryGetValue((Mathf.FloorToInt(p.x / Cell_) + i, Mathf.FloorToInt(p.z / Cell_) + j), out var l)) n += l.Count; return n > 2; }
 #if UNITY_EDITOR
         /// Lets a car's width of water run from where you are, and writes down and draws where it gets to: grey road and pavement, red anywhere it should not be.
+        public static readonly List<(Vector3 at, Vector3 way)> Spans = new();
+        /// Throws the car at the fences nearest to it, straight on and aslant, slow and flat out, and counts how often it ends up on the far side.
+        public static System.Collections.IEnumerator Ram()
+        {
+            var car = Game.I.player; var me = car.transform.position; var l = new List<(Vector3 at, Vector3 way)>(Spans); l.Sort((a, b) => (a.at - me).sqrMagnitude.CompareTo((b.at - me).sqrMagnitude)); int tries = 0, through = 0, stuck = 0; var say = "";
+            for (var k = 0; k < Mathf.Min(16, l.Count); k++) foreach (var (speed, slant) in new[] { (12f, 0f), (35f, 0f), (75f, 0f), (75f, 40f) })
+            {
+                var (at, way) = l[(k * 7) % Mathf.Min(l.Count, 112)]; var d = Quaternion.Euler(0, slant, 0) * way; var back = Mathf.Min(speed * .25f + 5, 16); var from = at - d * back; from.y = at.y + .5f; car.Place(from, Quaternion.LookRotation(d)); yield return new WaitForFixedUpdate(); car.rb.linearVelocity = d * speed; var end = Time.time + back / speed + .9f; while (Time.time < end) { car.throttle = 1; yield return new WaitForFixedUpdate(); }
+                tries++; var off = Vector3.Dot(car.transform.position - at, way); if (off > .6f) { through++; say += $" THROUGH at {at} {speed * 3.6f:0} km/h slant {slant}: {off:0.0} m"; }
+            }
+            say = $"[ram] near {me}: {tries} hits at 43 to 270 km/h, {through} got through.{say}"; Debug.Log(say); System.IO.File.AppendAllText("Logs/flood.txt", say + "\n");
+        }
         public static string Both(Vector3 from, int half) { var l = new List<GameObject>(); foreach (var c in I.GetComponentsInChildren<MeshCollider>()) if (c.name == "fence") l.Add(c.gameObject); foreach (var g in l) g.SetActive(false); Physics.SyncTransforms(); var a = Flood(from, half, "before"); foreach (var g in l) g.SetActive(true); Physics.SyncTransforms(); return a + "   WITH FENCES " + Flood(from, half, "after"); }
         public static string Flood(Vector3 from, int half, string tag)
         {
