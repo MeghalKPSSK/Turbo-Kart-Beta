@@ -5,7 +5,7 @@ namespace PMW
     public class Reach : MonoBehaviour
     {
         class Thing { public Renderer near, far; public Bounds box; public float plain, end; public int state = -1; }
-        static Reach me; readonly List<Thing> all = new(); int at; static Material flat; static readonly Dictionary<Material, Color> mean = new(); static Texture2D dot; float spent;
+        static Reach me; readonly List<Thing> all = new(); int at; static Material flat; static readonly Dictionary<Material, Color> mean = new(); static Texture2D dot; float spent; static int logged;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { me = null; flat = null; mean.Clear(); }
         static Reach I { get { if (!me) me = new GameObject("Reach").AddComponent<Reach>(); return me; } }
         /// plain: where the simple shape takes over (0: never). end: where it stops being drawn (0: never).
@@ -29,7 +29,7 @@ namespace PMW
             if (!r.TryGetComponent<MeshFilter>(out var f) || !f.sharedMesh || !f.sharedMesh.isReadable) return null; var m = f.sharedMesh; var mats = r.sharedMaterials; var col = m.colors; if (col.Length != m.vertexCount) { col = new Color[m.vertexCount]; System.Array.Fill(col, Color.white); } var ix = new List<int>(); var done = new bool[col.Length];
             for (var k = 0; k < m.subMeshCount && k < mats.Length; k++) { var q = m.GetIndices(k); var c = Mean(mats[k]); foreach (var i in q) { if (done[i]) continue; done[i] = true; col[i] = new Color(col[i].r * c.r, col[i].g * c.g, col[i].b * c.b, 1); } ix.AddRange(q); }
 #if UNITY_EDITOR
-            { var sum = Vector3.zero; foreach (var q in col) sum += new Vector3(q.r, q.g, q.b); sum /= Mathf.Max(1, col.Length); if (sum.y > .5f || float.IsNaN(sum.y)) { var say = ""; for (var k = 0; k < mats.Length && k < 8; k++) say += $" {(mats[k] ? mats[k].name : "none")}={(mats[k] ? Mean(mats[k]) : Color.clear)}"; Debug.Log($"[reach] pale {r.name} {sum} {m.vertexCount} vertices{say}"); } }
+            { var sum = Vector3.zero; foreach (var q in col) sum += new Vector3(q.r, q.g, q.b); sum /= Mathf.Max(1, col.Length); if (logged++ < 40) { var say = ""; for (var k = 0; k < mats.Length && k < 8; k++) say += $" {(mats[k] ? mats[k].name : "none")}={(mats[k] ? Mean(mats[k]) : Color.clear)}"; Debug.Log($"[reach] pale {r.name} {sum} {m.vertexCount} vertices{say}"); } }
 #endif
             var o = new Mesh { name = m.name + " plain", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; o.SetVertices(m.vertices); o.SetNormals(m.normals); o.SetColors(col); o.SetTriangles(ix, 0); o.RecalculateBounds(); o.UploadMeshData(true);
             if (!flat) { flat = new Material(Art.Lit) { name = "plain", enableInstancing = true }; flat.SetTexture("_MainTex", Texture2D.whiteTexture); flat.SetColor("_Color", Color.white); flat.SetFloat("_Smooth", .25f); flat.SetFloat("_Metal", 0); }
