@@ -44,7 +44,7 @@ namespace PMW
         static (Mesh, Material[]) Shape(string kind)
         {
             if (shapes.TryGetValue(kind, out var q) && q.mesh) return q; var s = new Sheet(); Material M(string n, Color c, float shine = .35f) => Art.Plain("loose " + n, c, shine);
-            void Turned(Material m, float[] r, float[] y, int n = 16) { for (var k = 0; k + 1 < r.Length; k++) for (var i = 0; i < n; i++) { float a = i * Mathf.PI * 2 / n, b = (i + 1) * Mathf.PI * 2 / n; Vector3 P(float t, int e) => new(Mathf.Cos(t) * r[e], y[e], Mathf.Sin(t) * r[e]); s.Quad(m, P(b, k), P(b, k + 1), P(a, k + 1), P(a, k)); } }
+            void Turned(Material m, float[] r, float[] y, int n = 16) { for (var k = 0; k + 1 < r.Length; k++) for (var i = 0; i < n; i++) { float a = i * Mathf.PI * 2 / n, b = (i + 1) * Mathf.PI * 2 / n; Vector3 P(float t, int e) => new(Mathf.Cos(t) * r[e], y[e], Mathf.Sin(t) * r[e]); s.Quad(m, P(a, k), P(a, k + 1), P(b, k + 1), P(b, k)); } }
             switch (kind)
             {
                 case "cone": { var o = M("orange", new Color(.85f, .17f, .02f)); var w = M("white", new Color(.82f, .82f, .80f)); s.Box(M("black", new Color(.03f, .03f, .03f)), new(-.19f, 0, -.19f), new(.19f, .035f, .19f)); Turned(o, new[] { .145f, .112f }, new[] { .035f, .22f }); Turned(w, new[] { .112f, .085f }, new[] { .22f, .36f }); Turned(o, new[] { .085f, .030f, 0 }, new[] { .36f, .68f, .68f }); break; }

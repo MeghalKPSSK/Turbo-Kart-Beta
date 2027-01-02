@@ -25,6 +25,8 @@ namespace PMW
         /// People along both sides of the line while a race gets ready and runs.
         public static void Line(IList<(Vector3 at, float yaw)> where) { if (!I) return; I.guests.Clear(); foreach (var (at, yaw) in where) { var f = I.Make(); f.at = f.home = at; f.yaw = f.homeYaw = yaw; f.doing = Random.value < .8f ? Doing.Cheer : Doing.Phone; f.fixed_ = true; I.guests.Add(f); } }
         public static IEnumerable<(Vector3 at, float off)> Guests { get { foreach (var f in I.guests) yield return (f.at, Vector3.Distance(f.at, f.home)); } }
+        /// How near the closest person in front of the headlamps stands.
+        public static float Facing(Vector3 from, Vector3 f, float most) { if (!I) return most; void One(Fellow q) { var o = q.at - from; o.y = 0; var z = Vector3.Dot(o, f); if (z > 1 && z < most && (o - f * z).sqrMagnitude < z * z * .35f) most = z; } foreach (var q in I.walkers) One(q); foreach (var q in I.guests) One(q); if (I.still.TryGetValue((Mathf.FloorToInt(from.x / 48), Mathf.FloorToInt(from.z / 48)), out var l)) foreach (var q in l) One(q); return most; }
         public static void Home() { if (I) I.guests.Clear(); }
 
         static readonly Color[] dyes = { // skin, hair, shoes, then clothes
