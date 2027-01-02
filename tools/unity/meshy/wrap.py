@@ -101,13 +101,13 @@ def refine(v, n, t, flag, h=None):
     for r in range(3):
         R = lambda x: np.roll(x, -r, 1); q = np.flatnonzero((c == 1) & (M[:, r] >= 0)); T, X = R(t[q]), R(M[q]); out += [np.stack([T[:, 0], X[:, 0], T[:, 2]], 1), np.stack([X[:, 0], T[:, 1], T[:, 2]], 1)]; own += [q] * 2; q = np.flatnonzero((c == 2) & (M[:, r] < 0)); T, X = R(t[q]), R(M[q]); out += [np.stack([X[:, 1], T[:, 2], X[:, 2]], 1), np.stack([T[:, 0], T[:, 1], X[:, 1]], 1), np.stack([T[:, 0], X[:, 1], X[:, 2]], 1)]; own += [q] * 3
     return v2, n2, np.concatenate(out), np.concatenate(own)
-def borders(v, n, t, hv, ht, lab, K, fine=(4, 5)):
+def borders(v, n, t, hv, ht, lab, K, fine=(4, 5), soft=.004, step=.024):
     """Cuts the class borders into the light body (v, n, t). Returns it with a class a face."""
     X = fields(hv, ht, lab, K); tree = cKDTree(hv); hn = np.zeros_like(hv); f = np.cross(hv[ht[:, 1]] - hv[ht[:, 0]], hv[ht[:, 2]] - hv[ht[:, 0]]); [np.add.at(hn, ht[:, k], f) for k in range(3)]; hn = unit(hn)
     def look(q, m):
-        d, i = tree.query(q, k=6); w = np.exp(-(d / .004) ** 2) + 1e-9; w = w * np.clip((hn[i] * m[:, None]).sum(2), .02, 1); w /= w.sum(1, keepdims=True); return (X[i] * w[..., None]).sum(1)
+        d, i = tree.query(q, k=6 if soft < .005 else 24); w = np.exp(-(d / soft) ** 2) + 1e-9; w = w * np.clip((hn[i] * m[:, None]).sum(2), .02, 1); w /= w.sum(1, keepdims=True); return (X[i] * w[..., None]).sum(1)
     for lvl in range(3):
-        D = look(v, n); k = D.argmax(1); mixed = (k[t].max(1) != k[t].min(1)); c = v[t].mean(1); cd = look(c, unit(n[t].mean(1))).argmax(1); mixed |= cd != k[t[:, 0]]; lamp = np.isin(k[t], fine).any(1) | np.isin(cd, fine); long_ = np.linalg.norm(v[t] - v[np.roll(t, 1, 1)], axis=2).max(1); v, n, t, _ = refine(v, n, t, mixed & (lamp & (long_ > .010) | (lvl < 2) & (long_ > .024)))
+        D = look(v, n); k = D.argmax(1); mixed = (k[t].max(1) != k[t].min(1)); c = v[t].mean(1); cd = look(c, unit(n[t].mean(1))).argmax(1); mixed |= cd != k[t[:, 0]]; lamp = np.isin(k[t], fine).any(1) | np.isin(cd, fine); long_ = np.linalg.norm(v[t] - v[np.roll(t, 1, 1)], axis=2).max(1); v, n, t, _ = refine(v, n, t, mixed & (lamp & (long_ > .010) | (lvl < 2) & (long_ > step)))
     D = look(v, n); cls = np.full(len(t), -1); from car import split_own
     for L in np.argsort(-np.bincount(lab, minlength=K)):
         if not (lab == L).any(): continue

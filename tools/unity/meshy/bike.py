@@ -31,7 +31,7 @@ def place(v, M):
     """From the numbers of the pictures to the game: axles where the wheels are."""
     (z0, y0), (z1, y1) = M.AXLES; wb, r0, r1 = M.WHEELS; k = np.hypot(wb, r0 - r1) / np.hypot(z0 - z1, y0 - y1); a = np.arctan2(r0 - r1, wb) - np.arctan2(y0 - y1, z0 - z1); z, y = v[:, 2] - z1, v[:, 1] - y1; q = np.empty_like(v); q[:, 0] = v[:, 0] * k; q[:, 2] = (z * np.cos(a) - y * np.sin(a)) * k - wb / 2; q[:, 1] = (z * np.sin(a) + y * np.cos(a)) * k + r1; return q, k
 def shell(v, n, t, lab, hv, ht, tris):
-    lv, lt = thin(v, t, tris); lv[np.abs(lv[:, 0]) < 2e-3, 0] = 0; ok = np.linalg.norm(np.cross(lv[lt[:, 1]] - lv[lt[:, 0]], lv[lt[:, 2]] - lv[lt[:, 0]]), axis=1) > 1e-11; lv, ln, lt = corners(lv, lt[ok], 34); cv, cn, _ = corners(hv, ht, 30); ln = borrow(lv, ln, cv, cn, cKDTree(cv)); e = (lv[:, 0] == 0) & (np.abs(ln[:, 0]) < .5); ln[e, 0] = 0; ln /= np.maximum(np.linalg.norm(ln, axis=1, keepdims=True), 1e-9); return wrap.borders(lv, ln, lt, hv, ht, lab, len(NAMES))
+    lv, lt = thin(v, t, tris); lv[np.abs(lv[:, 0]) < 2e-3, 0] = 0; ok = np.linalg.norm(np.cross(lv[lt[:, 1]] - lv[lt[:, 0]], lv[lt[:, 2]] - lv[lt[:, 0]]), axis=1) > 1e-11; lv, ln, lt = corners(lv, lt[ok], 34); cv, cn, _ = corners(hv, ht, 30); ln = borrow(lv, ln, cv, cn, cKDTree(cv)); e = (lv[:, 0] == 0) & (np.abs(ln[:, 0]) < .5); ln[e, 0] = 0; ln /= np.maximum(np.linalg.norm(ln, axis=1, keepdims=True), 1e-9); u, l_ = np.unique(lab, return_inverse=True); r = wrap.borders(lv, ln, lt, hv, ht, l_, len(u), [i for i, x in enumerate(u) if x % len(NAMES) in (4, 5)], .008, .012); return (*r[:3], u[r[3]])
 def weld(ps):
     """Loose pieces (v, t) of one material, as the book wants them."""
     at, V_, N_, T_ = 0, [], [], []
@@ -94,18 +94,31 @@ def seats(M, hv):
     """Where hands, seat and feet go on this machine, in the game's metres."""
     at = lambda p: place(np.array([[0, p[1], p[0]]], float), M)[0][0, 1:]; return at(M.GRIP), at(M.SEAT), at(M.PEG)
 def build(name, tris=17000):
-    M = marks(name); rv, rt = align(name); print(name, len(rt), 'faces'); rv = M.shape(rv) if hasattr(M, 'shape') else rv; v, n, t = half(rv, rt, 1); hv, ht = thin(v, t, 190000); hv[np.abs(hv[:, 0]) < 1e-3, 0] = 0; c, f = hv[ht].mean(1), wrap.faces(hv, ht); want = np.full(len(ht), I[M.REST]); a = At(c, f)
-    for m, w in M.rules(a): want[w] = I[m]
+    M = marks(name); rv, rt = align(name); print(name, len(rt), 'faces'); rv = M.shape(rv) if hasattr(M, 'shape') else rv; v, n, t = half(rv, rt, 1); hv, ht = thin(v, t, 190000); hv[np.abs(hv[:, 0]) < 1e-3, 0] = 0
+    def told():
+        c, f = hv[ht].mean(1), wrap.faces(hv, ht); want = np.full(len(ht), I[M.REST]); a = At(c, f)
+        for m, w in M.rules(a): want[w] = I[m]
+        for k_ in ('exh_stock', 'screen_stock', 'fender_stock'):
+            if hasattr(M, k_): want[getattr(M, k_)(a)] += 100
+        return want, a
+    for _ in range(4):        # small triangles wherever two materials meet, so the line between them can be smooth
+        want, a = told(); hi, lo = np.full(len(hv), -1), np.full(len(hv), 999); [(np.maximum.at(hi, ht[:, q], want), np.minimum.at(lo, ht[:, q], want)) for q in range(3)]; near = (hi != lo)[ht].any(1); near &= np.linalg.norm(hv[ht] - hv[np.roll(ht, 1, 1)], axis=2).max(1) > .006
+        if not near.any(): break
+        hv, _, ht, _ = wrap.refine(hv, np.ones_like(hv), ht, near)
+    want, a = told(); want %= 100; print('  fine faces', len(ht))
     lab = settle(hv, ht, want, getattr(M, 'STIFF', 3.2)); hv, k = place(hv, M); v, _ = place(v, M); print('  scale %.3f' % k, 'moved %.1f%% of the faces' % ((lab != want).mean() * 100)); exh = M.exhaust(a) & np.isin(lab, [I['Pipe_Steel'], I['Trim_Black']]) if hasattr(M, 'exhaust') else np.zeros(len(ht), bool)
     lc = cKDTree(hv[ht].mean(1)); hf = wrap.faces(hv, ht); wb, r0, r1 = M.WHEELS
     for id_, n_, light in ((f'bike_{name}', tris, False),) + (((f'traffic_bike_{name}', getattr(M, 'LIGHT', 6500), True),) if name == 'nightjar' else ()):
         if light:   # no cut borders far away: every face takes the nearest material
             lv, lt = thin(v, t, n_); lv[np.abs(lv[:, 0]) < 2e-3, 0] = 0; ok = np.linalg.norm(np.cross(lv[lt[:, 1]] - lv[lt[:, 0]], lv[lt[:, 2]] - lv[lt[:, 0]]), axis=1) > 1e-11; lv, ln, lt = corners(lv, lt[ok], 40); q_, i_ = lc.query(lv[lt].mean(1), k=5); u_ = wrap.faces(lv, lt); cl = lab[i_[np.arange(len(i_)), (q_ + .01 * (1 - (hf[i_] * u_[:, None]).sum(2))).argmin(1)]]
-        else: lv, ln, lt, cl = shell(v, n, t, lab, hv, ht, n_)
+        else:       # the parts that come off are classes of their own, so they part along a clean line
+            SPLIT = [k_ for k_ in ('exh_stock', 'screen_stock', 'fender_stock') if hasattr(M, k_) and hasattr(M, 'GRIP')]; lab2 = lab.copy()
+            for j_, k_ in enumerate(SPLIT): w_ = getattr(M, k_)(a) & (lab2 < len(NAMES)); lab2[w_] += len(NAMES) * (j_ + 1)
+            lv, ln, lt, cl = shell(v, n, t, lab2, hv, ht, n_); part, cl = cl // len(NAMES), cl % len(NAMES)
         b = Book(); d = {}; off = np.zeros(len(lt), bool)
         if not light and exh.any(): off = exh[lc.query(lv[lt].mean(1))[1]] & np.isin(cl, (I['Pipe_Steel'], I['Trim_Black'])); kit(name, M, lv, ln, lt, cl, off)
         if not light and hasattr(M, 'GRIP'):
-            near = lc.query(lv[lt].mean(1))[1]; own = {k_: getattr(M, k_)(a)[near] for k_ in ('exh_stock', 'screen_stock', 'fender_stock') if hasattr(M, k_)}; loose(name, M, lv, ln, lt, cl, own); off = np.any(list(own.values()), 0) if own else off
+            own = {k_: part == j_ + 1 for j_, k_ in enumerate(SPLIT)}; loose(name, M, lv, ln, lt, cl, own); off = np.any(list(own.values()), 0) if own else off
             g, s_, p_ = seats(M, hv); w_ = (np.hypot(hv[:, 2] - g[1], hv[:, 1] - g[0]) < .035) & (hv[:, 0] > .2); print('  SEAT', name, 'grip y z', g.round(3), 'x', hv[w_, 0].min().round(3) if w_.any() else '-', 'widest', hv[(np.abs(hv[:, 1] - g[0]) < .12) & (np.abs(hv[:, 2] - g[1]) < .2), 0].max().round(3), 'seat', s_.round(3), 'peg', p_.round(3))
         for i, nm in enumerate(NAMES):
             q = lt[(cl == i) & ~off]
