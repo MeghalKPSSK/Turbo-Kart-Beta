@@ -88,7 +88,10 @@ namespace PMW
         static void Fit()
         {
 #if !UNITY_EDITOR
-            var d = Display.main; int w = d.systemWidth, h = d.systemHeight; if (!Screen.fullScreen || w <= 2560) return; var to = Mathf.RoundToInt(h * 2560f / w / 2) * 2; if (Screen.width != 2560 || Screen.height != to) Screen.SetResolution(2560, to, FullScreenMode.FullScreenWindow);
+            var d = Display.main; int w = d.systemWidth, h = d.systemHeight; if (!Screen.fullScreen || w <= 2560) return;
+            // A Mac with a notch keeps the strip beside it for itself, so the real shape is the one the system first gave the game; until that is known, a close guess.
+            if (Screen.width > 2560) PlayerPrefs.SetFloat($"nlr.shape.{w}", Screen.height / (float)Screen.width); var shape = PlayerPrefs.GetFloat($"nlr.shape.{w}", w / (float)h < 1.56f ? 1846f / 2940 : h / (float)w);
+            var to = Mathf.RoundToInt(2560 * shape); if (Screen.width != 2560 || Screen.height != to) Screen.SetResolution(2560, to, FullScreenMode.FullScreenWindow);
 #endif
         }
         public static void Apply() { Fit(); if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
