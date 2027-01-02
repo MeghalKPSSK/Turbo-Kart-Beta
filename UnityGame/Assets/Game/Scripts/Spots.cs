@@ -190,6 +190,10 @@ namespace PMW
         {
             shooting = true; yield return new WaitForEndOfFrame(); yield return new WaitForEndOfFrame(); var dir = System.IO.Path.Combine(Application.persistentDataPath, "Photos"); System.IO.Directory.CreateDirectory(dir); ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, $"{s.place.name} {System.DateTime.Now:yyyy-MM-dd HH-mm-ss}.png")); yield return new WaitForEndOfFrame(); shooting = false; Sound.Play("tick", 1); var key = "nlr.photo." + s.place.name; if (PlayerPrefs.GetInt(key, 0) == 0) { PlayerPrefs.SetInt(key, 1); Stunts.Earn(250); Say("GOT IT   +250 REP"); SaveSystem.AutoSave("PHOTO COMPLETE"); } else Say("ANOTHER ONE FOR THE WALL");
         }
+#if UNITY_EDITOR
+        /// How long everything is, for all ten names.
+        public static void Lengths() { var was = Career.Down; for (var d = Career.Down; d < 10; d++) { var r = Career.Now; foreach (var s in I.all) if (Races.Contains(s.place.kind) && s.place.kind != "boss") { var j = I.Plan(s); System.IO.File.AppendAllText("Logs/race.txt", $"  {d} {j.title} {j.mode} {j.length:0} m, {j.legs.Count} markers\n"); } Career.Skip(); foreach (var m in r.missions) { var q = I.all.Find(x => x.place.name == Career.MissionPlace(m)); var j = I.Plan(q); System.IO.File.AppendAllText("Logs/race.txt", $"  {d} MISSION {j.title} {j.length:0} m\n"); Career.Finished(m); } var b = I.Plan(I.all.Find(x => x.place.name == r.place)); System.IO.File.AppendAllText("Logs/race.txt", $"  {d} RIVAL {b.title} {b.mode} {b.length:0} m  {string.Join(" > ", b.legs.Select(l => l.name))}\n"); Career.Fell(); } }
+#endif
         /// For trying things out: through the doors from anywhere, and on to the grid of the nearest race.
         public static void Open(string kind) { var s = I.all.Find(q => q.place.kind == kind); if (s != null && !I.inside) I.StartCoroutine(I.Doors(s)); }
         public static void Try() { var p = Game.I.player.transform.position; var s = I.all.Where(q => q.place.kind is "street" or "circuit").OrderBy(q => Flat(q.at, p)).First(); if (I.run == null) I.Begin(s); }
