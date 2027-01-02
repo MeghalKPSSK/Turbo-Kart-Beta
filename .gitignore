@@ -35,3 +35,6 @@ assets/polyhaven/
 # Blender preview renders
 assets/previews/
 .picture-test/
+
+# Raw Meshy textured originals: kept on the Mac in UnityGame/ArtSource/meshy-originals
+tools/unity/meshy/models/*_tex.glb
