@@ -59,7 +59,7 @@ Shader "PMW/Lit"
             {
                 shade = 1; float away = distance(i.ws, _WorldSpaceCameraPos); if (away > 72) return i.uv; float3 dp1 = ddx(i.ws), dp2 = ddy(i.ws); float2 d1 = ddx(i.uv), d2 = ddy(i.uv); float det = d1.x * d2.y - d1.y * d2.x; if (abs(det) < 1e-12) return i.uv;
                 float3 U = (dp1 * d2.y - dp2 * d1.y) / det, W = (dp2 * d1.x - dp1 * d2.x) / det, v = GetWorldSpaceNormalizeViewDir(i.ws); float c = max(dot(v, n), .22); float3 o = -(v - n * dot(v, n)) / c * _Parallax * saturate((72 - away) / 24); float2 total = float2(dot(o, U) / dot(U, U), dot(o, W) / dot(W, W)), uv = i.uv; float h = 1, last = 1, t = 0;
-                const int steps = 12; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } shade = lerp(1, .48, saturate(t * 1.25) * saturate(last - h + .45)); return uv;
+                const int steps = 12; [loop] for (int k = 0; k < steps; k++) { last = h; h = SAMPLE_TEXTURE2D_GRAD(_Height, sampler_Height, uv, d1, d2).r; if (1 - t <= h) break; t += 1. / steps; uv = i.uv + total * t; } if (t > 0) { float under = h - (1 - t), over = (1 - t + 1. / steps) - last; float back = saturate(under / max(under + over, 1e-4)); t -= back / steps; uv = i.uv + total * t; } shade = lerp(1, .48, saturate(t * 1.25) * saturate(last - h + .45)); return uv;
             }
             float3 bump(V i, float3 n)
             {
@@ -189,7 +189,7 @@ Shader "PMW/Lit"
                         float fres = pow(1 - saturate(dot(n, vd)), 3); float day = 1 - saturate(_Emit.a * .75);
                         s.metallic = win * .35; s.smoothness = lerp(s.smoothness, .97, win); s.clearCoatMask = win; s.clearCoatSmoothness = .98;
                         s.albedo *= lerp(1, .5, win);
-                        s.emission += win * fres * float3(.30, .42, .55) * .5 * day;   // sky reflected in glass at grazing angles
+                        s.emission += win * (fres * .55 + .05) * day * (SampleSH(reflect(-vd, n)) * .9 + float3(.02, .03, .045));   // sky reflected in glass at grazing angles
                         if (_Facade > .5)   // 8x8 windows per tile: each one its own interior
                         {
                             float2 cell = floor(i.uv * 8); float h1 = hash21(cell), h2 = hash21(cell + 19.7);

@@ -53,7 +53,7 @@ namespace PMW
         /// The port itself: two cranes at the water's edge, a ship if there is water deep enough, stacks, lifts and hands.
         void Port(Sheet s, Vector3 p, Vector3 f, Vector3 r, float z, System.Action<Vector3, float, float, float> hard)
         {
-            Harbour(); var sea = f; var best = 999f; for (var k = 0; k < 16; k++) { var w = Quaternion.Euler(0, k * 22.5f, 0) * f; for (var d = z * .5f; d < 150; d += 5) if (City.Height(p.x + w.x * d, p.z + w.z * d) < -1.2f && City.Height(p.x + w.x * (d + 16), p.z + w.z * (d + 16)) < -1.2f) { if (d < best) { best = d; sea = w; } break; } } var along = new Vector3(sea.z, 0, -sea.x); var quay = Mathf.Min(z * .46f, best - 12); foreach (var q in new[] { -1, 1 }) Crane(s, p + along * (15 * q) + sea * (quay - 8), sea, p.y + .06f, q + 2, hard); if (best < 149) Ship(s, p + sea * (best + 17), along, 77);
+            Harbour(); var sea = f; var best = 999f; for (var k = 0; k < 16; k++) { var w = Quaternion.Euler(0, k * 22.5f, 0) * f; for (var d = z * .5f; d < 150; d += 5) if (City.Height(p.x + w.x * d, p.z + w.z * d) < -1.2f && City.Height(p.x + w.x * (d + 16), p.z + w.z * (d + 16)) < -1.2f) { if (d < best) { best = d; sea = w; } break; } } var along = new Vector3(sea.z, 0, -sea.x); var quay = Mathf.Min(z * .46f, best - 12); foreach (var q in new[] { -1, 1 }) Crane(s, p + along * (15 * q) + sea * (quay - 8), sea, p.y + .06f, q + 2, hard); 
             Boxes(s, p - sea * (z * .2f), sea, 19, 8, p.y + .06f, 7); hard(p - sea * (z * .2f), 19, 8, 8); Forklift(s, p + along * 4 + sea * 3 + Vector3.up * .06f, along, true); Forklift(s, p - along * 9 + sea * 1 + Vector3.up * .06f, -along - sea * .4f, false); for (var k = 0; k < 9; k++) Pallet(s, p + along * (-16 + k * 1.7f) - sea * (z * .2f - 10.5f) + Vector3.up * .06f, sea, k * 5 + 1); for (var k = 0; k < 7; k++) { var a = p + along * (-18 + k * 5.6f) + sea * (2 + k % 3 * 2.4f); a.y = p.y + .08f; Crowd.Put(a, k * 77, k % 3 == 0 ? Crowd.Doing.Phone : Crowd.Doing.Stand, 5); }
         }
 
@@ -68,10 +68,20 @@ namespace PMW
             B(city.metal, -hw * .45f, -hd * .2f, 1.5f, 1.1f, h + .74f, h + 2.3f); B(iron, -hw * .45f, -hd * .2f + 1.11f, 1.2f, .02f, h + 1, h + 2.1f); B(city.metal, hw * .35f, -hd * .35f, 1, .9f, h + .74f, h + 1.9f); B(city.metal, -hw * .05f, -hd * .2f, hw * .35f, .2f, h + 1.0f, h + 1.4f); Drum(s, tank, at + r * (hw * .6f) + f * (hd * .2f) + Vector3.up * (y - at.y + h + .74f), .8f, 1.6f); Strut(s, iron, at + r * (hw * .8f) - f * (hd * .6f) + Vector3.up * (y - at.y + h), at + r * (hw * .8f) - f * (hd * .6f) + Vector3.up * (y - at.y + h + 6), .05f);
             for (var k = 0; k < 2 + seed % 3; k++) Crowd.Put(new Vector3(at.x, y + .07f, at.z) + r * (-hw * .4f + k * 2.1f) + f * (hd + 3.6f + k % 2 * .9f), Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg + 90 * (k * 2 - 1), k % 2 == 0 ? Crowd.Doing.Stand : Crowd.Doing.Phone);
         }
+        /// Freighters lie off the nearest deep water to the port, side on to the shore.
+        void Moor(Vector3 p)
+        {
+            var laid = 0; for (var d = 60f; d < 900 && laid < 2; d += 20) for (var k = 0; k < 24 && laid < 2; k++) { var w = Quaternion.Euler(0, k * 15, 0) * Vector3.forward; var c = p + w * d; var side = new Vector3(w.z, 0, -w.x); var deep = true; for (var a = -66; a <= 66 && deep; a += 22) foreach (var b in new[] { -12, 0, 12 }) if (City.Height(c.x + side.x * a + w.x * b, c.z + side.z * a + w.z * b) > -1.2f) { deep = false; break; } if (!deep) continue; var s = new Sheet(); Ship(s, new(c.x, 0, c.z), side, 77 + laid * 40); Reach.Add(s.Build("Freighter", transform), 900, 2600); Debug.Log($"[pmw] freighter at {c}"); laid++; d += 150; break; }
+        }
         /// Somebody outside about every third door, hands at the sheds.
         void Folk()
         {
-            for (var k = 0; k < houses.Length / 10; k++) { var l = Plot(k); var work = l.kind is 2 or 3; if (l.Pick(work ? 2 : 3, 71) != 0) continue; var n = 1 + l.Pick(3, 72) / 2; for (var q = 0; q < n; q++) { var p = l.P(-l.w * .5f + l.Pick(7, 73 + q) * l.w * .16f, 0, l.d + 2.3f + l.Pick(3, 76) * .5f); p = At_Ground(p); if (Mathf.Abs(p.y - l.hi) > 1.2f) continue; Crowd.Put(p, Mathf.Atan2(l.f.x, l.f.z) * Mathf.Rad2Deg + (n > 1 ? q * 180 + 90 : l.Pick(5, 74) * 40 - 80), l.Pick(3, 75 + q) == 0 ? Crowd.Doing.Phone : Crowd.Doing.Stand, work ? 5 : -1); } }
+            var port = World.Places.Find(q => q.kind == "port"); if (port != null) Moor(World.ToGame(new(port.x, port.y)));
+            for (var k = 0; k < houses.Length / 10; k++)
+            {
+                var l = Plot(k); var work = l.kind is 2 or 3; var n = work ? l.Pick(3, 71) : l.kind == 0 ? 1 + l.Pick(3, 71) : l.Pick(4, 71) == 0 ? 1 : 0; var face = Mathf.Atan2(l.f.x, l.f.z) * Mathf.Rad2Deg;
+                for (var q = 0; q < n; q++) { var p = l.P(-l.w * .6f + l.Pick(7, 73 + q) * l.w * .2f, 0, l.d + 1.9f + l.Pick(5, 76 + q) * .45f); p = At_Ground(p); if (Mathf.Abs(p.y - l.hi) > 1.2f) continue; var t = l.Pick(10, 90 + q); var does = t < 6 ? Crowd.Doing.Walk : t < 8 ? Crowd.Doing.Phone : Crowd.Doing.Stand; Crowd.Put(p, does == Crowd.Doing.Walk ? face + 90 : face + l.Pick(7, 74 + q) * 50 - 150, does, work ? 5 : -1); }
+            }
         }
     }
 }
