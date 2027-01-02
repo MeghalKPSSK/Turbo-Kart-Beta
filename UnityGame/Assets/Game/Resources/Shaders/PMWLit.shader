@@ -30,6 +30,13 @@ Shader "PMW/Lit"
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; float4 col : TEXCOORD6; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
             o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv * _Scale; o.uv1 = i.uv1; o.os = i.p.xyz + i.at; o.fog = ComputeFogFactor(o.cs.z); o.col = i.col; return o; }
+        // Leaves that hang in front of the lens thin out, so a tree never hides the car. Their shadow stays.
+        void lens(V i)
+        {
+            #if defined(_CUTOUT)
+            if (_Cut > 0) clip(distance(i.ws, _WorldSpaceCameraPos) - 2.2 - 3.6 * InterleavedGradientNoise(i.cs.xy, 0));
+            #endif
+        }
         void clipped(V i)
         {
             #if defined(_CUTOUT)    // leaves and stickers only: a shader that can throw pixels away stops the graphics card skipping what is hidden
@@ -118,7 +125,7 @@ Shader "PMW/Lit"
             }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {
-                UNITY_SETUP_INSTANCE_ID(i); clipped(i);
+                UNITY_SETUP_INSTANCE_ID(i); clipped(i); lens(i);
                 #if defined(_CUTOUT)
                 if (_Soft > .5)     // a whole crown's leaves: plain light, shade and what shines through them, and nothing they do not need
                 {
@@ -247,7 +254,7 @@ Shader "PMW/Lit"
             #pragma fragment df
             #pragma multi_compile_local _ _CUTOUT
             #pragma multi_compile_instancing
-            half4 df(V i) : SV_Target { clipped(i); return i.cs.z; }
+            half4 df(V i) : SV_Target { clipped(i); lens(i); return i.cs.z; }
             ENDHLSL
         }
         Pass
@@ -258,7 +265,7 @@ Shader "PMW/Lit"
             #pragma fragment nf
             #pragma multi_compile_local _ _CUTOUT
             #pragma multi_compile_instancing
-            half4 nf(V i) : SV_Target { clipped(i); return half4(normalize(i.n), 0); }
+            half4 nf(V i) : SV_Target { clipped(i); lens(i); return half4(normalize(i.n), 0); }
             ENDHLSL
         }
     }
