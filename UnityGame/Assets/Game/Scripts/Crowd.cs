@@ -7,7 +7,7 @@ namespace PMW
     {
         public enum Doing { Walk, Stand, Phone, Lean, Sit, Cheer }
         sealed class Kind { public Mesh near, far; public Vector4 hip, knee, shoulder, elbow; public float tall; }
-        sealed class Fellow { public int who; public Vector3 at; public float yaw, speed, phase, run, lane, s; public Doing doing; public Vector4 dress; public Rect block; public float phase0 = Random.value * 6.28f, turn; public int way; public bool fixed_; public Vector3 home; public float homeYaw; }
+        sealed class Fellow { public float lift = .03f, look; public bool found, street; public int who; public Vector3 at; public float yaw, speed, phase, run, lane, s; public Doing doing; public Vector4 dress; public Rect block; public float phase0 = Random.value * 6.28f, turn; public int way; public bool fixed_; public Vector3 home; public float homeYaw; }
         sealed class Lot { public readonly Matrix4x4[] at = new Matrix4x4[Most]; public readonly Vector4[] pose = new Vector4[Most], dress = new Vector4[Most]; public int n; public MaterialPropertyBlock block; }
         const int Most = 120, Walkers = 46; const float Reach_ = 92; static Crowd I; static readonly List<(Vector3 at, float yaw, Doing doing, int who)> posts = new(); static readonly string[] names = { "tee", "hood", "kurta", "anarkali", "denim", "worker" };
         readonly List<Kind> kinds = new(); readonly List<Fellow> walkers = new(), guests = new(); readonly Dictionary<(int, int), List<Fellow>> still = new(); readonly Lot[] near = new Lot[6], far = new Lot[6]; readonly Lot cover = new(); Mesh brolly; Material mat; int seen; readonly Plane[] view = new Plane[6]; public static int Shown { get; private set; }
@@ -68,9 +68,18 @@ namespace PMW
             f.run = Mathf.MoveTowards(f.run, 0, dt * .5f); if (f.speed > 0) f.s += f.way * f.speed * dt * (1 - f.run) * (Sky.Drops > .22f && !Under(f) ? 1.75f : 1); Spot(f); var to = f.home - f.at; to.y = 0; var gap = to.magnitude; if (gap > .25f) { var q = f.at + to / gap * Mathf.Min(gap, dt * (f.speed + 1.2f)); f.at = City.On(q.x, q.z, City.Kerb); } else f.at = City.On(f.home.x, f.home.z, City.Kerb);
             f.yaw = Mathf.MoveTowardsAngle(f.yaw, gap > .6f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : f.homeYaw + (f.speed > 0 ? 0 : 60), dt * 260); f.phase += dt * (f.speed > 0 || gap > .6f ? 2.9f + f.speed * 1.5f : 1.3f);
         }
+        /// Streets and pavements lie a little above the land they cross: whoever stands in one is put on what is really under his shoes, once it is there to stand on.
+        static readonly RaycastHit[] under = new RaycastHit[8];
+        static void Foot(Fellow f)
+        {
+            if (f.look > Time.time) return; f.look = Time.time + .7f + f.phase0 * .1f; if (!f.found) f.street = Mathf.Abs(f.at.y - City.Height(f.at.x, f.at.z)) < 1.2f; f.found = true; if (!f.street) return;
+            var n = Physics.RaycastNonAlloc(f.at + Vector3.up * .9f, Vector3.down, under, 2.2f, ~0, QueryTriggerInteraction.Ignore); var y = -1e9f; for (var i = 0; i < n; i++) if (!under[i].rigidbody && under[i].normal.y > .8f) y = Mathf.Max(y, under[i].point.y); if (y < -1e8f) return;
+            f.lift = Mathf.Clamp(y - City.Height(f.at.x, f.at.z), -.5f, 1.3f); f.at.y = y; if (f.run <= 0 && f.doing != Doing.Walk) f.home.y = y;
+        }
         void Stay(Fellow f, float dt, Vector3 car, Vector3 v)
         {
-            if (f.doing == Doing.Walk && f.run <= 0) { f.phase += dt * (2.9f + f.speed * 1.5f); f.s += f.way * f.speed * dt; if (Mathf.Abs(f.s) > f.lane) { f.s = Mathf.Sign(f.s) * f.lane; f.way = -f.way; } var q = Quaternion.Euler(0, f.homeYaw, 0) * Vector3.forward; var to_ = f.home + q * f.s; f.at = new(to_.x, City.Height(to_.x, to_.z) + .03f, to_.z); f.yaw = Mathf.MoveTowardsAngle(f.yaw, f.homeYaw + (f.way > 0 ? 0 : 180), dt * 300); if (!Danger(f.at, car, v, out _)) return; }
+            if (f.doing != Doing.Sit && (f.at - car).sqrMagnitude < 95 * 95) Foot(f);
+            if (f.doing == Doing.Walk && f.run <= 0) { f.phase += dt * (2.9f + f.speed * 1.5f); f.s += f.way * f.speed * dt; if (Mathf.Abs(f.s) > f.lane) { f.s = Mathf.Sign(f.s) * f.lane; f.way = -f.way; } var q = Quaternion.Euler(0, f.homeYaw, 0) * Vector3.forward; var to_ = f.home + q * f.s; f.at = new(to_.x, City.Height(to_.x, to_.z) + f.lift, to_.z); f.yaw = Mathf.MoveTowardsAngle(f.yaw, f.homeYaw + (f.way > 0 ? 0 : 180), dt * 300); if (!Danger(f.at, car, v, out _)) return; }
             f.phase += dt * 1.6f; if (Danger(f.at, car, v, out var away)) { f.run = 1; f.at += away * (dt * Mathf.Max(6.5f, v.magnitude * .28f)); f.yaw = Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg; f.phase += dt * 11; return; }
             if (f.run <= 0) return; f.run = Mathf.MoveTowards(f.run, 0, dt * .4f); var to = f.home - f.at; var gap = to.magnitude; if (gap > .1f) { f.at += to / gap * Mathf.Min(gap, dt * 1.6f); f.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; f.phase += dt * 4; f.run = Mathf.Max(f.run, .01f); } else { f.at = f.home; f.yaw = f.homeYaw; f.run = 0; }
         }
