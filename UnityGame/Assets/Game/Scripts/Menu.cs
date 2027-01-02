@@ -180,7 +180,7 @@ namespace PMW
             {
                 var meta = saveSheet.Find("SlotMeta" + i)?.GetComponent<Text>();
                 var save = SaveSystem.ReadSlot(i);
-                if (meta) meta.text = SaveSystem.Line(save);
+                if (meta) { var l = SaveSystem.Line(save); var cut = l.LastIndexOf("   "); meta.text = cut > 0 ? l[..cut] + "\n" + l[(cut + 3)..] : l; }
             }
         }
 

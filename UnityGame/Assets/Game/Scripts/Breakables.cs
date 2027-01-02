@@ -46,13 +46,13 @@ namespace PMW
         }
         void Fell(Vehicle p, Post s, float hard)
         {
-            var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = s.bin ? Topple(s.t.gameObject, v * 1.7f, hard * 1.6f, 18, 1, .3f, out s.loose) : Topple(s.t.gameObject, v, hard, s.lamp ? 90 : 260, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); if (s.bin) { p.rb.linearVelocity *= .98f; Game.I.Shake(.12f); Fx.Sparks(s.at + Vector3.up * .5f, Vector3.up, 6); Sound.Play("bin", .8f, Random.Range(.9f, 1.1f), s.at); } else Impact(p, s.at, hard, s.lamp);
+            var v = p.rb.linearVelocity; s.down = true; s.col.enabled = false; s.t.gameObject.layer = 2; s.rb = s.bin ? Topple(s.t.gameObject, v * 1.7f, hard * 1.6f, 18, 1, .3f, out s.loose) : Topple(s.t.gameObject, v, hard, s.lamp ? 90 : 260, s.lamp ? 7.4f : 5 / s.size, s.lamp ? .12f : .3f / s.size, out s.loose); if (!busy.Contains(s)) busy.Add(s); if (s.bin) { p.rb.linearVelocity *= .98f; Game.I.Shake(.12f); Fx.Sparks(s.at + Vector3.up * .5f, Vector3.up, 6); Sound.Play("bin", .8f, Random.Range(.9f, 1.1f), s.at); Stunts.Broke("BIN", 30); } else Impact(p, s.at, hard, s.lamp);
         }
         /// What the crash does to the car, and what it looks like.
         public static void Impact(Vehicle p, Vector3 at, float hard, bool lamp)
         {
             var v = p.rb.linearVelocity; p.rb.linearVelocity = v * (lamp ? .9f : .62f); p.rb.angularVelocity += Vector3.up * Random.Range(-.5f, .5f) * (lamp ? .4f : 1); p.health = Mathf.Max(0, p.health - hard * (lamp ? .0015f : .004f)); Game.I.Shake(lamp ? .35f : .85f); var n = -v.normalized + Vector3.up; Sound.Play(lamp ? "lamp" : "tree", .95f, Random.Range(.9f, 1.08f), at); Sound.Hit(at, hard * .6f); if (lamp) Fx.Sparks(at + Vector3.up * .6f, n, 45); else { Fx.Leaves(at + Vector3.up * 3, 70); Fx.Sparks(at + Vector3.up * .4f, n, 6); }
-            Stunts.Smash(lamp);
+            Stunts.Smash(lamp); Police.Breaker(at + (v.sqrMagnitude > 1 ? v.normalized * 3 : Vector3.zero), lamp ? .5f : .75f, lamp ? "LAMP POST" : "TREE");
         }
         public static Rigidbody Topple(GameObject g, Vector3 v, float hard, float mass, float tall, float thick, out Collider c)
         {

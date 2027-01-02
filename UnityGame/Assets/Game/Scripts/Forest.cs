@@ -78,7 +78,7 @@ namespace PMW
         void Smash(Weak w, Vehicle p, float hard)
         {
             w.down = true; w.still.SetActive(false); foreach (var b in w.bits) b.gameObject.SetActive(true); var v = p.rb.linearVelocity; var hit = p.rb.position + v.normalized * p.spec.length * .5f; for (var i = 0; i < w.bits.Count; i++) { var b = w.bits[i]; b.isKinematic = false; b.GetComponent<Collider>().enabled = true; var near = Mathf.Clamp01(1.3f - Vector3.Distance(b.position, hit) / 7); b.linearVelocity = v * (.35f + .65f * near) * Random.Range(.7f, 1.15f) + Vector3.up * Random.Range(1.5f, 5.5f) * (.4f + near) + Random.insideUnitSphere * 2; b.angularVelocity = Random.insideUnitSphere * (4 + hard * .5f); }
-            p.rb.linearVelocity = v * .93f; p.health = Mathf.Max(0, p.health - hard * .0008f); Game.I.Shake(.45f); Sound.Play("tree", .8f, Random.Range(1.25f, 1.5f), hit); Sound.Hit(hit, hard * .35f); Fx.Leaves(hit + Vector3.up, 24);
+            p.rb.linearVelocity = v * .93f; p.health = Mathf.Max(0, p.health - hard * .0008f); Game.I.Shake(.45f); Sound.Play("tree", .8f, Random.Range(1.25f, 1.5f), hit); Sound.Hit(hit, hard * .35f); Fx.Leaves(hit + Vector3.up, 24); Stunts.Broke("GATE SMASHED", 100); Police.Breaker(hit + v.normalized * 2, .5f, "GATE");
         }
         void Mend(Weak w) { w.down = false; for (var i = 0; i < w.bits.Count; i++) { var b = w.bits[i]; if (!b.isKinematic) { b.linearVelocity = b.angularVelocity = Vector3.zero; b.isKinematic = true; } b.GetComponent<Collider>().enabled = false; b.transform.SetPositionAndRotation(w.home[i].p, w.home[i].r); b.gameObject.SetActive(false); } w.still.SetActive(true); }
 

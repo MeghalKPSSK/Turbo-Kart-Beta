@@ -28,7 +28,7 @@ namespace PMW
         {
             if (Spots.ClosedEvent) { foreach (var c in cars) if (c.gameObject.activeSelf) c.gameObject.SetActive(false); return; }
             City.I.Signals(); if (Time.time < next) return; next = Time.time + .05f; var p = Game.I.player; if (!p) return; var here = p.transform.position; GeometryUtility.CalculateFrustumPlanes(Game.I.cam, frustum);
-            var most = Options.Fleet; var out_ = 0; foreach (var c in cars)
+            var most = Spots.Racing ? Mathf.Min(7, Options.Fleet) : Options.Fleet; var out_ = 0; foreach (var c in cars)
             {
                 if (out_++ >= most) { if (c.gameObject.activeSelf && !Seen(c.transform.position)) c.gameObject.SetActive(false); continue; }
                 if (c.gameObject.activeSelf) { var d = Vector3.Distance(c.transform.position, here); c.Shade(d < 70); if (d > (c.Open ? 420 : 240) || ((c.Finished || c.Stale) && (d > 120 || !Seen(c.transform.position))) || c.Wreck) c.gameObject.SetActive(false); else continue; }
