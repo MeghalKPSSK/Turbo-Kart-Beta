@@ -82,7 +82,9 @@ namespace PMW
         public static float Back => new[] { .8f, 1, 1.35f }[Mathf.Clamp(Camera, 0, 2)]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];
         // Sharpness: Balanced is native resolution, Best supersamples a little; below native, FSR upscaling (with its sharpening pass) replaces the soft bilinear upscale. MSAA 4x on Balanced/Best keeps paint/glass edges crisp without SMAA having to blur them.
         public static float Scale => new[] { .8f, 1, 1 }[Mathf.Clamp(Quality, 0, 2)];
-        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.upscalingFilter = UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
+        /// The upscaler costs 2 to 3 ms even when there is nothing to enlarge, so it only runs below full size; at full size PMWAir does the sharpening.
+        public static UnityEngine.Rendering.Universal.UpscalingFilterSelection Filter(float scale) { var full = scale > .995f; Shader.SetGlobalFloat("_Crisp", full ? 1 : 0); return full ? UnityEngine.Rendering.Universal.UpscalingFilterSelection.Linear : UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; }
+        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
     }
 
     public enum ControlAction

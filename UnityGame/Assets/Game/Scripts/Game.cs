@@ -280,7 +280,7 @@ namespace PMW
             var at = pivot - q * Vector3.forward * back * (1 - .26f * ease) + Vector3.up * (.95f + fast * .1f + .95f * ease); if (Physics.SphereCast(pivot, .3f, (at - pivot).normalized, out var h, (at - pivot).magnitude, ~(1 << 8 | 1 << 2 | 1 << 9))) at = pivot + (at - pivot).normalized * h.distance;
             eye = Vector3.Lerp(eye, at, 1 - Mathf.Exp(-22 * dt)); if ((eye - at).magnitude > 6) eye = at; shake = Mathf.MoveTowards(shake, 0, dt * 2.2f); var j = (shake * .22f + fast * fast * .014f + (player.nitroOn ? .02f : 0)) * new Vector3(Mathf.PerlinNoise(Time.time * 23, 0) - .5f, Mathf.PerlinNoise(0, Time.time * 27) - .5f, 0); if (Behind != turned) { turned = Behind; eye = at; }
             cam.transform.position = eye + q * j; cam.transform.rotation = Quaternion.LookRotation(pivot + q * Vector3.forward * 5 + Vector3.up * (.12f - 1.1f * Mathf.SmoothStep(0, 1, crowd)) - eye) * Quaternion.Euler(0, 0, -player.steerAngle * fast * 9);
-            fov = Mathf.Lerp(fov, 60 + fast * 17 + (player.nitroOn ? 9 + 9 * Nitro.Kick : 0), dt * 4); cam.fieldOfView = fov; blur.intensity.value = .1f + fast * .45f; bend.intensity.value = Mathf.Lerp(bend.intensity.value, player.nitroOn ? .4f : fast * .06f, dt * 5);
+            fov = Mathf.Lerp(fov, 60 + fast * 17 + (player.nitroOn ? 9 + 9 * Nitro.Kick : 0), dt * 4); cam.fieldOfView = fov; blur.intensity.value = .1f + fast * .45f; blur.active = fast > .12f; bend.intensity.value = Mathf.Lerp(bend.intensity.value, player.nitroOn ? .4f : fast * .06f, dt * 5);
             probe.transform.position = t.position + Vector3.up * 1.4f; if (Time.time > probeAt) { probeAt = Time.time + .4f; probe.RenderProbe(); }
         }
     }

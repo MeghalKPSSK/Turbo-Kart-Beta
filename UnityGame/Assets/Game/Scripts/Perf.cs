@@ -88,7 +88,7 @@ namespace PMW
             {
                 // only when drawing is what holds the frame up; a smaller picture does nothing for a busy processor. Judged by the processor's time: Macs report nonsense for the graphics card's
                 var was = Cut; if (f > Aim * 1.12f && c < Aim * .85f && Cut > Least) Cut = Mathf.Max(Least, Cut - .07f); else if (Cut < 1 && f < Aim * .85f) Cut = Mathf.Min(1, Cut + .05f);
-                if (was != Cut) { rp.renderScale = Options.Scale * Cut; change = Cut > was ? 5 : 2; }
+                if (was != Cut) { rp.renderScale = Options.Scale * Cut; rp.upscalingFilter = Options.Filter(rp.renderScale); change = Cut > was ? 5 : 2; }
             }
 #if UNITY_EDITOR
             if ((noted += 1) >= 5) { noted = 0; log.Clear(); log.AppendFormat("{0:0} s  {1:0} fps  worst {2:0} ms  cpu {3:0.0} ms  gpu {4:0.0} ms  draws {5}  passes {6}  tris {7:0.00} M  shadow casters {8}  picture x{9:0.00}  at {10}\n", Time.unscaledTime, 1 / f, worst * 1000, c * 1000, g * 1000, draws.LastValue, passes.LastValue, tris.LastValue / 1e6f, shadow.LastValue, Options.Scale * Cut, Game.I && Game.I.player ? Game.I.player.transform.position.ToString("0") : "-"); try { File.AppendAllText("Logs/perf.txt", log.ToString()); } catch { } worst = 0; }

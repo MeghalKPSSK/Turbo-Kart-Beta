@@ -13,11 +13,17 @@ Shader "PMW/Air"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            float4 _SunAt, _SunDir, _SunTint;      // _SunAt: on screen, z how much it is in view
+            float4 _SunAt, _SunDir, _SunTint; float _Crisp;      // _SunAt: on screen, z how much it is in view
             bool open(float raw) { return raw == UNITY_RAW_FAR_CLIP_VALUE; }
             half4 frag(Varyings i) : SV_Target
             {
                 float2 uv = i.texcoord; float3 c = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb; float raw = SampleSceneDepth(uv), dither = InterleavedGradientNoise(i.positionCS.xy, 0);
+                if (_Crisp > .5)
+                {
+                    // Sharpens by the four neighbours, never past the lightest or darkest of them, so no halos round lamps.
+                    float2 t = _BlitTexture_TexelSize.xy; float3 n = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(0, t.y)).rgb, s = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv - float2(0, t.y)).rgb, e = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(t.x, 0)).rgb, w = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv - float2(t.x, 0)).rgb;
+                    float3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))); c = clamp(c + (c - (n + s + e + w) * .25) * .55, lo, hi);
+                }
                 if (!open(raw))
                 {
                     float3 w = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP); float away = distance(w, _WorldSpaceCameraPos);
