@@ -13,3 +13,4 @@ def rules(a):
     c = np.hypot(a.x, a.y - .215); yield 'Trim_Black', (c < .13) & (a.z > .6) & (a.z < .78) & (a.y < .335); yield 'Chrome', (c < .13) & (a.z > .735) & (a.y < .335); yield 'Lamp_Head', (c < .088) & (a.z > .70) & (a.nz > .2)
     yield 'Lamp_Tail', a.side((-.89, .20), (-.86, .25), (-.82, .20), (-.80, .18)) & (a.nz < .1)
     yield from fork(a, (.60, .27), (.908, -.370), .125, .05, 'Trim_Black', (.34, .70))
+def exh_stock(a): return a.side((-.62, -.24), (-.50, -.245), (-.22, -.30), (-.14, -.36), (-.12, -.47), (-.62, -.44))
