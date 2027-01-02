@@ -94,7 +94,7 @@ Shader "PMW/Lit"
                 BRDFData b; InitializeBRDFData(s, b); BRDFData coat = CreateClearCoatBRDFData(s, b); AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(d, s); Light sun = GetMainLight(); sun.shadowAttenuation = shaded(d.positionWS, away); sun.color *= ao.directAmbientOcclusion;
                 half3 c = GlobalIllumination(b, coat, s.clearCoatMask, d.bakedGI, ao.indirectAmbientOcclusion, d.positionWS, d.normalWS, d.viewDirectionWS, d.normalizedScreenSpaceUV) + LightingPhysicallyBased(b, coat, sun, d.normalWS, d.viewDirectionWS, s.clearCoatMask, false);
                 #if defined(_ADDITIONAL_LIGHTS)
-                InputData inputData = d; uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, d, half4(1, 1, 1, 1), ao); c += LightingPhysicallyBased(b, coat, q, d.normalWS, d.viewDirectionWS, s.clearCoatMask, false); LIGHT_LOOP_END
+                [branch] if (away < 260) { InputData inputData = d; uint pixelLightCount = GetAdditionalLightsCount(); LIGHT_LOOP_BEGIN(pixelLightCount) Light q = GetAdditionalLight(lightIndex, d, half4(1, 1, 1, 1), ao); c += LightingPhysicallyBased(b, coat, q, d.normalWS, d.viewDirectionWS, s.clearCoatMask, false); LIGHT_LOOP_END }     // every lamp is near you; a kilometre off, their short reach overflowed and turned whole blocks white
                 #endif
                 return half4(c + s.emission, 1);
             }
