@@ -73,13 +73,14 @@ namespace PMW
                 j.pay = j.mode switch { "drag" => new[] { 500, 0, 0 }, "load" => new[] { 600, 400, 250 }, "evade" => new[] { 300, 300, 300 }, "run" when k == "boss" => new[] { 3000, 2000, 1200 }, "run" => new[] { 900, 600, 300 }, "drift" => new[] { 900, 900, 900 }, _ => new[] { 800 + 120 * Career.Down, 0, 0 } };
             }
             // The line it follows: round the track, or along the streets from one marker to the next.
-            if (j.mode is "circuit" or "ghost") Ring(s, j);
-            else if (j.legs.Count > 0)
+            void Build()
             {
+                j.marks.Clear();
                 var way = new List<Vector3>(); var part = new List<Vector3>(); var turns = new List<(int, int)>(); var a = s.at; var round = new List<(Vector3, string)>(j.legs); if (j.laps > 1) { round.Add((s.at, "Line")); j.legs.Clear(); for (var l = 0; l < j.laps; l++) j.legs.AddRange(round); } var face = Vector3.zero; for (var l = 0; l < j.legs.Count; l++) { var at = j.legs[l].at; part.Clear(); turns.Clear(); Island.I.Way(a, face, at, part, turns); /* in and straight back out again is no race: the marker moves to where the two ways part */ if (l > 0) { while (way.Count > 2 && part.Count > 2 && Flat(way[^2], part[1]) < 9) { way.RemoveAt(way.Count - 1); part.RemoveAt(0); } j.legs[l - 1] = (way[^1], j.legs[l - 1].name); } foreach (var q in part) if (way.Count == 0 || Flat(way[^1], q) > .5f) way.Add(q); if (way.Count > 1) face = (way[^1] - way[^2]).normalized; a = at; }
                 if (way.Count < 2) way.Add(way[0] + Vector3.forward * 20); j.course = Course.Lay(way); j.course.lap = j.course.Length / j.laps; var from_ = 0; foreach (var (at, _) in j.legs) { var best = 1e9f; var n = from_; for (var i = from_; i < j.course.n; i++) { var d = Flat(j.course.p[i], at); if (d < best - 1) { best = d; n = i; } else if (d > best + 500 && best < 25) break; } j.marks.Add(n); from_ = n; } j.length = j.course.Length;
             }
-            float L = j.length, n_ = j.legs.Count; j.times = k == "boss" ? new[] { L / 40 + 3 * n_, L / 35 + 4 * n_, L / 30 + 5 * n_ } : j.mode == "drift" ? new[] { L / 13, L / 13, L / 13 + .1f } : tale == "rescue" ? new[] { L / 34, L / 29, L / 25 + 8 } : new[] { L / 35 + 4 * n_, L / 28 + 5 * n_, L / 20 + 6 * n_ }; return s.job = j;
+            if (j.mode is "circuit" or "ghost" || tale == null && k == "circuit") Ring(s, j); else if (j.legs.Count > 0) { Build(); for (var n = 0; n < 5 && j.length < 3200 && (tale == null || tale == "dev") && (j.mode == "sprint" || j.mode == "escape"); n++) { Leg(600, 1900); Build(); } }
+            float L = j.length, n_ = j.legs.Count; j.times = tale == null && k == "boss" ? new[] { L / 40 + 3 * n_, L / 35 + 4 * n_, L / 30 + 5 * n_ } : j.mode == "drift" ? new[] { L / 13, L / 13, L / 13 + .1f } : tale == "rescue" ? new[] { L / 34, L / 29, L / 25 + 8 } : new[] { L / 35 + 4 * n_, L / 28 + 5 * n_, L / 20 + 6 * n_ }; return s.job = j;
         }
         bool rescue = true;
         /// A lap of the real circuit nearest the sign, four markers to a lap.
