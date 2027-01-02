@@ -21,7 +21,7 @@ namespace PMW
         }
 #endif
 #if UNITY_EDITOR
-        int shown, spot, mirrorWas;
+        int verge, shown, spot, mirrorWas;
         /// Every kind of traffic, parked ahead in daylight, two at a time.
         void Parade()
         {
@@ -84,6 +84,8 @@ namespace PMW
             if (k != null && k.backslashKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Parade(); }
             if (k != null && k.semicolonKey.wasPressedThisFrame && Game.I && Game.I.player && !sweeping) StartCoroutine(Sweep(k.shiftKey.isPressed)); if (k != null && k.bKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 10; var r = System.Array.Find(Island.Roads, q => q.name == "forest trail"); var at = r.start + 22 + 44 * spot - 7; spot = (spot + 1) % 8; var way = Island.Along(at); Game.I.player.Place(Island.P[at] + Vector3.up * .5f, Quaternion.LookRotation(way), 0); }
             if (k != null && k.commaKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Dummy(); } if (k != null && k.nKey.wasPressedThisFrame && !Title.Open) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = Sky.Hour is > 6 and < 19 ? 22 : 11; }
+            if (k != null && k.f4Key.wasPressedThisFrame) Grass.Hide = !Grass.Hide;
+            if (k != null && k.f8Key.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Sky.Turn(Sky.Kind.Clear, true); Sky.Hour = 10; var open = new System.Collections.Generic.List<int>(); for (var q = 0; q < Island.P.Length; q += 60) if (!Forest.Wood(Island.Roads[Island.Owner(q)]) && Forest.Deep(Island.P[q].x, Island.P[q].z) < .05f && Island.Out(Island.P[q].x, Island.P[q].z) > 900 && Island.P[q].y > 4) open.Add(q); var at = open[(verge++ * 37) % open.Count]; Game.I.player.Place(Island.P[at] + Vector3.up * .5f, Quaternion.LookRotation(Island.Along(at)), 0); }
             if (k != null && k.periodKey.wasPressedThisFrame && Game.I && Game.I.player) { Testing = true; Police.Test(); }
             if (k != null && k.rightBracketKey.wasPressedThisFrame && Game.I && Game.I.player) { Count(); Testing = true; Game.I.player.Place(new Vector3(146, 14.6f, -798), Quaternion.Euler(0, k.shiftKey.isPressed ? -90 : 0, 0), 0); }
 #endif

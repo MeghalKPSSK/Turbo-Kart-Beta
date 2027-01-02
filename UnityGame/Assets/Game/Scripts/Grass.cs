@@ -9,6 +9,7 @@ namespace PMW
         readonly Dictionary<(int, int), Patch> patches = new(); readonly Queue<(int, int)> old = new(); readonly Plane[] view = new Plane[6]; Mesh near, far; Material wild, lawn; static readonly List<Rect> lawns = new(); static readonly Dictionary<(int, int), List<Vector3>> beds = new(); readonly List<Matrix4x4> a = new(), b = new();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { I = null; lawns.Clear(); beds.Clear(); Hide = false; }
         public static float Reach => new[] { 0, 30, 44 }[Mathf.Clamp(Options.Quality, 0, 2)];
+        public static void Clear() { lawns.Clear(); beds.Clear(); }
         public static void Lawn(Rect r) => lawns.Add(r);
         /// Grass in a planter or on a roof: a strip of it, half as wide and long as given.
         public static void Bed(float x, float y, float z, float w, float d) { if (Crowd.Silent) return; var n = Mathf.Min(60, Mathf.CeilToInt(w * d * 4 * 9)); for (var k = 0; k < n; k++) { var h = Hash(k, Mathf.RoundToInt(x * 10), Mathf.RoundToInt(z * 10)); var p = new Vector3(x + ((h & 1023) / 511.5f - 1) * w, y, z + ((h >> 10 & 1023) / 511.5f - 1) * d); if (Crowd.Ahead != Vector3.zero) p = Crowd.From + new Vector3(Crowd.Ahead.z, 0, -Crowd.Ahead.x) * p.x + Crowd.Ahead * p.z + Vector3.up * p.y; var c = (Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.z / Cell)); if (!beds.TryGetValue(c, out var l)) beds[c] = l = new(); l.Add(p); } }
