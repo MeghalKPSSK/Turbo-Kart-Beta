@@ -103,7 +103,17 @@ namespace PMW
             var inner = Rect.MinMaxRect(r.xMin + (edge && i < 0 ? 0 : Walk), r.yMin + (edge && j < 0 ? 0 : Walk), r.xMax - (edge && i >= NX - 1 ? 0 : Walk), r.yMax - (edge && j >= NZ - 1 ? 0 : Walk)); if (edge && (i >= 0 && i < NX - 1)) { inner.xMin = r.xMin; inner.xMax = r.xMax; } if (edge && (j >= 0 && j < NZ - 1)) { inner.yMin = r.yMin; inner.yMax = r.yMax; }
             // Rows along the south and north sides, then what is left of the east and west ones.
             var depth = Mathf.Min(21, inner.height / 2 - 2); Row(s, root, inner.xMin, inner.xMax, inner.yMin, depth, true, 1, core); Row(s, root, inner.xMin, inner.xMax, inner.yMax, depth, true, -1, core);
+            // The slits between one row's backs and the next row's side, and whole lanes through thin blocks, are shut with iron gates.
+            var lane = inner.height - depth * 2 <= 14; foreach (var x in new[] { inner.xMin + .6f, inner.xMax - .6f }) if (lane) Grille(s, root, new(x, inner.yMin + depth - 5), new(x, inner.yMax - depth + 5)); else { Grille(s, root, new(x, inner.yMin + depth - 5), new(x, inner.yMin + depth + .4f)); Grille(s, root, new(x, inner.yMax - depth - .4f), new(x, inner.yMax - depth + 5)); }
+            if (i < 0 || i >= NX - 1) if (j < 0 || j >= NZ - 1) { float x = i < 0 ? inner.xMax : inner.xMin, z = j < 0 ? inner.yMax : inner.yMin, ex = i < 0 ? r.xMax : r.xMin, ez = j < 0 ? r.yMax : r.yMin; var (kx, kz) = (i < 0 ? 1 : -1, j < 0 ? 1 : -1); Grille(s, root, new(x - kx * .4f, z - kz * .6f), new(ex + kx * .4f, z - kz * .6f)); Grille(s, root, new(x - kx * .6f, z - kz * .4f), new(x - kx * .6f, ez + kz * .4f)); }
             var side = Mathf.Min(21, inner.width / 2 - 2); if (inner.height - depth * 2 > 14) { Row(s, root, inner.yMin + depth, inner.yMax - depth, inner.xMin, side, false, 1, core); Row(s, root, inner.yMin + depth, inner.yMax - depth, inner.xMax, side, false, -1, core); }
+        }
+        /// An iron gate across a gap between two houses.
+        void Grille(Sheet s, Transform root, Vector2 a, Vector2 b)
+        {
+            var len = Vector2.Distance(a, b); if (len < .3f) return; var n = Mathf.Max(2, Mathf.RoundToInt(len / .16f)); var lo = Mathf.Min(Height(a.x, a.y), Height(b.x, b.y)) + Kerb; var hi = Mathf.Max(Height(a.x, a.y), Height(b.x, b.y)) + Kerb + 2.2f; for (var k = 0; k <= n; k++) { var p = Vector2.Lerp(a, b, k / (float)n); var t = k % 12 == 0 ? .04f : .012f; s.Box(pole, new(p.x - t, lo - .1f, p.y - t), new(p.x + t, hi + (k % 12 == 0 ? .1f : .14f), p.y + t)); }
+            foreach (var h in new[] { lo + .18f, hi - .25f, hi - .05f }) s.Box(pole, new(Mathf.Min(a.x, b.x) - .022f, h, Mathf.Min(a.y, b.y) - .022f), new(Mathf.Max(a.x, b.x) + .022f, h + .05f, Mathf.Max(a.y, b.y) + .022f));
+            var g = new GameObject("fence"); g.transform.SetParent(root, false); var c = g.AddComponent<BoxCollider>(); c.center = new((a.x + b.x) / 2, (lo + hi) / 2 + .3f, (a.y + b.y) / 2); c.size = new(Mathf.Abs(a.x - b.x) + .3f, hi - lo + 1.4f, Mathf.Abs(a.y - b.y) + .3f);
         }
         void Row(Sheet s, Transform root, float a, float b, float line, float depth, bool alongX, int into, float core)
         {
