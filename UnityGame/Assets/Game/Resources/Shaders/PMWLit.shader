@@ -23,6 +23,7 @@ Shader "PMW/Lit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
         #include "PMWGust.hlsl"
+        TEXTURE2D(_Pools); SAMPLER(sampler_Pools); TEXTURE2D(_Tread); SAMPLER(sampler_Tread); float4 _TreadAt;
         float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
@@ -58,6 +59,7 @@ Shader "PMW/Lit"
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
@@ -141,7 +143,8 @@ Shader "PMW/Lit"
                 float3 n = normalize(i.n); if (!front) n = -n;
                 float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
+                SurfaceData s = (SurfaceData)0; s.occlusion = 1; if (_TreadAt.w > .5 && distance(i.ws.xz, _TreadAt.xz) < 30) { float track = SAMPLE_TEXTURE2D_LOD(_Tread, sampler_Tread, i.ws.xz / 64, 0).g * edge; s.albedo *= 1 - .48 * track; s.smoothness = lerp(s.smoothness, .58 + .34 * _Soak, track * .8); }      // your own tracks, packed dark and shiny
+                        s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
                 {
                     if (_Shape > .01) { float3 o = SAMPLE_TEXTURE2D(_Bump, sampler_Bump, i.uv).rgb * 2 - 1; if (i.os.x < 0) o.x = -o.x; n = normalize(lerp(n, TransformObjectToWorldDir(o), _Shape * smoothstep(.3, .6, dot(o, o)))); }   // light follows the million-triangle original, not the light game mesh
@@ -215,7 +218,7 @@ Shader "PMW/Lit"
                 }
                 if (_Soak > .004 && _Kind < .5 && _Cut <= 0 && _Skin <= 0)      // rain: everything darker, and water lying in the low spots
                 {
-                    float up = saturate((normalize(i.n).y - .55) * 3) * _Soak; float2 q = i.ws.xz * .13; float2 a = floor(q), f = frac(q); f = f * f * (3 - 2 * f); float4 k = frac(sin(float4(dot(a, float2(12.99, 78.23)), dot(a + float2(1, 0), float2(12.99, 78.23)), dot(a + float2(0, 1), float2(12.99, 78.23)), dot(a + 1, float2(12.99, 78.23)))) * 43758.5); float low = lerp(lerp(k.x, k.y, f.x), lerp(k.z, k.w, f.x), f.y) * .75 + .25 * m.g;
+                    float up = saturate((normalize(i.n).y - .55) * 3) * _Soak; float2 q = i.ws.xz * .13; float2 a = floor(q), f = frac(q); f = f * f * (3 - 2 * f); float low = SAMPLE_TEXTURE2D_LOD(_Pools, sampler_Pools, (a + f + .5) / 64, 0).r * .75 + .25 * m.g;      // the same sheet the tyres feel (Tread.cs)
                     float pool = smoothstep(.60, .74, low) * (_Land > .5 ? .25 : 1); s.albedo *= 1 - .36 * up; s.smoothness = lerp(s.smoothness, lerp(.66, .97, pool), up * (_Land > .5 ? .45 : 1)); float3 flat = normalize(i.n);
                     float2 r = 0; if (_Drops > .05 && distance(i.ws, _WorldSpaceCameraPos) < 26) { float2 g = i.ws.xz * 3.1, c = floor(g); float t = _Time.y * 1.7 + frac(sin(dot(c, float2(41.3, 289.1))) * 45758.5) * 9; float2 o = frac(g) - .5 - (frac(sin(float2(dot(c, float2(27.1, 61.7)), dot(c, float2(113.5, 71.9))) + floor(t)) * 43758.5) - .5) * .5; float l = length(o), w = frac(t) * .5; r = o / max(l, .02) * sin((l - w) * 46) * exp(-abs(l - w) * 26) * (1 - frac(t)) * _Drops; }
                     n = normalize(lerp(n, flat, up * (.35 + .6 * pool)) + float3(r.x, 0, r.y) * .30 * up);
@@ -242,8 +245,13 @@ Shader "PMW/Lit"
             #pragma fragment sf
             #pragma multi_compile_local _ _CUTOUT
             #pragma multi_compile_instancing
-            float3 _LightDirection;
-            V sv(A i) { V o = vert(i); o.cs = TransformWorldToHClip(ApplyShadowBias(o.ws, o.n, _LightDirection)); o.cs = ApplyShadowClamping(o.cs); return o; }
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            float3 _LightDirection, _LightPosition;
+            V sv(A i) { V o = vert(i); float3 to = _LightDirection;
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                to = normalize(_LightPosition - o.ws);
+                #endif
+                o.cs = TransformWorldToHClip(ApplyShadowBias(o.ws, o.n, to)); o.cs = ApplyShadowClamping(o.cs); return o; }
             half4 sf(V i) : SV_Target { clipped(i); return 0; }
             ENDHLSL
         }

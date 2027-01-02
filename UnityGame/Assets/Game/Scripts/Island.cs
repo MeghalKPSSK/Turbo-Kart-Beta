@@ -165,6 +165,8 @@ namespace PMW
             for (var q = -1; q <= 1; q += 2) { if (!Railed(k, q)) continue; var e = q * (w + RailAt); Vector3 a = Edge(k, e, dip), b = Edge(j, e, dip); Forest.Rail(s, a, b, Aside(k, q)); }
             Signs(s, k, dip);
         }
+        /// How wet the mud is here, by the picture on it.
+        public float Mire(Vector3 p) { var best = 1e9f; float u = 0, v = 0; foreach (var k in At(p).roads) { var r = Roads[owner[k]]; if (!Forest.Wood(r)) continue; var a = P[k]; var b = P[k + 1]; float ex = b.x - a.x, ez = b.z - a.z, l = ex * ex + ez * ez, t = Mathf.Clamp01(((p.x - a.x) * ex + (p.z - a.z) * ez) / l), dx = p.x - a.x - ex * t, dz = p.z - a.z - ez * t, d = dx * dx + dz * dz; if (d >= best) continue; best = d; var side = (dx * ez - dz * ex) / Mathf.Sqrt(l); u = .5f + side / 8.6f; v = (k - r.start + t) * r.step / 8.6f; } return best < 1e8f ? Tread.Mire(u, v) : 0; }
         /// The watch tower stands by the forest trail, where the fewest trees have to give way.
         void Watch()
         {

@@ -37,12 +37,12 @@ Shader "PMW/Grass"
                 }
                 // clumps lean together, blades keep a little will of their own, tips curl over
                 float2 cell = floor(root.xz / .9 + soft(root.xz * 2) * .6); float turn = h21(cell) * 6.283 + (chance - .5) * 1.6; float2 lean = float2(cos(turn), sin(turn)); float bend = (.16 + .30 * h21(cell + 7)) * t * t + .16 * t * t * t * t;
-                float gust = soft(root.xz * .11 - _Time.y * float2(.95, .55)), sway = (gust * gust * 1.1 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * .07) * (.35 + _GrassGust.x); if (_GustNow.z > .5) { float g = gustAt(root.xz); sway = g * 1.35 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * (.05 + .07 * g); } ws.xz += (lean * bend + float2(.866, .5) * sway * t * t * .55) * tall / max(t, .01); ws.y -= tall * (bend * .35 + sway * sway * t * .18);
+                float gust = soft(root.xz * .11 - _Time.y * float2(.95, .55)), sway = (gust * gust * 1.1 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * .07) * (.35 + _GrassGust.x); if (_GustNow.z > .5) { float g = gustAt(root.xz); sway = g * 1.7 + sin(_Time.y * 3.1 + root.x * 1.7 + root.z + chance * 5) * (.05 + .07 * g); } ws.xz += (lean * bend + float2(.866, .5) * sway * t * t * .55) * tall / max(t, .01); ws.y -= tall * (bend * .35 + sway * sway * t * .18);
                 float under = distance(root.xz, _TreadAt.xz) < 30 ? SAMPLE_TEXTURE2D_LOD(_Tread, sampler_Tread, root.xz / 64, 0).r : 0; ws.y -= under * tall * .82; ws.xz += float2(cos(chance * 9), sin(chance * 9)) * under * t * tall * .55;      // flat where a tyre went, up again bit by bit
                 float2 off = root.xz - _GrassCar.xz; float d = length(off), push = saturate(1.9 - d) * _GrassCar.w * step(abs(root.y - _GrassCar.y), 2); ws.xz += off / max(d, .01) * push * t * tall; ws.y -= push * tall * .75;       // flattened under the car
                 float away = distance(root, _WorldSpaceCameraPos); float reach = _Lawn > .5 || _GrassBlades < 1 ? _GrassFar : _GrassBlades; keep *= saturate((reach - away) / (reach * .3)); ws = lerp(root - float3(0, .04, 0), ws, keep);
                 float3 side = normalize(float3(-lean.y, 0, lean.x)); o.n = normalize(float3(0, 1, 0) + float3(lean.x, 0, lean.y) * (.35 + bend) + side * (i.uv.x - .5) * .9); o.ws = ws; o.cs = TransformWorldToHClip(ws); o.fog = ComputeFogFactor(o.cs.z);
-                o.c = float4(base * lerp(.38, 1.75, t) * lerp(.82, 1.18, chance), t); return o;
+                o.c = float4(base * lerp(.38, 1.75, t) * lerp(.82, 1.18, chance) * (_GustNow.z > .5 ? 1 + .42 * t * gustAt(root.xz) : 1), t); return o;
             }
             half4 frag(V i, bool front : SV_IsFrontFace) : SV_Target
             {

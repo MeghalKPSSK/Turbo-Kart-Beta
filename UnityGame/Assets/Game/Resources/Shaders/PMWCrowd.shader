@@ -69,8 +69,13 @@ Shader "PMW/Crowd"
             HLSLPROGRAM
             #pragma vertex sv
             #pragma fragment sf
-            float3 _LightDirection;
-            V sv(A i) { V o = vert(i); o.cs = TransformWorldToHClip(ApplyShadowBias(o.ws, o.n, _LightDirection)); o.cs = ApplyShadowClamping(o.cs); return o; }
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            float3 _LightDirection, _LightPosition;
+            V sv(A i) { V o = vert(i); float3 to = _LightDirection;
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                to = normalize(_LightPosition - o.ws);
+                #endif
+                o.cs = TransformWorldToHClip(ApplyShadowBias(o.ws, o.n, to)); o.cs = ApplyShadowClamping(o.cs); return o; }
             half4 sf(V i) : SV_Target { return 0; }
             ENDHLSL
         }
