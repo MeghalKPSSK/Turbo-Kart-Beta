@@ -12,12 +12,41 @@ namespace PMW
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot() { foreach (var c in FindObjectsByType<Camera>()) Destroy(c.gameObject); foreach (var l in FindObjectsByType<Light>()) Destroy(l.gameObject); new GameObject("Project Most Wanted").AddComponent<Game>(); }
 
-        void Awake() { try { BootGame(); } catch (System.Exception e) { Debug.LogError("[pmw] BOOT FAILED: " + e); var c = new GameObject("BootError").AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 999; var t = new GameObject("Msg").AddComponent<Text>(); t.transform.SetParent(c.transform, false); t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); t.fontSize = 22; t.color = Color.red; t.text = "BOOT ERROR: " + e.Message; t.rectTransform.anchorMin = Vector2.zero; t.rectTransform.anchorMax = Vector2.one; t.rectTransform.offsetMin = new(40, 40); t.rectTransform.offsetMax = new(-40, -40); } }
-        void BootGame()
+        /// The world goes up in small pieces behind the studio intros, so the pictures run smoothly and always run to the end.
+        bool ready; public static bool Ready => I && I.ready; Text loadText; RectTransform loadBar; GameObject loadView; float loadAt; const int LoadSteps = 175; readonly System.Diagnostics.Stopwatch bootClock = new();
+        void Awake() { StartCoroutine(Boot_()); }
+        void BootFailed(System.Exception e) { Debug.LogError("[pmw] BOOT FAILED: " + e); var c = new GameObject("BootError").AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 1100; var t = new GameObject("Msg").AddComponent<Text>(); t.transform.SetParent(c.transform, false); t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); t.fontSize = 22; t.color = Color.red; t.text = "BOOT ERROR: " + e.Message; t.rectTransform.anchorMin = Vector2.zero; t.rectTransform.anchorMax = Vector2.one; t.rectTransform.offsetMin = new(40, 40); t.rectTransform.offsetMax = new(-40, -40); }
+        /// Runs the building steps, a few milliseconds of them a frame while an intro is on and most of the frame once it is over.
+        System.Collections.IEnumerator Boot_()
         {
-            I = this; Time.timeScale = 1; AudioListener.pause = false; Intro.Play(); Title.Show(); Application.runInBackground = true; Application.targetFrameRate = 120; Perf.Begin(gameObject); Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look(); Options.Apply();
-            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); if (LoadLastPosition(out var savedAt, out var savedTurn)) { at = savedAt; turn = savedTurn; } Drive(Career.Ride(Garage.SelectedRide), at, turn); var traffic = new GameObject("Traffic").AddComponent<Traffic>(); if (Title.Open) traffic.gameObject.SetActive(false);
-            new GameObject("Sound").AddComponent<Sound>(); Music.Begin(); Crowd.Begin(); Mirror.Make(); new GameObject("Stunts").AddComponent<Stunts>(); var air = cam.gameObject.AddComponent<Air>(); air.cam = cam; air.sun = sun; cam.gameObject.AddComponent<Haze>(); Fx.Motes(cam.transform); hud = new GameObject("HUD").AddComponent<Hud>(); new GameObject("Spots").AddComponent<Spots>(); new GameObject("Sky").AddComponent<Sky>(); new GameObject("Police").AddComponent<Police>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
+            try { Prepare(); } catch (System.Exception e) { BootFailed(e); yield break; }
+            while (Intro.Playing && !Intro.Rolling) yield return null;
+            var began = Time.realtimeSinceStartup; var steps = new System.Collections.Generic.Stack<System.Collections.IEnumerator>(); steps.Push(Steps()); var done = 0; var worst = 0f; bootClock.Restart();
+            while (steps.Count > 0)
+            {
+                var from = bootClock.Elapsed.TotalMilliseconds; bool more; try { more = steps.Peek().MoveNext(); } catch (System.Exception e) { BootFailed(e); yield break; }
+                var took = (float)(bootClock.Elapsed.TotalMilliseconds - from); worst = Mathf.Max(worst, took); if (took > 40) Debug.Log($"[pmw] boot step {done} took {took:0} ms"); done++;
+                if (!more) steps.Pop(); else if (steps.Peek().Current is System.Collections.IEnumerator inner) { steps.Push(inner); continue; }
+                if (bootClock.Elapsed.TotalMilliseconds < (Intro.Playing ? 6 : 28)) continue; Progress(done / (float)LoadSteps); yield return null; bootClock.Restart();
+            }
+            ready = true; if (loadView) Destroy(loadView); Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s, world {Time.realtimeSinceStartup - began:0.0}s in {done} steps, longest {worst:0} ms, intro {(Intro.Playing ? "still on" : "over")}");
+        }
+        /// Shown only when the intros are over and the world is not up yet.
+        void Progress(float k)
+        {
+            if (Intro.Playing) return; if (!loadView)
+            {
+                loadView = new GameObject("Loading"); Ui.Canvas(loadView, 900); var back = Ui.Fill(loadView.transform, "Black").gameObject.AddComponent<Image>(); back.color = Color.black; var art = Resources.Load<Texture2D>("Title/logo"); if (art) { var l = Ui.Box(loadView.transform, "Logo", new(.5f, .5f), new(0, 60), new(620, 620f * art.height / art.width)).gameObject.AddComponent<RawImage>(); l.texture = art; }
+                var rail = Ui.Box(loadView.transform, "Rail", new(.5f, 0), new(0, 120), new(620, 8)); rail.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, .15f); loadBar = Ui.Box(rail, "Bar", new(0, .5f), Vector2.zero, new(0, 8)); loadBar.pivot = new(0, .5f); loadBar.gameObject.AddComponent<Image>().color = Ui.Acid; loadText = Ui.Say(loadView.transform, "LOADING", Ui.Anton, 30, Ui.Paper, new(.5f, 0), new(0, 160));
+            }
+            loadBar.sizeDelta = new(620 * Mathf.Clamp01(k), 8);
+        }
+        void Prepare() { I = this; Time.timeScale = 1; AudioListener.pause = false; Look(); Intro.Play(); Application.runInBackground = true; Application.targetFrameRate = 120; Perf.Begin(gameObject); Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); }
+        System.Collections.IEnumerator Steps()
+        {
+            Options.Apply(); yield return null;
+            city = new GameObject("City").AddComponent<City>(); yield return city.Generate(night); var at = Spawn(4, 2, out var turn); if (LoadLastPosition(out var savedAt, out var savedTurn)) { at = savedAt; turn = savedTurn; } Title.Show(); yield return null; Drive(Career.Ride(Garage.SelectedRide), at, turn); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; yield return null; var traffic = new GameObject("Traffic").AddComponent<Traffic>(); if (Title.Open) traffic.gameObject.SetActive(false); yield return null;
+            new GameObject("Sound").AddComponent<Sound>(); Music.Begin(); yield return null; Crowd.Begin(); yield return null; Mirror.Make(); new GameObject("Stunts").AddComponent<Stunts>(); var air = cam.gameObject.AddComponent<Air>(); air.cam = cam; air.sun = sun; cam.gameObject.AddComponent<Haze>(); Fx.Motes(cam.transform); yield return null; hud = new GameObject("HUD").AddComponent<Hud>(); yield return null; new GameObject("Spots").AddComponent<Spots>(); yield return null; new GameObject("Sky").AddComponent<Sky>(); yield return null; new GameObject("Police").AddComponent<Police>(); yield return null;
             BuildSaveIndicator();
         }
         void BuildSaveIndicator()
@@ -201,7 +230,7 @@ namespace PMW
 
         void Update()
         {
-            if (thaw > 0 && Time.unscaledTime > thaw && !Menu.Open && !Title.Open && !Intro.Playing) { thaw = 0; Time.timeScale = 1; }
+            if (!ready) return; if (thaw > 0 && Time.unscaledTime > thaw && !Menu.Open && !Title.Open && !Intro.Playing) { thaw = 0; Time.timeScale = 1; }
             if (Menu.Open) { hud.gameObject.SetActive(Menu.Choosing); return; }
             if (Intro.Playing || Title.Open) { hud.gameObject.SetActive(false); player.throttle = player.brake = player.steerInput = 0; player.hold = true; return; }
             if (menuShut) { menuShut = false; return; } Career.Begin();
@@ -251,7 +280,7 @@ namespace PMW
         }
         void LateUpdate()
         {
-            if (saveIndicator && saveIndicator.gameObject.activeSelf)
+            if (!ready) return; if (saveIndicator && saveIndicator.gameObject.activeSelf)
             {
                 if (saveSpinner) saveSpinner.Rotate(0, 0, 180 * Time.unscaledDeltaTime);
                 if (Time.unscaledTime >= saveIndicatorAt) saveIndicator.gameObject.SetActive(false);

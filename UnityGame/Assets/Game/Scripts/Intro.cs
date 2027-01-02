@@ -5,8 +5,8 @@ namespace PMW
     /// Any key or click jumps to the second one, and again into the game.
     public class Intro : MonoBehaviour
     {
-        public static bool Playing { get; private set; } const double Second = 16 * 60 / 190.0; VideoPlayer video; RawImage screen; RenderTexture target; float started = -1, wait;
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => Playing = false;
+        public static bool Playing { get; private set; } /* the film is running, so the machine may get on with other work */ public static bool Rolling { get; private set; } const double Second = 16 * 60 / 190.0; VideoPlayer video; RawImage screen; RenderTexture target; float started = -1, wait;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() => Playing = Rolling = false;
         public static void Play()
         {
             var clip = Resources.Load<VideoClip>("Intro/StudioIntros"); if (!clip) return; Playing = true; var i = new GameObject("Intro").AddComponent<Intro>(); var c = i.gameObject.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 1000;
@@ -16,10 +16,10 @@ namespace PMW
         }
         void Update()
         {
-            wait += Time.unscaledDeltaTime; if (started < 0) { if (wait > 6) End(); return; } if (video.frame > 0) screen.color = Color.white; if (Time.unscaledTime - started < .4f) return;
+            /* a frame that hangs while something loads is not the film being late */ wait += Mathf.Min(.1f, Time.unscaledDeltaTime); if (started < 0) { if (wait > 15) { Debug.LogWarning("[pmw] intro: never got ready"); End(); } return; } if (video.frame > 0) { screen.color = Color.white; Rolling = true; } else if (Time.unscaledTime - started > 8) { End(); return; } if (Time.unscaledTime - started < .4f) return;
             var press = Keyboard.current?.anyKey.wasPressedThisFrame == true || Mouse.current?.leftButton.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true; if (!press) return; if (video.time < Second - .2) video.time = Second; else End();
         }
-        void End() { if (!Playing) return; Playing = false; Destroy(gameObject); }
-        void OnDestroy() { Playing = false; if (target) target.Release(); }
+        void End() { if (!Playing) return; Debug.Log($"[pmw] intro ended at {video.time:0.0} of {video.length:0.0}s"); Playing = Rolling = false; Destroy(gameObject); }
+        void OnDestroy() { Playing = Rolling = false; if (target) target.Release(); }
     }
 }

@@ -191,7 +191,7 @@ namespace PMW
         }
         void Update()
         {
-            if (Intro.Playing) { group.alpha = 0; return; }
+            if (Intro.Playing || !Game.Ready) { group.alpha = 0; return; }
             if (leaving < 0) AudioListener.pause = true;
             var now = Time.unscaledTime;
             if (born < 0) { born = now; group.alpha = 1; if (music.clip) music.Play(); }
