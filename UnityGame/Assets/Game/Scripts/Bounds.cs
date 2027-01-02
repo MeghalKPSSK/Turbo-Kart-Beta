@@ -85,7 +85,8 @@ namespace PMW
             for (var k = 0; k < Mathf.Min(16, l.Count); k++) foreach (var (speed, slant) in new[] { (12f, 0f), (35f, 0f), (75f, 0f), (75f, 40f) })
             {
                 var (at, way) = l[(k * 7) % Mathf.Min(l.Count, 112)]; var d = Quaternion.Euler(0, slant, 0) * way; var back = Mathf.Min(speed * .25f + 5, 16); var from = at - d * back; from.y = at.y + .5f; car.Place(from, Quaternion.LookRotation(d)); yield return new WaitForFixedUpdate(); car.rb.linearVelocity = d * speed; var end = Time.time + back / speed + .9f; while (Time.time < end) { car.throttle = 1; yield return new WaitForFixedUpdate(); }
-                tries++; var off = Vector3.Dot(car.transform.position - at, way); if (off > .6f) { through++; say += $" THROUGH at {at} {speed * 3.6f:0} km/h slant {slant}: {off:0.0} m"; }
+                tries++; var off = Vector3.Dot(car.transform.position - at, way); var where = car.transform.position; if (off > .6f && I.Clear_(where.x, where.z) > Walk_ + .3f && !Yard_(where.x, where.z, 1)) {     // round the end of a fence on to the next road is fair
+                    through++; say += $" THROUGH at {at} {speed * 3.6f:0} km/h slant {slant}: {off:0.0} m"; }
             }
             say = $"[ram] near {me}: {tries} hits at 43 to 270 km/h, {through} got through.{say}"; Debug.Log(say); System.IO.File.AppendAllText("Logs/flood.txt", say + "\n");
         }
