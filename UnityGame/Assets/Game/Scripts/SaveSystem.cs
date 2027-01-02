@@ -33,13 +33,13 @@ namespace PMW
 
     public static class SaveSystem
     {
-        static readonly string[] OptionKeys =
+        static readonly string[] OptionKeys = new[]
         {
             "nlr.sound", "nlr.mirror", "nlr.music", "nlr.miles", "nlr.traffic",
             "nlr.camera", "nlr.north", "nlr.skin", "nlr.quality", "nlr.clock",
             "nlr.weather", "nlr.hour", "nlr.sky", "nlr.ride", "nlr.rep",
             "nlr.bounty", "nlr.wins"
-        };
+        }.Concat(Career.Keys).ToArray();
 
         static readonly HashSet<string> GlobalSettings = new()
         {
@@ -52,7 +52,7 @@ namespace PMW
             key is "nlr.sound" or "nlr.mirror" or "nlr.music" or "nlr.miles" or "nlr.traffic"
                 or "nlr.camera" or "nlr.north" or "nlr.skin" or "nlr.quality" or "nlr.clock"
                 or "nlr.weather" or "nlr.sky" or "nlr.rep" or "nlr.bounty" or "nlr.wins"
-            || key.StartsWith("nlr.photo.", StringComparison.Ordinal);
+            || key.StartsWith("nlr.c.", StringComparison.Ordinal) || key.StartsWith("nlr.photo.", StringComparison.Ordinal);
 
         static bool IsFloatKey(string key) =>
             key == "nlr.hour" || key.StartsWith("nlr.best.", StringComparison.Ordinal);
@@ -115,7 +115,7 @@ namespace PMW
         /// One line about a save: when, in what, and how far on.
         public static string Line(SaveData d)
         {
-            if (d == null) return "EMPTY"; string Of(string k) => d.entries.FirstOrDefault(e => e.key == k)?.value ?? "0"; int.TryParse(Of("nlr.rep"), out var rep); int.TryParse(Of("nlr.wins"), out var wins); var ride = d.ride != null && Spec.All.TryGetValue(d.ride, out var s) ? s.name.ToUpperInvariant() : "-"; return $"{ride}   {rep:N0} REP   {wins} WIN{(wins == 1 ? "" : "S")}   {d.savedAt}";
+            if (d == null) return "EMPTY"; string Of(string k) => d.entries.FirstOrDefault(e => e.key == k)?.value ?? "0"; int.TryParse(Of("nlr.rep"), out var rep); int.TryParse(Of("nlr.wins"), out var wins); var ride = d.ride != null && Spec.All.TryGetValue(d.ride, out var s) ? s.name.ToUpperInvariant() : "-"; return $"{ride}   {rep:N0} REP   {wins} WIN{(wins == 1 ? "" : "S")}   {Of("nlr.c.down")}/10 DOWN   {d.savedAt}";
         }
         public static void ShowFolder() => Application.OpenURL(new Uri(SaveFolder + "/").AbsoluteUri);
 

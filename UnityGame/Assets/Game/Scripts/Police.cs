@@ -34,7 +34,7 @@ namespace PMW
         public static void Offence(string what, int worth, float again = 7) { if (I && !Spots.ClosedEvent) I.Tell(what, worth, again); }
         void Tell(string what, int worth, float again, string kind = null)
         {
-            if (Time.time < freeAt || Title.Open || told.TryGetValue(kind ?? what, out var t) && Time.time - t < again) return; var p = Game.I.player; if (!p) return; told[kind ?? what] = Time.time; if (on) { bounty += worth * (1 + level * .25f); heat += worth / 5200f; if (Time.time > saidAt) { saidAt = Time.time + 2.2f; Game.I.hud.Say($"{what}  +{Mathf.RoundToInt(worth * (1 + level * .25f)):N0}"); } if (hiding && Witness(p, 60) != null) Found(); return; }
+            if (Time.time < freeAt || Title.Open || Story.On || told.TryGetValue(kind ?? what, out var t) && Time.time - t < again) return; var p = Game.I.player; if (!p) return; told[kind ?? what] = Time.time; if (on) { bounty += worth * (1 + level * .25f); heat += worth / 5200f; if (Time.time > saidAt) { saidAt = Time.time + 2.2f; Game.I.hud.Say($"{what}  +{Mathf.RoundToInt(worth * (1 + level * .25f)):N0}"); } if (hiding && Witness(p, 60) != null) Found(); return; }
             var by = Witness(p, 80); if (by == null) return; Begin(by, what, worth);
         }
         static bool Clear(Vector3 a, Vector3 b) { const int mask = ~(1 << 2 | 1 << 8 | 1 << 9 | 1 << 6 | 1 << 10 | 1 << 5); return !Physics.Linecast(a + Vector3.up * 1.3f, b + Vector3.up * 1.3f, mask) || !Physics.Linecast(a + Vector3.up * 4.5f, b + Vector3.up * 2.5f, mask); }
@@ -77,6 +77,12 @@ namespace PMW
         }
         /// For trying things out: somebody saw that.
         public static void Test() { Vector3 at = default, way = default; if (I && !I.on && (I.Road(Game.I.player, 60, false, out at, out way) || I.Road(Game.I.player, 60, true, out at, out way))) { I.on = true; I.hiding = false; I.heat = 1; I.level = 1; I.bounty = 500; I.lostFor = I.bust = 0; I.blockAt = Time.time + 24; I.sendAt = Time.time + 4; I.Send(at + new Vector3(-way.z, 0, way.x) * 2.2f, Quaternion.LookRotation(-way), 14); } else if (I && I.on) I.heat += 1; }
+        /// An event that begins with the law already behind you.
+        public static void Start(int heat)
+        {
+            if (!I) return; if (I.on) { I.heat = Mathf.Max(I.heat, heat); return; } var p = Game.I.player; I.on = true; I.hiding = false; I.heat = heat; I.level = Mathf.Clamp(heat, 1, 5); I.bounty = 400 * heat; I.shown = 0; I.since = Time.time; I.lostFor = I.bust = 0; I.blockAt = Time.time + 20; I.sendAt = Time.time + 2.5f; I.last = p.transform.position; I.freeAt = 0; Sound.Play("radio", .8f); Game.I.hud.Say("Here they come");
+            if (I.Road(p, 75, false, out var at, out var way) || I.Road(p, 110, true, out at, out way)) { var f = Vector3.Dot(p.transform.position - at, way) > 0 ? way : -way; I.Send(at + new Vector3(f.z, 0, -f.x) * 2.2f + Vector3.up * .2f, Quaternion.LookRotation(f), 20); }
+        }
         void Found() { hiding = false; lostFor = 0; Game.I.hud.Say("They've seen you"); Sound.Play("radio", .7f); }
         /// Somewhere on the road, out of sight: ahead of the player to cut them off, or behind.
         bool Road(Vehicle p, float far, bool ahead, out Vector3 at, out Vector3 way)
@@ -96,14 +102,14 @@ namespace PMW
 
         void Update()
         {
-            var g = Game.I; if (!g || !g.player) return; var p = g.player; var hide = Menu.Open || Title.Open || Intro.Playing; panel.gameObject.SetActive(on && !hide); total.transform.parent.gameObject.SetActive(!hide && Bounty > 0); if (!hide) Ui.Refit(total, $"BOUNTY {Bounty:N0}"); var since_ = Time.unscaledTime - stampAt; big.gameObject.SetActive(since_ < 1.25f && !hide); big.localScale = Vector3.one * (1 + .4f * Mathf.Exp(-since_ * 10));
+            var g = Game.I; if (!g || !g.player) return; var p = g.player; var hide = Menu.Open || Title.Open || Intro.Playing || Story.On; panel.gameObject.SetActive(on && !hide); total.transform.parent.gameObject.SetActive(!hide && Bounty > 0); if (!hide) Ui.Refit(total, $"BOUNTY {Bounty:N0}"); var since_ = Time.unscaledTime - stampAt; big.gameObject.SetActive(since_ < 1.25f && !hide); big.localScale = Vector3.one * (1 + .4f * Mathf.Exp(-since_ * 10));
             var close = 0f; if (on) foreach (var c in cops) if (c.car && !c.wrecked) close = Mathf.Max(close, Mathf.InverseLerp(70, 12, Vector3.Distance(c.car.transform.position, p.transform.position))); var beat = Time.time % .6f < .3f; edgeL.color = new Color(1, .05f, .08f, hide ? 0 : close * (beat ? .30f : .05f)); edgeR.color = new Color(.05f, .2f, 1, hide ? 0 : close * (beat ? .05f : .34f)); if (hide) { foreach (var c in cops) if (c.siren) c.siren.volume = 0; return; }
             Watch(p); if (!on) return; var dt = Time.deltaTime; var me = p.transform.position;
             if (!hiding) { heat += dt / 62; bounty += dt * 38 * level; } var was = level; level = Mathf.Clamp(Mathf.FloorToInt(heat), 1, 5); if (level > was && was > 0) { g.hud.Say($"Heat {level}"); Sound.Play("radio", .8f); }
             // Who can see the car, and who is close enough to stop it.
             var seen = false; var near = 999f; var alive = 0; foreach (var c in cops) { if (!c.wrecked && !c.block) alive++; if (!c.car || c.wrecked) continue; var d = Vector3.Distance(c.car.transform.position, me); near = Mathf.Min(near, d); if (Time.time > c.sees) { c.sees = Time.time + .25f; c.fast = d < 24 || d < 120 && Clear(c.car.transform.position, me); } if (c.fast) seen = true; } if (seen) { last = me; if (hiding) Found(); lostFor = 0; } else lostFor += dt;
             if (!hiding && lostFor > 3.2f) { hiding = true; coolAll = coolLeft = 9 + level * 4; g.hud.Say("You lost them. Lie low"); }
-            if (hiding) { coolLeft -= dt * (p.rb.linearVelocity.magnitude < 4 ? 1.5f : 1); if (coolLeft <= 0) { var won = Mathf.RoundToInt(bounty / 10) * 10; PlayerPrefs.SetInt("nlr.bounty", Bounty + won); Stunts.Earn(Mathf.RoundToInt(won / 80f) * 10); PlayerPrefs.Save(); Stamp("EVADED", Ui.Mint); g.hud.Say($"Bounty +{won:N0}   REP +{Mathf.RoundToInt(won / 80f) * 10:N0}"); Over(); SaveSystem.AutoSave("PURSUIT EVADED"); return; } }
+            if (hiding) { coolLeft -= dt * (p.rb.linearVelocity.magnitude < 4 ? 1.5f : 1); if (coolLeft <= 0) { var won = Mathf.RoundToInt(bounty / 10) * 10; PlayerPrefs.SetInt("nlr.bounty", Bounty + won); Stunts.Earn(Mathf.RoundToInt(won / 80f) * 10); PlayerPrefs.Save(); Stamp("EVADED", Ui.Mint); g.hud.Say($"Bounty +{won:N0}   REP +{Mathf.RoundToInt(won / 80f) * 10:N0}"); Over(); Career.Banked(won); Spots.Evaded(); SaveSystem.AutoSave("PURSUIT EVADED"); return; } }
             bust = Mathf.Clamp01(bust + dt * (near < 9.5f && p.rb.linearVelocity.magnitude < 3 ? .34f : -.5f)); if (bust >= 1) { Busted(p); return; }
             if (Time.time > sendAt && alive < Many[level] && !hiding) { sendAt = Time.time + 5.5f; if (Road(p, Random.Range(110f, 170f), Random.value < .4f, out var at, out var way) && !Shown(at)) { var fw = Vector3.Dot(way, p.transform.forward) > 0 && Random.value < .5f ? way : -way; if (Vector3.Dot(me - at, fw) < 0) fw = -fw; Send(at + new Vector3(fw.z, 0, -fw.x) * 2.4f, Quaternion.LookRotation(fw), 18); } }
             if (level >= 3 && Time.time > blockAt && !hiding && p.speed > 14) { blockAt = Time.time + 30 - level * 2; if (Road(p, 175, true, out var at, out var way) && !Shown(at)) { var r = new Vector3(way.z, 0, -way.x); var gap = Random.Range(-1, 2); for (var k = -1; k <= 1; k++) if (k != gap || level < 4) if (k != 0 || level > 3) Send(at + r * (k * 5.1f), Quaternion.LookRotation(r * (k <= 0 ? 1 : -1) + way * .25f), 0, true); g.hud.Say("Roadblock ahead"); Sound.Play("radio", .8f); } }

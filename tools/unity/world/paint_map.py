@@ -106,75 +106,75 @@ for g in ((608, 455, 34, 17, 0), (560, 625, 16, 9, 3), (935, 440, 20, 11, 0), (6
 cv2.imwrite(str(OUT / 'island.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90]); cv2.imwrite('/tmp/map/island_small.jpg', cv2.resize(sheet, (1672, 941), interpolation=cv2.INTER_AREA)); cv2.imwrite('/tmp/map/island_metro.jpg', sheet[int(225 * S):int(720 * S), int(640 * S):int(1160 * S)])
 
 # ------------------------------------------------------------------ places
-PLACES = [l.split('|') for l in '''area|Metro Central|788|326
-area|Skyline Peak|768|92
-area|Ridgeview Forest|1060|160
-area|Sunset Cliffs|390|222
-area|Palm Bay|420|628
-area|Harbor Front|790|700
-area|Dust Ridge|1235|560
-area|Velocity Circuit|1188|348
-area|Ravenwood|540|440
-area|The Fortress|1412|778
-boss|The Fortress gate|1330|768
+PLACES = [l.split('|') for l in '''area|Neon Downtown|788|326
+area|Vardhan Peak|768|92
+area|Monsoon Forest|1060|160
+area|Golden Hour Cliffs|390|222
+area|Old Town|420|628
+area|The Harbour|790|700
+area|Industrial East|1235|560
+area|Rajan Vardhan Circuit|1188|348
+area|Meera Hill|540|440
+area|The Island|1412|778
+boss|Island Gate|1330|768
 boss|Summit Pass|830|33
-boss|Harbor Yard|830|725
-boss|Palm Point|560|750
-circuit|Velocity Circuit|1105|320
-circuit|Fortress Ring|1455|820
-street|Metro Loop|680|300
-street|Spine Run|788|478
-street|Palm Mile|560|610
-street|Container Alley|760|735
+boss|The Docks|830|725
+boss|Old Town Point|560|750
+circuit|Rajan Vardhan Circuit|1105|320
+circuit|Island Circuit|1455|820
+street|Neon Mile|680|300
+street|Metro Pillars Run|788|478
+street|Old Town Slashes|560|610
+street|Dockside Dash|760|735
 street|Lakeside Sprint|1110|245
-street|Sunset Dash|425|272
-drag|Dust Strip|1220|482
-drag|Fortress Bridge|1245|710
+street|Golden Hour Dash|425|272
+drag|Industrial Strip|1220|482
+drag|Causeway Drag|1245|710
 offroad|Forest Trail|1100|100
 offroad|Dune Rally|1175|605
 offroad|Ridge Trail|1140|196
-hospital|Metro General Hospital|705|330
-hospital|Palm Bay Hospital|592|590
-hospital|Velocity Medical Centre|1020|350
-hospital|Skyline Rescue Post|700|130
-school|Metro High School|850|400
-school|Palm Bay School|400|575
-school|Harbor Primary School|890|640
-university|Ravenwood University|500|480
-ground|Ravenwood Stadium|608|455
-ground|Metro Ground|935|440
-ground|Palm Bay Ground|560|632
+hospital|Port Vardhan General|705|330
+hospital|Old Town Hospital|592|590
+hospital|Circuit Medical Centre|1020|350
+hospital|Peak Rescue Post|700|130
+school|Downtown High School|850|400
+school|Old Town School|400|575
+school|Harbour Primary School|890|640
+university|Meera Hill University|500|480
+ground|Meera Hill Stadium|608|455
+ground|Downtown Ground|935|440
+ground|Old Town Ground|560|632
 ground|Village Green|668|162
-police|Metro Police HQ|830|290
-police|Palm Bay Police|455|580
+police|Port Vardhan Police HQ|830|290
+police|Old Town Police|455|580
 police|East Highway Patrol|1352|425
-police|Harbor Police|710|655
-fire|Metro Fire Station|760|400
-fire|Palm Bay Fire Station|520|590
-garage|Metro Garage|735|385
-garage|Palm Bay Garage|350|625
-garage|Desert Garage|1398|500
+police|Harbour Police|710|655
+fire|Downtown Fire Station|760|400
+fire|Old Town Fire Station|520|590
+garage|Vardhan Garage|735|385
+garage|Old Town Garage|350|625
+garage|Industrial Garage|1398|500
 garage|Forest Garage|1050|240
-cars|Car dealership|872|300
-cars|Fortress Motors|1460|745
-bikes|Bike dealership|940|374
+cars|Ria's Cars|872|300
+cars|Island Motors|1460|745
+bikes|Nightjar Bikes|940|374
 bikes|Coast Bikes|335|432
 fuel|Westway Fuel|550|276
 fuel|Lake Fuel|1060|255
-fuel|Dust Ridge Fuel|1110|514
+fuel|Industrial Fuel|1110|514
 fuel|South Highway Fuel|1000|605
-fuel|Palm Fuel|640|640
-mall|Metro Mall|905|345
-mall|Beachside Market|450|658
-safe|Safe house|330|412
-safe|Hill safe house|1035|640
-safe|City safe house|720|540
+fuel|Old Town Fuel|640|640
+mall|Neon Mall|905|345
+mall|Old Town Market|450|658
+safe|Meera's safe house|330|412
+safe|Factory safe house|1035|640
+safe|Dev's safe house|720|540
 photo|Sunset Lighthouse|375|105
 photo|Peak Viewpoint|935|80
 photo|Forest Lookout|1215|108
 photo|The Neon Tower|768|300
-port|Container Port|800|770
-port|Palm Bay Pier|430|712'''.split('\n')]
+port|Port Vardhan Docks|800|770
+port|Old Town Pier|430|712'''.split('\n')]
 data = dict(width=W, height=H, metresPerPixel=round(METRES, 4), cityX=788, cityY=350, places=[dict(kind=k, name=n, x=float(x), y=float(y)) for k, n, x, y in PLACES],
             roads=[dict(kind=k, name=n, points=[round(float(v), 1) for q in smooth(p, 5) for v in q]) for k, g in KINDS.items() for n, p in g.items()])
 (OUT / 'world.json').write_text(json.dumps(data)); print(len(PLACES), 'places', len(data['roads']), 'roads', sheet.shape)

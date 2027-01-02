@@ -7,7 +7,7 @@ namespace PMW
         public static bool Open { get; private set; } public static float Rev; public static bool Shopping => Open && I.tab == 1 && Spots.Visiting != ""; public static bool Choosing => Open && I.tab == 2; static Menu I;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { Open = false; I = null; }
         class Button { public RectTransform box; public Action press; public Image back; public int page; public Color rest = Color.white; }
-        readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[4]; readonly Text[] tabs = new Text[4]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS", "SAVE" };
+        readonly List<Button> buttons = new(); readonly RectTransform[] pages = new RectTransform[5]; readonly Text[] tabs = new Text[5]; int tab, since; RectTransform root; Image shade; static readonly Vector2 Mid = new(.5f, .5f), TL = new(0, 1), BL = new(0, 0), TR = new(1, 1), BR = new(1, 0); static readonly string[] Names = { "MAP", "GARAGE", "SETTINGS", "SAVE", "THE WALL" };
         RectTransform controlsSheet; readonly Text[] controlLabels = new Text[ControlBindings.Actions.Length]; bool controlsOpen; int bindingAction = -1;
         RectTransform saveSheet, saveConfirmSheet; Text saveConfirmHeading, saveConfirmMessage, saveConfirmNote;
         Button saveConfirmOverwrite, saveConfirmCancel; bool saveOpen, saveConfirmOpen; int pendingSaveSlot, saveConfirmSelected;
@@ -22,9 +22,9 @@ namespace PMW
         void Build()
         {
             Ui.Canvas(gameObject, 400); root = Ui.Fill(transform, "All"); shade = Ui.Fill(root, "Shade").gameObject.AddComponent<Image>(); shade.color = new Color(.05f, .045f, .07f, .82f); shade.raycastTarget = false; for (var i = 0; i < pages.Length; i++) pages[i] = Ui.Fill(root, Names[i]);
-            Map(pages[0]); Cars(pages[1]); Choices(pages[2]); BuildSaveSheet(pages[3]);
+            Map(pages[0]); Cars(pages[1]); Choices(pages[2]); BuildSaveSheet(pages[3]); Wall(pages[4]);
             var top = Ui.Box(root, "Top", new(.5f, 1), new(0, 0), new(10, 10)); var logo = Ui.Box(root, "Logo", TL, new(120, -62), new(176, 114)).gameObject.AddComponent<RawImage>(); logo.texture = Resources.Load<Texture2D>("Title/logo"); logo.raycastTarget = false; logo.transform.localRotation = Quaternion.Euler(0, 0, 3);
-            for (var i = 0; i < tabs.Length; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 40, TL, new(340 + i * 250, -56), i % 2 == 0 ? -1.5f : 1.5f, 220, -1, () => Turn(k)); }
+            for (var i = 0; i < tabs.Length; i++) { var k = i; tabs[i] = Label(root, "black", Names[i], 34, TL, new(320 + i * 206, -56), i % 2 == 0 ? -1.5f : 1.5f, 184, -1, () => Turn(k)); }
             Label(root, "yellow", "BACK TO THE STREET", 30, TR, new(-330, -56), -1, 0, -1, Hide); Label(root, "pink", "QUIT", 30, TR, new(-92, -56), 2, 110, -1, Quit);
         }
         void Turn(int page)
@@ -43,7 +43,7 @@ namespace PMW
             }
             tabs[3].transform.parent.gameObject.SetActive(!Police.Chasing);
             shade.color = new Color(.05f, .045f, .07f, page == 1 && Spots.Visiting != "" ? 0 : .86f);
-            if (page == 1) Open_();
+            if (page == 1) Open_(); if (page == 4) DrawWall();
             if (page == 3) RefreshSaveSheet();
             typing = false;
         }
@@ -81,7 +81,7 @@ namespace PMW
             island.uvRect = new Rect((centre.x - half.x) / size.x, 1 - (centre.y + half.y) / size.y, half.x * 2 / size.x, half.y * 2 / size.y);
             // Close up, the streets you can drive today are laid over the painting.
             var c = City.I; Vector2 lo = World.ToMap(new(c.Bounds.xMin - 20, 0, c.Bounds.yMin - 20)), hi = lo + new Vector2(c.Map.width, -c.Map.height) * .5f / World.Metres; streets.rectTransform.anchoredPosition = On((lo + hi) / 2); streets.rectTransform.sizeDelta = new(Mathf.Abs(hi.x - lo.x) * zoom, Mathf.Abs(hi.y - lo.y) * zoom); streets.color = new Color(1, 1, 1, Mathf.InverseLerp(3.2f, 5, zoom));
-            under = null; var nearest = 30f; var big = Mathf.Lerp(34, 58, Mathf.InverseLerp(1, 6, zoom)); foreach (var (icon, p) in icons) { var at = On(new(p.x, p.y)); var show = !hidden.Contains(p.kind) && Mathf.Abs(at.x) < view.rect.width / 2 + 40 && Mathf.Abs(at.y) < view.rect.height / 2 + 40; if (icon.gameObject.activeSelf != show) icon.gameObject.SetActive(show); if (!show) continue; icon.anchoredPosition = at; icon.sizeDelta = Vector2.one * big; icon.localScale = Vector3.one; var d = Vector2.Distance(at, m); if (inside && d < nearest) { nearest = d; under = p; } }
+            under = null; var nearest = 30f; var big = Mathf.Lerp(34, 58, Mathf.InverseLerp(1, 6, zoom)); foreach (var (icon, p) in icons) { var at = On(new(p.x, p.y)); var show = !hidden.Contains(p.kind) && (p.kind != "boss" || Career.Over || Career.At(p) != null) && Mathf.Abs(at.x) < view.rect.width / 2 + 40 && Mathf.Abs(at.y) < view.rect.height / 2 + 40; if (icon.gameObject.activeSelf != show) icon.gameObject.SetActive(show); if (!show) continue; icon.anchoredPosition = at; icon.sizeDelta = Vector2.one * big; icon.localScale = Vector3.one; var d = Vector2.Distance(at, m); if (inside && d < nearest) { nearest = d; under = p; } }
             foreach (var (icon, p) in icons) if (p == under) { icon.localScale = Vector3.one * 1.35f; icon.SetAsLastSibling(); }
             foreach (var (tag, p) in areas) { tag.anchoredPosition = On(new(p.x, p.y)); tag.gameObject.SetActive(zoom < 6); tag.localScale = Vector3.one * Mathf.Lerp(.82f, 1.15f, Mathf.InverseLerp(1, 3, zoom)); }
             you.anchoredPosition = On(World.ToMap(Game.I.player.transform.position)); you.localRotation = Quaternion.Euler(0, 0, -Game.I.player.transform.eulerAngles.y); you.localScale = Vector3.one * (1 + .12f * Mathf.Sin(Time.unscaledTime * 5)); you.SetAsLastSibling(); flag.gameObject.SetActive(World.Waypoint != null); if (World.Waypoint != null) { flag.anchoredPosition = On(World.Waypoint.Value) + new Vector2(0, 22); flag.SetAsLastSibling(); }
@@ -313,9 +313,9 @@ namespace PMW
             foreach (var b in buttons) { if (!b.box || b.page >= 0 && b.page != tab) continue; var s = b == hot ? 1.06f : 1; b.box.localScale = Vector3.one * Mathf.Lerp(b.box.localScale.x, s, .35f); } if (hot != null && mouse.leftButton.wasPressedThisFrame) { Sound.Play("tick", .5f); hot.press(); } if (!Open) return;
             if (controlsOpen || saveOpen) return;
             if (tab == 0) Chart(mouse, k); var was = typing; if (Shopping) Shop(mouse, k); if (k == null || was || typing) return; if (k.escapeKey.wasPressedThisFrame || tab == 0 && k.mKey.wasPressedThisFrame) { Hide(); return; } if (Spots.Visiting != "") return;
-            var pageCount = Police.Chasing ? 3 : 4;
-            if (k.eKey.wasPressedThisFrame) Turn((tab + 1) % pageCount);
-            if (k.qKey.wasPressedThisFrame) Turn((tab + pageCount - 1) % pageCount);
+            var pageCount = 5; int Skip(int t, int d) => Police.Chasing && t == 3 ? t + d : t;
+            if (k.eKey.wasPressedThisFrame) Turn(Skip((tab + 1) % pageCount, 1));
+            if (k.qKey.wasPressedThisFrame) Turn(Skip((tab + pageCount - 1) % pageCount, -1));
         }
     }
 }

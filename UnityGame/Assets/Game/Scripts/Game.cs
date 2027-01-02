@@ -16,7 +16,7 @@ namespace PMW
         void BootGame()
         {
             I = this; Time.timeScale = 1; AudioListener.pause = false; Intro.Play(); Title.Show(); Application.runInBackground = true; Application.targetFrameRate = 120; Perf.Begin(gameObject); Time.fixedDeltaTime = .01f; Time.maximumDeltaTime = .06f; Physics.gravity = Vector3.down * 13; Physics.IgnoreLayerCollision(8, 2); Look(); Options.Apply();
-            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); if (LoadLastPosition(out var savedAt, out var savedTurn)) { at = savedAt; turn = savedTurn; } Drive(Garage.SelectedRide, at, turn); var traffic = new GameObject("Traffic").AddComponent<Traffic>(); if (Title.Open) traffic.gameObject.SetActive(false);
+            city = new GameObject("City").AddComponent<City>(); city.Generate(night); var at = Spawn(4, 2, out var turn); if (LoadLastPosition(out var savedAt, out var savedTurn)) { at = savedAt; turn = savedTurn; } Drive(Career.Ride(Garage.SelectedRide), at, turn); var traffic = new GameObject("Traffic").AddComponent<Traffic>(); if (Title.Open) traffic.gameObject.SetActive(false);
             new GameObject("Sound").AddComponent<Sound>(); Mirror.Make(); new GameObject("Stunts").AddComponent<Stunts>(); var air = cam.gameObject.AddComponent<Air>(); air.cam = cam; air.sun = sun; Fx.Motes(cam.transform); hud = new GameObject("HUD").AddComponent<Hud>(); new GameObject("Spots").AddComponent<Spots>(); new GameObject("Sky").AddComponent<Sky>(); new GameObject("Police").AddComponent<Police>(); eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f; Debug.Log($"[pmw] ready in {Time.realtimeSinceStartup:0.0}s");
             BuildSaveIndicator();
         }
@@ -109,7 +109,7 @@ namespace PMW
         }
         public void StartNewGame()
         {
-            Police.Forget(); Spots.Drop(); SaveSystem.NewGame();
+            Police.Forget(); Spots.Drop(); Story.Forget(); SaveSystem.NewGame(); Career.Forget();
             var at = Spawn(4, 2, out var turn);
             Drive(Garage.SelectedRide, at, turn);
             eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f;
@@ -142,14 +142,14 @@ namespace PMW
 
         void ApplyLoadedSave(SaveData save)
         {
-            Police.Forget(); Spots.Drop(); SaveSystem.Restore(save);
+            Police.Forget(); Spots.Drop(); Story.Forget(); SaveSystem.Restore(save); Career.Forget();
             if (save.ride == null || !Spec.All.ContainsKey(save.ride)) save.ride = Garage.DefaultRide;
             var at = new Vector3(save.positionX, save.positionY, save.positionZ);
             if (!float.IsFinite(at.x) || !float.IsFinite(at.y) || !float.IsFinite(at.z))
                 at = Spawn(4, 2, out _);
             at.y = City.Height(at.x, at.z) + .35f;
             var turn = Quaternion.Euler(0, save.heading, 0);
-            Drive(save.ride, at, turn);
+            Drive(Career.Ride(save.ride), at, turn);
             eye = at - turn * Vector3.forward * 7 + Vector3.up * 2.5f;
             World.Go(null);
         }
@@ -169,8 +169,8 @@ namespace PMW
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp) { rp.shadowDistance = 150; rp.msaaSampleCount = 4; rp.shadowCascadeCount = 3; rp.supportsCameraDepthTexture = true; rp.maxAdditionalLightsCount = 8; if (rp.rendererDataList.Length > 0 && rp.rendererDataList[0] is UniversalRendererData ur) { Debug.Log($"[pmw] lights: {ur.renderingMode}"); if (ur.renderingMode != RenderingMode.ForwardPlus) ur.renderingMode = RenderingMode.ForwardPlus; } }
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable; Texture.SetGlobalAnisotropicFilteringLimits(16, 16);   // grazing-angle surfaces (road, car flanks) stay detailed instead of smearing
             var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 10; var p = v.profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            var t = p.Add<Tonemapping>(true); t.mode.value = TonemappingMode.ACES; var b = p.Add<Bloom>(true); b.threshold.value = 1.05f; b.intensity.value = .55f; b.scatter.value = .68f; var c = p.Add<ColorAdjustments>(true); c.postExposure.value = night ? .5f : .24f; c.contrast.value = 16; c.saturation.value = night ? -9 : 7; c.colorFilter.value = night ? new Color(.94f, .98f, 1) : Color.white;
-            var g = p.Add<Vignette>(true); g.intensity.value = .2f; g.smoothness.value = .5f; blur = p.Add<MotionBlur>(true); blur.quality.value = MotionBlurQuality.Medium; blur.intensity.value = .2f; blur.clamp.value = .04f; bend = p.Add<ChromaticAberration>(true); bend.intensity.value = 0; if (false) { var s = p.Add<SplitToning>(true); s.shadows.value = new Color(.42f, .47f, .53f); s.highlights.value = new Color(.6f, .53f, .42f); s.balance.value = 10; }
+            var t = p.Add<Tonemapping>(true); t.mode.value = TonemappingMode.ACES; var b = p.Add<Bloom>(true); b.threshold.value = 1.05f; b.intensity.value = .55f; b.scatter.value = .68f; b.downscale.Override(BloomDownscaleMode.Quarter); b.maxIterations.Override(5); b.highQualityFiltering.Override(false); var c = p.Add<ColorAdjustments>(true); c.postExposure.value = night ? .5f : .24f; c.contrast.value = 16; c.saturation.value = night ? -9 : 7; c.colorFilter.value = night ? new Color(.94f, .98f, 1) : Color.white;
+            var g = p.Add<Vignette>(true); g.intensity.value = .2f; g.smoothness.value = .5f; blur = p.Add<MotionBlur>(true); blur.quality.value = MotionBlurQuality.Low; blur.intensity.value = .2f; blur.clamp.value = .04f; bend = p.Add<ChromaticAberration>(true); bend.intensity.value = 0; if (false) { var s = p.Add<SplitToning>(true); s.shadows.value = new Color(.42f, .47f, .53f); s.highlights.value = new Color(.6f, .53f, .42f); s.balance.value = 10; }
             probe = new GameObject("Reflections").AddComponent<ReflectionProbe>(); probe.mode = ReflectionProbeMode.Realtime; probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting; probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces; probe.resolution = 128; probe.size = Vector3.one * 3000; probe.farClipPlane = 420; probe.shadowDistance = 0; probe.cullingMask = ~(1 << 8 | 1 << 6 | 1 << 9); probe.hdr = true; probe.intensity = 1;
         }
         /// Bonnet, driver's seat and bumper: the camera rides on the car.
@@ -202,7 +202,7 @@ namespace PMW
             if (thaw > 0 && Time.unscaledTime > thaw && !Menu.Open && !Title.Open && !Intro.Playing) { thaw = 0; Time.timeScale = 1; }
             if (Menu.Open) { hud.gameObject.SetActive(Menu.Choosing); return; }
             if (Intro.Playing || Title.Open) { hud.gameObject.SetActive(false); player.throttle = player.brake = player.steerInput = 0; player.hold = true; return; }
-            if (menuShut) { menuShut = false; return; }
+            if (menuShut) { menuShut = false; return; } Career.Begin();
             var esc = Keyboard.current; if (!Intro.Playing && !Title.Open && esc != null && (esc.escapeKey.wasPressedThisFrame || esc.mKey.wasPressedThisFrame)) { Menu.Show(esc.mKey.wasPressedThisFrame ? 0 : 2); menuShut = true; return; }
             var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
             if (k != null) { if (ControlBindings.IsPressed(k, ControlAction.Accelerate) || k.upArrowKey.isPressed) a = 1; if (ControlBindings.IsPressed(k, ControlAction.Brake) || k.downArrowKey.isPressed) b = 1; s = (ControlBindings.IsPressed(k, ControlAction.SteerRight) || k.rightArrowKey.isPressed ? 1 : 0) - (ControlBindings.IsPressed(k, ControlAction.SteerLeft) || k.leftArrowKey.isPressed ? 1 : 0); hand = ControlBindings.IsPressed(k, ControlAction.Handbrake); nos = ControlBindings.IsPressed(k, ControlAction.Nitro) || k.nKey.isPressed; if (k[ControlBindings.Get(ControlAction.Recover)].wasPressedThisFrame) Recover(); if ((k.cKey.wasPressedThisFrame || k.bKey.wasPressedThisFrame) && !Title.Open) hud.Say("Swap rides at a safe house, garage or dealer"); if (k.pKey.wasPressedThisFrame || k.f9Key.wasPressedThisFrame) { pilot = !pilot; auto = new Pilot(World.Waypoint == null); hud.Say(pilot ? "Look, no hands" : "Got it"); } }
@@ -213,10 +213,10 @@ namespace PMW
             if (k != null) { var here = p.transform.position; if (k.digit4Key.wasPressedThisFrame) Police.Test(); if (k.digit6Key.wasPressedThisFrame) Spots.Open("garage"); if (k.digit5Key.wasPressedThisFrame) Spots.Try(); if (k.digit0Key.wasPressedThisFrame) { TrafficCar c = null; foreach (var q in Traffic.I.cars) if (q.gameObject.activeSelf && !q.loose && q.speed > 5 && (!c || (q.transform.position - here).sqrMagnitude < (c.transform.position - here).sqrMagnitude)) c = q; if (c) RunUp(c.transform.position - c.transform.forward * 12, c.transform.forward, c.speed + 9); } if (k.digit7Key.wasPressedThisFrame) { var (at, way) = Island.I.Launch[tried++ % Island.I.Launch.Count]; RunUp(at - way * 60, way, 40); } if (k.digit8Key.wasPressedThisFrame && Island.I.Victim(here, out var tree, out var line)) RunUp(tree - line * 28, line, 36); if (k.digit9Key.wasPressedThisFrame && Breakables.Nearest(here, out var post, out var arm)) { var way = Quaternion.Euler(0, 0, 0) * (new Vector3(arm.z, 0, -arm.x) * .955f - arm * .296f); RunUp(post - way * 22, way, 26); } }
 #endif
             if (p.transform.position.y < Mathf.Max(-1.2f, City.Height(p.transform.position.x, p.transform.position.z) - 5)) Recover();
-            hud.gameObject.SetActive(!Intro.Playing && !Title.Open); if (Intro.Playing || Title.Open) { p.throttle = p.brake = p.steerInput = 0; p.hold = true; return; }
+            hud.gameObject.SetActive(!Intro.Playing && !Title.Open && !Story.On); if (Intro.Playing || Title.Open) { p.throttle = p.brake = p.steerInput = 0; p.hold = true; return; }
             if (Spots.Holding || Time.time < heldUntil) { p.throttle = p.brake = p.steerInput = 0; p.boost = false; p.hold = true; return; }
             p.hold = false; if (parking) { if (Mathf.Abs(s) + a + b > .2f || p.rb.linearVelocity.magnitude < .15f) parking = false; else { p.throttle = p.brake = p.steerInput = 0; p.boost = false; p.hold = true; return; } }
-            if (pilot) Drive(ref a, ref b, ref s); p.throttle = a; p.brake = b; p.steerInput = s; p.handbrake = hand; p.boost = nos;
+            if (pilot) Drive(ref a, ref b, ref s); p.throttle = a; p.brake = b; p.steerInput = s; p.handbrake = hand; p.boost = nos && Career.Nitro; if (nos && !Career.Nitro && Time.time > dryAt) { dryAt = Time.time + 6; hud.Say("No nitro yet. Take down Sana first"); }
         }
         public void Nearest(Vector3 at, out int i, out int j) { i = j = 0; for (var n = 0; n < city.NX; n++) if (Mathf.Abs(city.rx[n] - at.x) < Mathf.Abs(city.rx[i] - at.x)) i = n; for (var n = 0; n < city.NZ; n++) if (Mathf.Abs(city.rz[n] - at.z) < Mathf.Abs(city.rz[j] - at.z)) j = n; }
         public void Shake(float s) => shake = Mathf.Max(shake, s);
@@ -234,7 +234,8 @@ namespace PMW
             if (World.Waypoint == null) { if (!auto.Roam) { pilot = false; return; } World.Place to = null; var n = 0; var me = World.ToMap(player.transform.position); foreach (var q in World.Places) { if (q.kind == "area" || q.kind == "ramp") continue; var d = (new Vector2(q.x, q.y) - me).magnitude * World.Metres; if (d > 500 && d < 5000 && Random.Range(0, ++n) == 0) to = q; } if (to == null) { pilot = false; return; } World.Go(new(to.x, to.y), to.name); }
             if (auto.Drive(player, ref a, ref b, ref s)) { pilot = false; parking = true; World.Go(null); hud.Say("You are here"); }
         }
-        float heldUntil; public void Hold(float s) => heldUntil = Time.time + s; Pilot auto; bool parking; public bool Parking => pilot && auto != null && !auto.Roam && !Spots.Running;
+        float heldUntil, dryAt; /// Everybody still and facing the right way before the lights.
+        public void Settle() { pilotWas = pilot; if (pilot) auto = new Pilot(false); eye = player.transform.position - player.transform.forward * 6 + Vector3.up * 2; look = player.transform.eulerAngles.y; } bool pilotWas; public void Hold(float s) => heldUntil = Time.time + s; Pilot auto; bool parking; public bool Parking => pilot && auto != null && !auto.Roam && !Spots.Running;
         int frames, tried; float tellAt; /// In the editor, the log says how it runs: speed, and whether traffic is stuck.
         void Tell()
         {
@@ -270,6 +271,7 @@ namespace PMW
             if (Application.isEditor) Tell();
             if (!player) return; var dt = Time.deltaTime; var t = player.transform; cam.cullingMask = Menu.Shopping ? 1 << 8 | 1 << Room.Layer : ~(1 << Room.Layer); Room.Show(Menu.Shopping, t); probe.cullingMask = Menu.Shopping ? 1 << Room.Layer : ~(1 << 8 | 1 << 6 | 1 << 9 | 1 << City.Fine | 1 << Room.Layer); if (Menu.Shopping) { Menu.Look(cam.transform, t, player.spec.bike); cam.nearClipPlane = .1f; cam.fieldOfView = Menu.Zoom; eye = cam.transform.position; look = t.eulerAngles.y; if (cabin) cabin.gameObject.SetActive(false); if (rider) Head(rider, true); blur.intensity.value = 0; if (Time.unscaledTime > garageAt) { garageAt = Time.unscaledTime + .3f; probe.transform.position = t.position + Vector3.up * 1.4f; probe.RenderProbe(); } return; }
             if (Menu.Open) return; if (Title.Open) { Title.Camera(cam.transform, t); cam.fieldOfView = 46; eye = cam.transform.position; look = t.eulerAngles.y; probe.transform.position = t.position + Vector3.up * 1.4f; if (Time.unscaledTime > probeAt) { probeAt = Time.unscaledTime + .5f; probe.RenderProbe(); } return; }
+            if (Story.On) { Story.Camera(cam, t, player.spec.bike); eye = t.position - t.forward * 6 + Vector3.up * 2; look = t.eulerAngles.y; blur.intensity.value = 0; if (cabin) cabin.gameObject.SetActive(false); if (rider) Head(rider, true); if (Time.time > probeAt) { probeAt = Time.time + .4f; probe.transform.position = t.position + Vector3.up * 1.4f; probe.RenderProbe(); } return; }
             var v = player.rb.linearVelocity; Glance(dt); if (Seat(t, v.magnitude, dt)) return; if (cabin) cabin.gameObject.SetActive(false); if (seat) { seat = false; eye = t.position - t.forward * 5 + Vector3.up * 2; look = t.eulerAngles.y; }
             cam.nearClipPlane = .15f; var fast = Mathf.Clamp01(v.magnitude / 75); var dir = v.magnitude > 5 && player.speed > 0 ? Vector3.Slerp(t.forward, v.normalized, .55f) : t.forward; var want = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; look = Mathf.LerpAngle(look, want, 1 - Mathf.Exp(-(4.5f + fast * 4) * dt)); var q = Quaternion.Euler(0, look + glance.x + (Behind ? 180 : 0), 0);
             var pivot = t.position + Vector3.up * 1.15f; var back = (player.spec.bike ? 4.2f : 5.1f) * Options.Back + fast * .7f + (player.nitroOn ? .55f : 0); var usual = pivot - q * Vector3.forward * back; /* somebody on the bumper: look over their roof instead of through it */ crowd = Mathf.MoveTowards(crowd, Physics.CheckCapsule(usual + q * Vector3.forward * .8f, usual - q * Vector3.forward * .9f, .7f, 1 << 9, QueryTriggerInteraction.Ignore) ? 1 : 0, dt * 3); var ease = Mathf.SmoothStep(0, 1, crowd);

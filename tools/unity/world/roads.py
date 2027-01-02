@@ -65,7 +65,7 @@ if __name__ == '__main__':
         for p in KINDS[n].values(): q = [np.round(smooth(p) * S * 16).astype(np.int32)]; cv2.polylines(img, q, False, (20, 20, 20), w + 5, cv2.LINE_AA, 4); cv2.polylines(img, q, False, c, w, cv2.LINE_AA, 4)
     from PIL import Image, ImageDraw, ImageFont
     pic = Image.fromarray(img[..., ::-1]); d = ImageDraw.Draw(pic); f = lambda s: ImageFont.truetype(str(__import__('pathlib').Path(__file__).parents[1] / 'intro/fonts/anton.ttf'), s)
-    for t, x, y in (('SUNSET CLIFFS', 405, 222), ('SKYLINE PEAK', 770, 95), ('RIDGEVIEW FOREST', 1060, 165), ('METRO CENTRAL', 790, 312), ('VELOCITY CIRCUIT', 1188, 345), ('RAVENWOOD UNIVERSITY', 545, 405), ('PALM BAY', 430, 625), ('HARBOR FRONT', 790, 690), ('DUST RIDGE', 1230, 552), ('THE FORTRESS', 1410, 775)):
+    for t, x, y in (('GOLDEN HOUR CLIFFS', 405, 222), ('VARDHAN PEAK', 770, 95), ('MONSOON FOREST', 1060, 165), ('NEON DOWNTOWN', 790, 312), ('RAJAN VARDHAN CIRCUIT', 1188, 345), ('MEERA HILL UNIVERSITY', 545, 405), ('OLD TOWN', 430, 625), ('THE HARBOUR', 790, 690), ('INDUSTRIAL EAST', 1230, 552), ('THE ISLAND', 1410, 775)):
         b = d.textbbox((0, 0), t, font=f(34)); w = b[2] - b[0]; d.rectangle([x * S - w / 2 - 14, y * S - 26, x * S + w / 2 + 14, y * S + 26], fill=(16, 14, 20)); d.text((x * S, y * S), t, font=f(34), fill=(255, 255, 255), anchor='mm')
     x, y = 60, 560
     d.text((x, y - 90), 'NEVER LIFT: REBELS', font=f(54), fill=(255, 46, 136)); d.text((x, y - 20), 'ROAD PLAN', font=f(34), fill=(255, 255, 255))
