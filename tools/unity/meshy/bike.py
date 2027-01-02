@@ -1,7 +1,7 @@
 """Turns a Meshy motorbike body (no wheels) into a game bike: lined up on the game's own wheels, every part given its real material along real edges.
    python3 bike.py nightjar [tris]     needs models/b_<name>.glb and bikes/<name>.py (the marks, read off the flat pictures that `bike.py <name> look` draws)"""
 import sys, importlib.util; from car import *; import wrap, maxflow
-MATS = dict(VehiclePaint=((.5, .05, .04), .25, .22), Paint_Second=((.80, .79, .82), .1, .28), Trim_Black=((.014, .014, .016), .1, .5), Seat_Vinyl=((.016, .016, .018), 0, .78), Lamp_Head=((1, 1, 1), 0, .2), Lamp_Tail=((.6, .01, .01), 0, .3), Engine_Cast=((.055, .055, .062), .85, .42), Frame_Alloy=((.34, .35, .37), 1, .32), Fork_Gold=((.68, .46, .12), 1, .25), Chrome=((.75, .75, .77), 1, .14), Pipe_Steel=((.42, .36, .31), 1, .25), Arm=((.10, .10, .115), .9, .38), Brake_Disc=((.52, .52, .54), 1, .28), Brake_Caliper=((.55, .03, .02), .1, .35))
+MATS = dict(VehiclePaint=((.5, .05, .04), .25, .22), Paint_Second=((.80, .79, .82), .1, .28), Trim_Black=((.014, .014, .016), .1, .5), Seat_Vinyl=((.016, .016, .018), 0, .78), Lamp_Head=((1, 1, 1), 0, .2), Lamp_Tail=((.6, .01, .01), 0, .3), Engine_Cast=((.055, .055, .062), .85, .42), Frame_Alloy=((.34, .35, .37), 1, .32), Fork_Gold=((.68, .46, .12), 1, .25), Chrome=((.75, .75, .77), 1, .14), Pipe_Steel=((.42, .36, .31), 1, .25), Arm=((.10, .10, .115), .9, .38), Brake_Disc=((.52, .52, .54), 1, .28), Brake_Caliper=((.55, .03, .02), .1, .35), Screen_Glass=((.018, .02, .026), .1, .06))
 NAMES = list(MATS); COL.update(MATS); I = {n: i for i, n in enumerate(NAMES)}
 def align(name):
     v, t = raw(str(HERE / f'models/b_{name}.glb')); v = np.stack([-v[:, 1], v[:, 2], -v[:, 0]], 1); f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); return v, t[:, ::-1] if (f * v[t[:, 0]]).sum() < 0 else t
@@ -79,17 +79,34 @@ def kit(name, M, lv, ln, lt, cl, off):
         if nm == 'exh_stock': continue
         mv = V(next((m for p, m in M.KIT.items() if nm.startswith(p)), (0, 0, 0)), float); k.add(nm, {json.dumps(m_): (v_ + mv, n_, t_, uv, sh_) for m_, v_, n_, t_, uv, sh_ in ps})
     k.add('exh_stock', d); k.save('kit_bike_' + name)
-def build(name, tris=13000):
+def loose(name, M, lv, ln, lt, cl, parts):
+    """A new body's own exhaust, screen and mudguard become the factory parts; the rest of the old kit moves with the seat and the bars."""
+    k = Book(); g, s, _ = seats(M, None); ds = np.array([0, s[0] - M.OLD[0], s[1] - M.OLD[1]]); had = set(parts)
+    for nm, off in parts.items():
+        d = {}
+        for i in np.unique(cl[off]): q = lt[off & (cl == i)]; mv, mn, mt = mirror(lv, ln, q); d[NAMES[i]] = (cat([lv, mv]), cat([ln, mn]), cat([q, mt + len(lv)]), np.zeros((2 * len(lv), 2)), np.full(2 * len(lv), .8))
+        k.add(nm, d)
+    for nm, wheel, piv, ps in old_kit('bike_' + name):
+        if nm in had or nm.startswith('screen') and 'screen_stock' not in had or nm.startswith('exh') and 'exh_stock' not in had or nm.startswith('fender') and hasattr(M, 'FENDER'): continue
+        mv = ds if nm.startswith('tail') else V((0, 0, 0), float); k.add(nm, {json.dumps(m_): (v_ + mv, n_, t_, uv, sh_) for m_, v_, n_, t_, uv, sh_ in ps})
+    k.save('kit_bike_' + name)
+def seats(M, hv):
+    """Where hands, seat and feet go on this machine, in the game's metres."""
+    at = lambda p: place(np.array([[0, p[1], p[0]]], float), M)[0][0, 1:]; return at(M.GRIP), at(M.SEAT), at(M.PEG)
+def build(name, tris=17000):
     M = marks(name); rv, rt = align(name); print(name, len(rt), 'faces'); rv = M.shape(rv) if hasattr(M, 'shape') else rv; v, n, t = half(rv, rt, 1); hv, ht = thin(v, t, 190000); hv[np.abs(hv[:, 0]) < 1e-3, 0] = 0; c, f = hv[ht].mean(1), wrap.faces(hv, ht); want = np.full(len(ht), I[M.REST]); a = At(c, f)
     for m, w in M.rules(a): want[w] = I[m]
     lab = settle(hv, ht, want, getattr(M, 'STIFF', 3.2)); hv, k = place(hv, M); v, _ = place(v, M); print('  scale %.3f' % k, 'moved %.1f%% of the faces' % ((lab != want).mean() * 100)); exh = M.exhaust(a) & np.isin(lab, [I['Pipe_Steel'], I['Trim_Black']]) if hasattr(M, 'exhaust') else np.zeros(len(ht), bool)
     lc = cKDTree(hv[ht].mean(1)); hf = wrap.faces(hv, ht); wb, r0, r1 = M.WHEELS
-    for id_, n_, light in ((f'bike_{name}', tris, False), (f'traffic_bike_{name}', getattr(M, 'LIGHT', 6500), True)):
+    for id_, n_, light in ((f'bike_{name}', tris, False),) + (((f'traffic_bike_{name}', getattr(M, 'LIGHT', 6500), True),) if name == 'nightjar' else ()):
         if light:   # no cut borders far away: every face takes the nearest material
             lv, lt = thin(v, t, n_); lv[np.abs(lv[:, 0]) < 2e-3, 0] = 0; ok = np.linalg.norm(np.cross(lv[lt[:, 1]] - lv[lt[:, 0]], lv[lt[:, 2]] - lv[lt[:, 0]]), axis=1) > 1e-11; lv, ln, lt = corners(lv, lt[ok], 40); q_, i_ = lc.query(lv[lt].mean(1), k=5); u_ = wrap.faces(lv, lt); cl = lab[i_[np.arange(len(i_)), (q_ + .01 * (1 - (hf[i_] * u_[:, None]).sum(2))).argmin(1)]]
         else: lv, ln, lt, cl = shell(v, n, t, lab, hv, ht, n_)
         b = Book(); d = {}; off = np.zeros(len(lt), bool)
         if not light and exh.any(): off = exh[lc.query(lv[lt].mean(1))[1]] & np.isin(cl, (I['Pipe_Steel'], I['Trim_Black'])); kit(name, M, lv, ln, lt, cl, off)
+        if not light and hasattr(M, 'GRIP'):
+            near = lc.query(lv[lt].mean(1))[1]; own = {k_: getattr(M, k_)(a)[near] for k_ in ('exh_stock', 'screen_stock', 'fender_stock') if hasattr(M, k_)}; loose(name, M, lv, ln, lt, cl, own); off = np.any(list(own.values()), 0) if own else off
+            g, s_, p_ = seats(M, hv); w_ = (np.hypot(hv[:, 2] - g[1], hv[:, 1] - g[0]) < .035) & (hv[:, 0] > .2); print('  SEAT', name, 'grip y z', g.round(3), 'x', hv[w_, 0].min().round(3) if w_.any() else '-', 'widest', hv[(np.abs(hv[:, 1] - g[0]) < .12) & (np.abs(hv[:, 2] - g[1]) < .2), 0].max().round(3), 'seat', s_.round(3), 'peg', p_.round(3))
         for i, nm in enumerate(NAMES):
             q = lt[(cl == i) & ~off]
             if not len(q): continue
