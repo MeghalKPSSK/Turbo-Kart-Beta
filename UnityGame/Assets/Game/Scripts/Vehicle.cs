@@ -20,7 +20,7 @@ namespace PMW
             ["car_rebel_gtr"] = Car("car_rebel_gtr", "Rebel GTR", 2.573f, 0.867f, 0.366f, 4.66f, 2.08f, 1.4f, 6, 6, 5, 4, 0x2a5cff),
             ["car_meridian"] = Car("car_meridian", "Meridian Spider", 2.581f, 0.798f, 0.319f, 4.56f, 1.99f, 1.12f, 7, 7, 6, 3, 0xff6a00),
             ["bike_vector"] = Bike("bike_vector", "Vector Trackbike", 1.42f, .31f, 5, 5, 4, 2, 0xc01818), ["bike_solstice"] = Bike("bike_solstice", "Solstice Endurance", 1.45f, .31f, 5, 4, 4, 3, 0xe4e4de), ["bike_wasp"] = Bike("bike_wasp", "Wasp 300", 1.36f, .30f, 3, 4, 6, 2, 0xe6b800), ["bike_phantasm"] = Bike("bike_phantasm", "Phantasm E1", 1.47f, .315f, 6, 5, 4, 2, 0x2a2f86),
-            ["bike_nightjar"] = Bike("bike_nightjar", "Nightjar", 1.41f, .31f, 4, 5, 5, 3, 0xd0461a), ["bike_magpie"] = Bike("bike_magpie", "Magpie Cafe", 1.43f, .31f, 4, 4, 4, 3, 0x1f4d3a), ["bike_driftwood"] = Bike("bike_driftwood", "Driftwood Scrambler", 1.46f, .33f, 3, 4, 5, 4, 0xb06a1c), ["bike_goliath"] = Bike("bike_goliath", "Goliath", 1.66f, .325f, 4, 5, 2, 5, 0x111317) };
+            ["bike_nightjar"] = Bike("bike_nightjar", "Nightjar", 1.41f, .31f, 4, 5, 5, 3, 0x4a14b0), ["bike_magpie"] = Bike("bike_magpie", "Magpie Cafe", 1.43f, .31f, 4, 4, 4, 3, 0x1f4d3a), ["bike_driftwood"] = Bike("bike_driftwood", "Driftwood Scrambler", 1.46f, .33f, 3, 4, 5, 4, 0xb06a1c), ["bike_goliath"] = Bike("bike_goliath", "Goliath", 1.66f, .325f, 4, 5, 2, 5, 0x111317) };
     }
 
     /// A chassis on four ray-cast springs with a friction-limited tyre model, a held-angle handbrake drift and nitro.
