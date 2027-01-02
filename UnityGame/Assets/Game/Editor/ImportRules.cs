@@ -4,6 +4,8 @@ namespace PMW
     /// How Unity should treat the textures the tools in tools/unity write.
     public class ImportRules : AssetPostprocessor
     {
+        /// Music and voices stay packed in memory and are unpacked as they play: a minute of music is 1 MB that way instead of 20.
+        void OnPreprocessAudio() { if (!assetPath.Contains("Resources/Music/") && !assetPath.Contains("Resources/Voice/")) return; var a = (AudioImporter)assetImporter; var q = a.defaultSampleSettings; q.loadType = UnityEngine.AudioClipLoadType.CompressedInMemory; q.compressionFormat = UnityEngine.AudioCompressionFormat.Vorbis; q.quality = .7f; a.defaultSampleSettings = q; }
         void OnPreprocessTexture()
         {
             if (!assetPath.Contains("Assets/Game/Resources/")) return;

@@ -181,6 +181,8 @@ namespace PMW
             if (j.mode == "duel") { var far = my / c.Length; if (told < Script.Duel.Length && far > .1f + .11f * told) { Story.Radio(Script.Duel[told++]); } if (far > .82f && told < 90) { told = 90; Story.Radio(Script.LastCorner); } var v = field.Count > 0 ? field[0] : null; if (v != null && v.hits > 60 && far > .55f) { v.car.Wreck(me, 26); Game.I.Freeze(.5f); Game.I.Shake(1.2f); Career.Flag("end", 2); var r = j.rival; Say("CRASHED OUT"); run = null; field.Clear(); gone.Add((v, Time.time + 14)); Clean(); Stunts.Earn(j.pay[0]); StartCoroutine(After(3.5f, () => Fallen(r, true))); } }
         }
         static IEnumerator After(float s, System.Action then) { yield return new WaitForSeconds(s); then(); }
+        /// For the music: seconds to the start, your place, how many race and how much of it is behind you.
+        public static float ToGo => I && I.run != null && I.run.course != null ? I.startAt - Time.time : 0; public static int Place => I ? I.rank : 1; public static int Field => I ? I.field.Count + 1 : 1; public static float Share => I && I.run != null && I.run.course != null ? I.mine / (float)I.run.course.n : 0; public static string Called => I && I.run != null ? I.run.title ?? "" : "";
         public static bool Racing => I && I.run != null && I.run.mode != "evade";
         /// Before the lights: everybody on the grid is shown, from far and from close, then the camera comes home behind you.
         public static bool Parade => I && I.run != null && I.run.course != null && I.startAt - Time.time > 1.15f;
