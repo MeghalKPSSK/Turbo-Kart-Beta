@@ -226,14 +226,23 @@ namespace PMW
             return true;
         }
         public static readonly string[] Views = { "Close", "Normal", "Far", "Bonnet", "Driver's seat", "Bumper" };
+        /// The speedbreaker: time thickens for a few seconds so that a gap can be threaded. It fills again by going fast.
+        float slow, slowLeft = 1, slowSaid; Image slowBar; GameObject slowView; public static float Slow => I ? I.slow : 0;
+        void Breaker()
+        {
+            if (thaw > 0) return; var k = Keyboard.current; var pad = Gamepad.current; var dt = Time.unscaledDeltaTime; var held = k != null && ControlBindings.IsPressed(k, ControlAction.SlowTime) || pad != null && pad.leftShoulder.isPressed; var can = !Spots.Holding && !Story.On && player.rb.linearVelocity.magnitude > 8 && slowLeft > (slow > 0 ? 0 : .12f); var on = held && can;
+            if (held && !can && slow <= 0 && slowLeft <= .12f && Time.unscaledTime > slowSaid) { slowSaid = Time.unscaledTime + 4; hud.Say("Speedbreaker is filling up"); } if (on && slow <= 0) Sound.Play("nitro_on", .35f, .5f);
+            slowLeft = Mathf.Clamp01(slowLeft + (on ? -dt / 5.5f : dt / (player.rb.linearVelocity.magnitude > 36 ? 13 : 32))); var was = slow; slow = Mathf.MoveTowards(slow, on ? 1 : 0, dt * 5); if (slow > 0 || was > 0) Time.timeScale = Mathf.Lerp(1, .36f, slow);
+            if (!slowView) { slowView = new GameObject("Speedbreaker"); Ui.Canvas(slowView, 425); var rail = Ui.Box(slowView.transform, "Rail", new(.5f, 0), new(0, 46), new(260, 7)); rail.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .55f); var bar = Ui.Box(rail, "Bar", new(0, .5f), Vector2.zero, new(260, 7)); bar.pivot = new(0, .5f); slowBar = bar.gameObject.AddComponent<Image>(); } var show = hud.gameObject.activeSelf && slowLeft < .995f; if (slowView.activeSelf != show) slowView.SetActive(show); slowBar.rectTransform.sizeDelta = new(260 * slowLeft, 7); slowBar.color = Color.Lerp(Ui.Mint, Ui.Pink, slow);
+        }
         bool menuShut; float garageAt; MotionBlur blur; ChromaticAberration bend;
 
         void Update()
         {
             if (!ready) return; if (thaw > 0 && Time.unscaledTime > thaw && !Menu.Open && !Title.Open && !Intro.Playing) { thaw = 0; Time.timeScale = 1; }
-            if (Menu.Open) { hud.gameObject.SetActive(Menu.Choosing); return; }
+            if (Menu.Open || Title.Open) { slow = 0; if (slowView) slowView.SetActive(false); } if (Menu.Open) { hud.gameObject.SetActive(Menu.Choosing); return; }
             if (Intro.Playing || Title.Open) { hud.gameObject.SetActive(false); player.throttle = player.brake = player.steerInput = 0; player.hold = true; return; }
-            if (menuShut) { menuShut = false; return; } Career.Begin();
+            if (menuShut) { menuShut = false; return; } Career.Begin(); Breaker();
             var esc = Keyboard.current; if (!Intro.Playing && !Title.Open && esc != null && (esc.escapeKey.wasPressedThisFrame || esc.mKey.wasPressedThisFrame)) { Menu.Show(esc.mKey.wasPressedThisFrame ? 0 : 2); menuShut = true; return; }
             var k = Keyboard.current; var g = Gamepad.current; var p = player; float a = 0, b = 0, s = 0; bool hand = false, nos = false;
             if (k != null) { if (ControlBindings.IsPressed(k, ControlAction.Accelerate) || k.upArrowKey.isPressed) a = 1; if (ControlBindings.IsPressed(k, ControlAction.Brake) || k.downArrowKey.isPressed) b = 1; s = (ControlBindings.IsPressed(k, ControlAction.SteerRight) || k.rightArrowKey.isPressed ? 1 : 0) - (ControlBindings.IsPressed(k, ControlAction.SteerLeft) || k.leftArrowKey.isPressed ? 1 : 0); hand = ControlBindings.IsPressed(k, ControlAction.Handbrake); nos = ControlBindings.IsPressed(k, ControlAction.Nitro) || k.nKey.isPressed; if (k[ControlBindings.Get(ControlAction.Recover)].wasPressedThisFrame) Recover(); if ((k.cKey.wasPressedThisFrame || k.bKey.wasPressedThisFrame) && !Title.Open) hud.Say("Swap rides at a safe house, garage or dealer"); if (k.pKey.wasPressedThisFrame || k.f9Key.wasPressedThisFrame) if (!Spots.Running || Perf.Testing) { pilot = !pilot; auto = new Pilot(World.Waypoint == null); hud.Say(pilot ? "Look, no hands" : "Got it"); } }

@@ -24,7 +24,7 @@ namespace PMW
     /// Somebody else in the race. Drives the same car by the same rules as the player.
     public class Racer
     {
-        public Vehicle car; public string name; public float skill, finish = -1, hits; public int at; public bool gone; readonly Course c; float off, want, stuck, backing, thinkAt; int tries, began; float lane; public float Done => at * Course.Step;
+        public Vehicle car; public string name; public float skill, finish = -1, hits; /* cameras passed, and the speeds they saw added up */ public int cams; public float total; public int at; public bool gone; readonly Course c; float off, want, stuck, backing, thinkAt; int tries, began; float lane; public float Done => at * Course.Step;
         public Racer(Course course, string ride, string name, float skill, int start, float side, Color? paint = null, int livery = 0)
         {
             c = course; this.name = name; this.skill = skill; at = Mathf.Clamp(start, 0, c.n - 1); off = want = lane = side; began = at; var s = Spec.All[ride].Copy(); var up = Mathf.Clamp(Mathf.RoundToInt((skill - .7f) * 11), 0, 4); s.up = new[] { up, up, up, 2, 2 }; s.name = name; var turn = Quaternion.LookRotation(c.d[at]); var to = c.p[at] + c.Side(at) * side; to.y = City.Height(to.x, to.z) + .35f; if (to.y < c.p[at].y - 2) to.y = c.p[at].y + .35f; car = Vehicle.Create(s, to, turn, paint ?? s.paint, livery, null, null, true); car.hold = true;

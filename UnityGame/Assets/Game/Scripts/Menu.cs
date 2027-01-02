@@ -106,7 +106,7 @@ namespace PMW
             for (var i = 0; i < ControlBindings.Actions.Length; i++)
             {
                 var action = ControlBindings.Actions[i];
-                var rowAt = at - i * 58f;
+                var rowAt = at - i * 52f;
                 Ui.Say(controlsSheet, ControlBindings.Name(action), Ui.Anton, 27, Ui.Paper, Mid, new(-390, rowAt), TextAnchor.MiddleLeft);
                 controlLabels[i] = Ui.Strip(controlsSheet, "tape", KeyText(ControlBindings.Get(action)), Ui.Anton, 24, Ui.Ink, Mid, new(120, rowAt), 0, 220);
                 var index = i;

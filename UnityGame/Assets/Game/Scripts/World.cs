@@ -107,7 +107,8 @@ namespace PMW
         Nitro,
         Recover,
         Camera,
-        Horn
+        Horn,
+        SlowTime
     }
 
     public static class ControlBindings
@@ -115,7 +116,7 @@ namespace PMW
         public static readonly ControlAction[] Actions =
         {
             ControlAction.Accelerate, ControlAction.Brake, ControlAction.SteerLeft, ControlAction.SteerRight,
-            ControlAction.Handbrake, ControlAction.Nitro, ControlAction.Recover, ControlAction.Camera, ControlAction.Horn
+            ControlAction.Handbrake, ControlAction.Nitro, ControlAction.Recover, ControlAction.Camera, ControlAction.Horn, ControlAction.SlowTime
         };
 
         static readonly UnityEngine.InputSystem.Key[] Defaults =
@@ -123,7 +124,7 @@ namespace PMW
             UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.S,
             UnityEngine.InputSystem.Key.A, UnityEngine.InputSystem.Key.D,
             UnityEngine.InputSystem.Key.Space, UnityEngine.InputSystem.Key.LeftShift,
-            UnityEngine.InputSystem.Key.R, UnityEngine.InputSystem.Key.V, UnityEngine.InputSystem.Key.H
+            UnityEngine.InputSystem.Key.R, UnityEngine.InputSystem.Key.V, UnityEngine.InputSystem.Key.H, UnityEngine.InputSystem.Key.F
         };
 
         public static UnityEngine.InputSystem.Key Get(ControlAction action)
@@ -161,7 +162,7 @@ namespace PMW
             ControlAction.Nitro => "NITRO",
             ControlAction.Recover => "RECOVER",
             ControlAction.Camera => "CHANGE CAMERA",
-            ControlAction.Horn => "HORN",
+            ControlAction.Horn => "HORN", ControlAction.SlowTime => "SPEEDBREAKER",
             _ => action.ToString().ToUpperInvariant()
         };
     }
