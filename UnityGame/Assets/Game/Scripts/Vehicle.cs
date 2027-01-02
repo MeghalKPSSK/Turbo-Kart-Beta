@@ -35,7 +35,7 @@ namespace PMW
     {
         public const float G = 13; public Spec spec; public Rigidbody rb; public float throttle, brake, steerInput; public bool handbrake, boost, hold;
         [System.NonSerialized] public float speed, lateral, slip, nitro = .5f, rpm, driftBlend, health = 1, airTime, steerAngle; public bool nitroOn, drifting, braking, reversing; public int gear = 1, grounded; public Material body; public List<Transform> wheels = new(); public Transform visual;
-        public bool npc; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4], loads = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust, engineSmoke; Nitro flame; public Color smokeColour = new(.86f,.82f,.78f); readonly System.Collections.Generic.HashSet<string> shed = new(); readonly System.Collections.Generic.Dictionary<string,(Vector3 pos,Vector3 scale)> straight = new(); float bent; float dirt; readonly List<Skin> crumple = new(); bool sectional; class Skin { public MeshFilter mf; public Mesh mesh; public Vector3[] orig, normal, v, n; }; public bool offRoad; public float offRoadMix, mudMix; public float Hold => Sky.Grip * (1 - (.20f + .10f * Sky.Soak) * mudMix); ParticleSystem spray;
+        public bool npc; /* how deep in somebody's wake, 0 to 1 */ [System.NonSerialized] public float draft; public System.Action<Collision, float> Hit; readonly Vector3[] mount = new Vector3[4]; readonly float[] spring = new float[4], spin = new float[4], loads = new float[4]; readonly RaycastHit[] hits = new RaycastHit[4]; readonly bool[] on = new bool[4]; readonly TrailRenderer[] marks = new TrailRenderer[4]; ParticleSystem smoke, dust, engineSmoke; Nitro flame; public Color smokeColour = new(.86f,.82f,.78f); readonly System.Collections.Generic.HashSet<string> shed = new(); readonly System.Collections.Generic.Dictionary<string,(Vector3 pos,Vector3 scale)> straight = new(); float bent; float dirt; readonly List<Skin> crumple = new(); bool sectional; class Skin { public MeshFilter mf; public Mesh mesh; public Vector3[] orig, normal, v, n; }; public bool offRoad; public float offRoadMix, mudMix; public float Hold => Sky.Grip * (1 - (.20f + .10f * Sky.Soak) * mudMix); ParticleSystem spray;
         float steer, driftSlip, course, courseRate, nitroTime, stiff, damp, rest = .42f, restAt; Vector3 lastV; static int world; float leanX, leanZ;
         public float Top => spec.Top; float Boost => 1.17f + .012f * spec.up[3];
 
@@ -235,7 +235,7 @@ namespace PMW
             var intent = handbrake && flat > 11 && speed > 0 && grounded >= 2; driftBlend += ((intent ? 1 : 0) - driftBlend) * Mathf.Min(1, (spec.bike ? (intent ? 5 : 3) : intent ? 7 : 4.5f) * dt); if (driftBlend < .004f) driftBlend = 0; var dr = driftBlend;
             var c = Mathf.Atan2(v.x, v.z); if (flat > 4) { var d = Mathf.Repeat(c - course + Mathf.PI, 2 * Mathf.PI) - Mathf.PI; courseRate += (Mathf.Clamp(d / dt, -4, 4) - courseRate) * Mathf.Min(1, dt * 30); } else courseRate *= .9f; course = c;
             var goal = Mathf.Clamp(steerInput, -1, 1); steer = Mathf.MoveTowards(steer, goal, (Mathf.Abs(goal) > Mathf.Abs(steer) ? 7.5f : 11) / (1 + abs / 70) * dt); steerAngle = steer * spec.Steer * Mathf.Max(.14f, 1 / (1 + Mathf.Pow(abs / 34, 1.5f))) * (1 + .18f * dr);
-            var force = m * spec.Accel; var engine = 0f; if (drive > 0) { var x = Mathf.Max(0, speed) / (Top * 1.108f * (nitroOn ? Boost : 1)); engine = force * drive * (x < 1 ? 1 - Mathf.Pow(x, 2.2f) : 0) * (nitroOn ? (1.55f + .06f * spec.up[3]) * (1 + .35f * Mathf.Exp(-nitroTime / .45f)) : 1); } else if (drive < 0) { var x = Mathf.Max(0, -speed) / 15; engine = force * .5f * drive * (x < 1 ? 1 - x * x : 0); }
+            var force = m * spec.Accel; var engine = 0f; if (drive > 0) { var x = Mathf.Max(0, speed) / (Top * 1.108f * (1 + .05f * draft) * (nitroOn ? Boost : 1)); engine = force * drive * (x < 1 ? 1 - Mathf.Pow(x, 2.2f) : 0) * (nitroOn ? (1.55f + .06f * spec.up[3]) * (1 + .35f * Mathf.Exp(-nitroTime / .45f)) : 1); } else if (drive < 0) { var x = Mathf.Max(0, -speed) / 15; engine = force * .5f * drive * (x < 1 ? 1 - x * x : 0); }
             // Springs.
             grounded = 0; float load = 0; System.Array.Clear(loads, 0, loads.Length); var n = Vector3.zero; float lo = 1e9f, hi = -1e9f;
             for (var i = 0; i < 4; i++)
@@ -255,7 +255,7 @@ namespace PMW
                 rb.AddForceAtPosition(h * lf + side * ls, hits[i].point + up * Vector3.Dot(com - hits[i].point, up)); scrub += ls * Vector3.Dot(side, travel);
             }
             if (scrub < 0 && abs > 4) rb.AddForce(travel * -scrub * (dr > 0 ? .9f * dr : handbrake ? 0 : .72f * Mathf.Clamp01((.5f - Mathf.Abs(slip)) / .4f)));
-            rb.AddForce(-v * abs * (.1f * force / (Top * Top))); if (grounded > 0) rb.AddForce(-up * (.45f * m * G / (Top * Top)) * abs * abs);
+            rb.AddForce(-v * abs * (.1f * force / (Top * Top) * (1 - .6f * draft))); if (grounded > 0) rb.AddForce(-up * (.45f * m * G / (Top * Top)) * abs * abs);
             // Balance and steering help.
             var w = rb.angularVelocity; var yaw = Vector3.Dot(w, up);
             if (grounded >= 2)

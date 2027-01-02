@@ -76,7 +76,7 @@ namespace PMW
         }
         public static int Sound { get => Get("sound", 8); set => Set("sound", value); } public static int Mirror { get => Get("mirror", 1); set => Set("mirror", value); } public static int Music { get => Get("music", 6); set => Set("music", value); } public static int Miles { get => Get("miles", 0); set => Set("miles", value); } public static int Cars { get => Get("traffic", 2); set => Set("traffic", value); }
         public static int Camera { get => Get("camera", 1); set => Set("camera", value); } public static int NorthUp { get => Get("north", 0); set => Set("north", value); } public static int Skin { get { MigrateSkinOrder(); return Get("skin", 0); } set { MigrateSkinOrder(); Set("skin", value); } } public static int Quality { get => Get("quality", 2); set => Set("quality", value); }
-        public static int Clock { get => Get("clock", 0); set => Set("clock", value); } public static int Weather { get => Get("weather", 0); set => Set("weather", value); }
+        public static int Look { get => Get("look", 0); set => Set("look", value); } public static int Clock { get => Get("clock", 0); set => Set("clock", value); } public static int Weather { get => Get("weather", 0); set => Set("weather", value); }
         public static float Speed(float mps) => mps * (Miles == 1 ? 2.23694f : 3.6f); public static string Unit => Miles == 1 ? "MPH" : "KM/H";
         public static string Far(float metres) => Miles == 1 ? (metres < 400 ? $"{Mathf.RoundToInt(metres * 1.09361f / 10) * 10} YD" : $"{metres / 1609.34f:0.0} MI") : metres < 1000 ? $"{Mathf.RoundToInt(metres / 10) * 10} M" : $"{metres / 1000:0.0} KM";
         public static float Back => new[] { .8f, 1, 1.35f }[Mathf.Clamp(Camera, 0, 2)]; public static int Fleet => new[] { 0, 18, 38, 52 }[Cars];
@@ -94,7 +94,7 @@ namespace PMW
             var to = Mathf.RoundToInt(2560 * shape); if (Screen.width != 2560 || Screen.height != to) Screen.SetResolution(2560, to, FullScreenMode.FullScreenWindow);
 #endif
         }
-        public static void Apply() { Fit(); if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
+        public static void Apply() { Fit(); Shader.SetGlobalFloat("_Toon", Look); if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
     }
 
     public enum ControlAction

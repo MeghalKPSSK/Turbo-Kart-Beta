@@ -18,7 +18,7 @@ namespace PMW
         void OnDisable() { RenderPipelineManager.beginCameraRendering -= Draw; if (m) Destroy(m); }
         void Draw(ScriptableRenderContext context, Camera c)
         {
-            if (c != cam || Options.Quality == 0) return; var d = -sun.transform.forward; var at = cam.WorldToViewportPoint(cam.transform.position + d * 1000); var seen = at.z > 0 ? Mathf.Clamp01(1.6f - Mathf.Max(Mathf.Abs(at.x - .5f), Mathf.Abs(at.y - .5f))) * Mathf.Clamp01(Vector3.Dot(cam.transform.forward, d) * 2) : 0;
+            if (c != cam || Options.Quality == 0 && Options.Look == 0) return; var d = -sun.transform.forward; var at = cam.WorldToViewportPoint(cam.transform.position + d * 1000); var seen = at.z > 0 ? Mathf.Clamp01(1.6f - Mathf.Max(Mathf.Abs(at.x - .5f), Mathf.Abs(at.y - .5f))) * Mathf.Clamp01(Vector3.Dot(cam.transform.forward, d) * 2) : 0;
             m.SetVector("_SunAt", new Vector4(at.x, at.y, seen, 0)); m.SetVector("_SunDir", d); m.SetVector("_SunTint", sun.color * sun.intensity * .5f); cam.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
         }
     }

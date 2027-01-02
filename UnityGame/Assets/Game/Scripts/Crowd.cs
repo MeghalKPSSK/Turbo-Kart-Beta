@@ -7,7 +7,7 @@ namespace PMW
     {
         public enum Doing { Walk, Stand, Phone, Lean, Sit, Cheer }
         sealed class Kind { public Mesh near, far; public Vector4 hip, knee, shoulder, elbow; public float tall; }
-        sealed class Fellow { public int who; public Vector3 at; public float yaw, speed, phase, run, lane, s; public Doing doing; public Vector4 dress; public Rect block; public int way; public bool fixed_; public Vector3 home; public float homeYaw; }
+        sealed class Fellow { public int who; public Vector3 at; public float yaw, speed, phase, run, lane, s; public Doing doing; public Vector4 dress; public Rect block; public float phase0 = Random.value * 6.28f, turn; public int way; public bool fixed_; public Vector3 home; public float homeYaw; }
         sealed class Lot { public readonly Matrix4x4[] at = new Matrix4x4[Most]; public readonly Vector4[] pose = new Vector4[Most], dress = new Vector4[Most]; public int n; public MaterialPropertyBlock block; }
         const int Most = 120, Walkers = 46; const float Reach_ = 92; static Crowd I; static readonly List<(Vector3 at, float yaw, Doing doing, int who)> posts = new(); static readonly string[] names = { "tee", "hood", "kurta", "anarkali", "denim", "worker" };
         readonly List<Kind> kinds = new(); readonly List<Fellow> walkers = new(), guests = new(); readonly Dictionary<(int, int), List<Fellow>> still = new(); readonly Lot[] near = new Lot[6], far = new Lot[6]; Material mat; int seen; readonly Plane[] view = new Plane[6]; public static int Shown { get; private set; }
@@ -63,8 +63,10 @@ namespace PMW
         void Show(Fellow f, Vector3 cam)
         {
             var d = (f.at - cam).sqrMagnitude; if (d > Reach_ * Reach_) return; var mid = f.at + Vector3.up; var close = d < 26 * 26; foreach (var p in view) if (p.GetDistanceToPoint(mid) < (close ? -6 : -1.4f)) return; var l = (close ? near : far)[f.who]; if (l.n >= Most) return;
-            var walking = f.doing == Doing.Walk && f.speed > 0 || f.run > 0; l.at[l.n] = Matrix4x4.TRS(f.at, Quaternion.Euler(0, f.yaw, 0), Vector3.one * (.96f + (f.phase * 7 % 1) * 0 + (f.dress.w % 5) * .018f)); l.pose[l.n] = new Vector4(walking ? 0 : (int)(f.doing == Doing.Walk ? Doing.Stand : f.doing), f.phase, walking ? Mathf.Clamp01(f.run * 1.4f) : 0, 0); l.dress[l.n] = f.dress; l.n++; Shown++;
+            var walking = f.doing == Doing.Walk && f.speed > 0 || f.run > 0; l.at[l.n] = Matrix4x4.TRS(f.at, Quaternion.Euler(0, f.yaw, 0), Vector3.one * (.96f + (f.phase * 7 % 1) * 0 + (f.dress.w % 5) * .018f)); l.pose[l.n] = new Vector4(walking ? 0 : (int)(f.doing == Doing.Walk ? Doing.Stand : f.doing), f.phase, walking ? Mathf.Clamp01(f.run * 1.4f) : 0, Mathf.Floor(Mathf.Repeat(f.phase0 * 13.7f, 7)) + Turn(f)); l.dress[l.n] = f.dress; l.n++; Shown++;
         }
+        /// Heads follow a car that comes near, as far as a neck goes; otherwise they look about. 0 to .9, straight ahead in the middle.
+        float Turn(Fellow f) { var p = Game.I.player; var to = p.transform.position - f.at; var d = to.magnitude; var want = Mathf.Sin(Time.time * .37f + f.phase0 * 5) * 22; if (d < 24 && p.speed > 5) { var a = Mathf.DeltaAngle(f.yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg); if (Mathf.Abs(a) < 120) want = Mathf.Clamp(a, -72, 72); } f.turn = Mathf.MoveTowards(f.turn, want, Time.deltaTime * 210); return .45f + f.turn / 90 * .44f; }
         void Draw(Lot l, Mesh m, bool shade) { if (l.n == 0) return; l.block.SetVectorArray("_Pose", l.pose); l.block.SetVectorArray("_Dress", l.dress); var rp = new RenderParams(mat) { camera = Game.I.cam, matProps = l.block, shadowCastingMode = shade ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, renderingLayerMask = 1, worldBounds = new Bounds(Game.I.cam.transform.position, Vector3.one * 260) }; Graphics.RenderMeshInstanced(rp, m, 0, l.at, l.n); }
     }
 }
