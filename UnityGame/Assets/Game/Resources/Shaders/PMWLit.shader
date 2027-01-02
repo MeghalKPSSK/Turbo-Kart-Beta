@@ -9,7 +9,7 @@ Shader "PMW/Lit"
         _Metal("Metal", Float) = 0 _Smooth("Smoothness", Float) = .4 _UseAlpha("Smoothness from alpha", Float) = 0 _BumpAmount("Bump", Float) = 0 _Shape("Bump holds the full model's own directions", Float) = 0
         _Cut("Cutoff", Float) = 0 _Macro("Variation", Float) = 0 _Wet("Wet", Float) = 0 _Kind("Kind", Float) = 0
         _Paint("Paint", Color) = (1,.4,.1,1) _Paint2("Second paint", Color) = (1,1,1,1) _Livery("Livery", Float) = 0 _Matte("Matte", Float) = 0 _Head("Head lamps", Float) = 0 _Tail("Tail lamps", Float) = 0
-        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Mud("Mud road", Float) = 0 _Soft("Lit as a whole crown", Float) = 0 _Near("Hidden nearer than", Float) = 0 _WoodST("Woods place", Vector) = (0,0,0,0) _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 _Line("Two-tone cut into the sheet", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
+        _Height("Relief", 2D) = "white" {} _Parallax("Relief depth", Float) = 0 _Dirt("Dirt", Float) = 0 _Land("Land", Float) = 0 _Area("Area", 2D) = "white" {} _AreaST("Area place", Vector) = (1,1,0,0) _Baked("Baked shade", Float) = 0 _Skin("Skin", Float) = 0 _Mud("Mud road", Float) = 0 _Soft("Lit as a whole crown", Float) = 0 _Near("Hidden nearer than", Float) = 0 _WoodST("Woods place", Vector) = (0,0,0,0) _Burnt("Heat colours", Float) = 0 _Pearl("Pearl", Float) = 0 _Flake("Flake", Float) = 0 _Lamp("Lamp colour", Color) = (1,.94,.84,1) _Film("Window film", Color) = (0,0,0,1) _Bias("Depth bias", Float) = 0 _Facade("Facade windows", Float) = 0 _Clear("Clearcoat paint", Float) = 0 _Line("Two-tone cut into the sheet", Float) = 0 _Dress("Clothes to dye, middle brightness of jacket", Float) = 0 _Dress2("and of trousers", Float) = 0 [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
     SubShader
     {
@@ -24,7 +24,7 @@ Shader "PMW/Lit"
         CBUFFER_START(UnityPerMaterial)
         #include "PMWGust.hlsl"
         TEXTURE2D(_Pools); SAMPLER(sampler_Pools); TEXTURE2D(_Tread); SAMPLER(sampler_Tread); float4 _TreadAt;
-        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
+        float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape, _Dress, _Dress2;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
         float _CardNear, _Soak, _Drops;       // how wet the world is, and whether it is still coming down
@@ -143,6 +143,11 @@ Shader "PMW/Lit"
                 float3 n = normalize(i.n); if (!front) n = -n;
                 float sunk = 1; if (_Parallax > 0) i.uv = relief(i, n, sunk);
                 float4 m = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                if (_Dress > 0)        // the sheet of a dressed figure: jacket, trousers and skin, each dyed without losing its seams and creases
+                {
+                    float3 wear = SAMPLE_TEXTURE2D(_Area, sampler_Area, i.uv).rgb; float lum = dot(m.rgb, float3(.3, .59, .11));
+                    m.rgb = lerp(m.rgb, _Paint.rgb * clamp(lum / _Dress, .35, 1.9) * .62, wear.r * _Paint.a); m.rgb = lerp(m.rgb, _Paint2.rgb * clamp(lum / _Dress2, .35, 1.9) * .62, wear.g * _Paint2.a); m.rgb = lerp(m.rgb, saturate(m.rgb * _Film.rgb), wear.b * _Film.a);
+                }
                 SurfaceData s = (SurfaceData)0; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0, 0, 1);
                 if (_Kind > .5)
                 {

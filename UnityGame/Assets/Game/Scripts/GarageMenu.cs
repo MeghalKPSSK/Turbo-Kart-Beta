@@ -39,7 +39,7 @@ namespace PMW
                 Ui.Refit(title, Spots.Visiting == "safe" ? "PICK YOUR RIDE" : "CHANGE RIDES AT A SAFE HOUSE"); Aim(38, 10, 1, .55f, 0); return;
             }
             var l = Here; if (l.Count == 0) { Ui.Refit(title, "NOTHING HERE FOR THIS ONE"); return; } slot = Mathf.Clamp(slot, 0, l.Count - 1); for (var i = 0; i < (Garage.Groups[group] == "REPAIR" ? 0 : l.Count); i++) { var k = i; var t = Slip(side, i == slot ? "yellow" : "black", l[i].name, 24, TL, new(390, -190 - i * 58), i % 2 == 0 ? -.6f : .6f, 236, () => { slot = k; typing = false; Draw(); }); if (i == slot) t.color = Ui.Ink; }
-            var z = l[slot]; Aim(z.yaw, z.pitch, z.dist, z.high, z.along); Tray(z);
+            var z = l[slot]; if (z.group == "YOU" && !s.bike) { Aim(z.yaw, 2, z.id == "tone" ? .17f : .34f, z.high, 2.75f); wantSide = -2.05f; } /* look at the man, not at his car */ else Aim(z.yaw, z.pitch, z.dist, z.high, z.along); Tray(z);
         }
         void Take(string id) { if (id == Id) { Sound.Play("lost", .4f); Ui.Refit(title, "YOU CAME IN THIS ONE"); return; } var why = Career.Locked(id) ?? (Spots.Visiting != "safe" ? "CHANGE RIDES AT A SAFE HOUSE" : null); if (why != null) { Sound.Play("lost", .5f); Ui.Refit(title, why); return; } var at = Game.I.player.transform; Game.I.Drive(id, at.position, at.rotation); if (id.StartsWith("bike_")) PlayerPrefs.SetString("nlr.s.bike", id); Draw(); }
         /// After the story: who is driving. Arjun has the cars, Dev has the bikes.
@@ -67,7 +67,7 @@ namespace PMW
         {
             var own = Garage.Owned(Id, z.id); if (k > own + 1) { Ui.Refit(title, $"{Garage.Levels[own + 1].ToUpperInvariant()} COMES FIRST"); return; } if (k > own && !Career.OnShelf(z, k)) { Sound.Play("lost", .5f); Ui.Refit(title, Career.Shelf(z, k)); return; } if (k == own + 1) { if (!Stunts.Spend(Garage.Prices[k])) { Sound.Play("lost", .5f); Ui.Refit(title, $"YOU NEED {Garage.Prices[k] - Stunts.Rep:N0} MORE REP"); return; } Garage.Set(Id, z.id + "own", k.ToString()); } Garage.Set(Id, z.id, k.ToString()); Garage.Fit(Game.I.player); Sound.Play("wrench", .8f); if (z.id == "up1") revAt = Time.unscaledTime; Draw();
         }
-        float revAt = -9; void Aim(float y, float p, float d, float h, float a) { var s = Game.I.player.spec; wantYaw = y; wantPitch = p; wantDist = d * (s.bike ? 4.3f : 6.3f); wantHigh = h * (s.bike ? .82f : 1); wantAlong = a * (s.bike ? .55f : 1); touched = Time.unscaledTime; }
+        float revAt = -9, wantSide, beside; void Aim(float y, float p, float d, float h, float a) { wantSide = 0; var s = Game.I.player.spec; wantYaw = y; wantPitch = p; wantDist = d * (s.bike ? 4.3f : 6.3f); wantHigh = h * (s.bike ? .82f : 1); wantAlong = a * (s.bike ? .55f : 1); touched = Time.unscaledTime; }
         void Shop(Mouse mouse, Keyboard k)
         {
             if (typing && k != null)
@@ -95,8 +95,8 @@ namespace PMW
         /// The camera while the garage is open. It stays inside the walls.
         public static void Look(Transform cam, Transform car, bool bike)
         {
-            var i = I; var dt = Mathf.Min(.05f, Time.unscaledDeltaTime); if (i.group == 0 && Time.unscaledTime - i.touched > 3) i.wantYaw += dt * 9; var k = 1 - Mathf.Exp(-5.5f * dt); i.yaw = Mathf.LerpAngle(i.yaw, i.wantYaw, k); i.pitch = Mathf.Lerp(i.pitch, i.wantPitch, k); i.dist = Mathf.Lerp(i.dist, i.wantDist, k); i.high = Mathf.Lerp(i.high, i.wantHigh, k); i.along = Mathf.Lerp(i.along, i.wantAlong, k);
-            var floor = car.position + Vector3.up * .0f; var frame = Quaternion.Euler(0, car.eulerAngles.y, 0); var aim = new Vector3(0, i.high, i.along); var at = aim + Quaternion.Euler(-i.pitch, i.yaw, 0) * new Vector3(0, 0, i.dist); at.x = Mathf.Clamp(at.x, -6.2f, 6.2f); at.z = Mathf.Clamp(at.z, -7.9f, 7.9f); at.y = Mathf.Clamp(at.y, .16f, 3.6f); cam.position = floor + frame * at; cam.rotation = Quaternion.LookRotation(frame * (aim - at)); cam.position -= cam.right * (i.dist * .075f); cam.position -= cam.up * (i.dist * .045f); Zoom = 42;
+            var i = I; var dt = Mathf.Min(.05f, Time.unscaledDeltaTime); if (i.group == 0 && Time.unscaledTime - i.touched > 3) i.wantYaw += dt * 9; var k = 1 - Mathf.Exp(-5.5f * dt); i.yaw = Mathf.LerpAngle(i.yaw, i.wantYaw, k); i.pitch = Mathf.Lerp(i.pitch, i.wantPitch, k); i.dist = Mathf.Lerp(i.dist, i.wantDist, k); i.high = Mathf.Lerp(i.high, i.wantHigh, k); i.along = Mathf.Lerp(i.along, i.wantAlong, k); i.beside = Mathf.Lerp(i.beside, i.wantSide, k);
+            var floor = car.position + Vector3.up * .0f; var frame = Quaternion.Euler(0, car.eulerAngles.y, 0); var aim = new Vector3(i.beside, i.high, i.along); var at = aim + Quaternion.Euler(-i.pitch, i.yaw, 0) * new Vector3(0, 0, i.dist); at.x = Mathf.Clamp(at.x, -6.2f, 6.2f); at.z = Mathf.Clamp(at.z, -7.9f, 7.9f); at.y = Mathf.Clamp(at.y, .16f, 3.6f); cam.position = floor + frame * at; cam.rotation = Quaternion.LookRotation(frame * (aim - at)); cam.position -= cam.right * (i.dist * .075f); cam.position -= cam.up * (i.dist * .045f); Zoom = 42;
         }
     }
 }
