@@ -84,7 +84,14 @@ namespace PMW
         public static float Scale => new[] { .8f, 1, 1 }[Mathf.Clamp(Quality, 0, 2)];
         /// The upscaler costs 2 to 3 ms even when there is nothing to enlarge, so it only runs below full size; at full size PMWAir does the sharpening.
         public static UnityEngine.Rendering.Universal.UpscalingFilterSelection Filter(float scale) { var full = scale > .995f; Shader.SetGlobalFloat("_Crisp", full ? 1 : 0); return full ? UnityEngine.Rendering.Universal.UpscalingFilterSelection.Linear : UnityEngine.Rendering.Universal.UpscalingFilterSelection.FSR; }
-        public static void Apply() { if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
+        /// Very dense screens are drawn at most 2560 wide and left to the system to enlarge: the last step to full density costs a third more and shows almost nothing.
+        static void Fit()
+        {
+#if !UNITY_EDITOR
+            var d = Display.main; int w = d.systemWidth, h = d.systemHeight; if (!Screen.fullScreen || w <= 2560) return; var to = Mathf.RoundToInt(h * 2560f / w / 2) * 2; if (Screen.width != 2560 || Screen.height != to) Screen.SetResolution(2560, to, FullScreenMode.FullScreenWindow);
+#endif
+        }
+        public static void Apply() { Fit(); if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset rp) { var q = Mathf.Clamp(Quality, 0, 2); rp.renderScale = Scale * Perf.Cut; rp.msaaSampleCount = new[] { 2, 4, 4 }[q]; rp.supportsCameraOpaqueTexture = false; /* nothing reads it */ rp.upscalingFilter = Filter(rp.renderScale); rp.fsrOverrideSharpness = true; rp.fsrSharpness = .85f; rp.shadowDistance = new[] { 80, 120, 150 }[q]; } }
     }
 
     public enum ControlAction
