@@ -21,8 +21,11 @@ namespace PMW
         public static readonly List<Vector3> Way = new(); static readonly List<(int at, int side)> turns = new(); static readonly List<float> run = new(); static int done; static float againAt; static Vector3 goal; static bool fixed_; public static int Done => done;
         public static void Go(Vector2? to, string name = null) { Waypoint = to; WaypointName = name; if (to == null) { Way.Clear(); turns.Clear(); Route.Clear(); return; } goal = ToGame(to.Value); fixed_ = false; Plan(); }
         /// Along this line and no other: round a race track.
-        public static void Follow(List<Vector3> way, string name) { Waypoint = ToMap(way[^1]); WaypointName = name; goal = way[^1]; fixed_ = true; Way.Clear(); Way.AddRange(way); Sum(); }
-        static void Sum() { done = 0; againAt = Time.unscaledTime + 1.5f; run.Clear(); var d = 0f; for (var i = 0; i < Way.Count; i++) { if (i > 0) d += Flat(Way[i], Way[i - 1]); run.Add(d); } Route.Clear(); turns.RemoveAll(t => t.at >= Way.Count || fixed_); var last = -99f; for (var i = 0; i < Way.Count; i++) if (i == Way.Count - 1 || run[i] - last > 30) { last = run[i]; Route.Add(ToMap(Way[i])); } }
+        public static void Follow(List<Vector3> way, string name) {
+            Waypoint = ToMap(way[^1]); WaypointName = name; goal = way[^1]; fixed_ = true; Way.Clear(); Way.AddRange(way); turns.Clear(); Sum();
+            for (var i = 2; i < way.Count - 3; i++) { Vector3 a = way[i] - way[i - 2], b = way[i + 3] - way[i + 1]; a.y = b.y = 0; var turn = Vector3.SignedAngle(a, b, Vector3.up); if (Mathf.Abs(turn) > 48) { turns.Add((i, turn > 0 ? 1 : -1)); i += 5; } }
+        }
+        static void Sum() { done = 0; againAt = Time.unscaledTime + 1.5f; run.Clear(); var d = 0f; for (var i = 0; i < Way.Count; i++) { if (i > 0) d += Flat(Way[i], Way[i - 1]); run.Add(d); } Route.Clear(); turns.RemoveAll(t => t.at >= Way.Count); var last = -99f; for (var i = 0; i < Way.Count; i++) if (i == Way.Count - 1 || run[i] - last > 30) { last = run[i]; Route.Add(ToMap(Way[i])); } }
         static void Plan()
         {
             var t = Game.I.player.transform; Island.I.Way(t.position, t.forward, goal, Way, turns); Sum();
