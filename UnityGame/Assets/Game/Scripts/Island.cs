@@ -61,6 +61,7 @@ namespace PMW
             Trunks(me); Regrow(me);
         }
         /// The trees you could hit are solid, and the closest few are the real thing rather than a picture.
+        public void Pictures(bool on) { foreach (var t in tiles) if (t.wood) t.wood.GetComponent<MeshRenderer>().enabled = on; }
         void Trunks(Vector3 me)
         {
             close.Clear(); if (Out(me.x, me.z) > 20) foreach (var t in Round(me, 1)) if (Mathf.Abs(t.mid.x - me.x) < Size / 2 + 70 && Mathf.Abs(t.mid.z - me.z) < Size / 2 + 70) foreach (var k in t.trees) { if (fallen.ContainsKey(k)) continue; float x = trees[k * 4] - me.x, z = trees[k * 4 + 2] - me.z, d = x * x + z * z; if (d < 4900) close.Add((d, k)); } close.Sort((a, b) => a.d.CompareTo(b.d));

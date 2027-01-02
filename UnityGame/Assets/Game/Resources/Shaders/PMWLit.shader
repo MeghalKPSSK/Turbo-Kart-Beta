@@ -25,7 +25,7 @@ Shader "PMW/Lit"
         float4 _Color, _Emit, _Paint, _Paint2, _AreaST, _Lamp, _Film, _WoodST; float _Mud, _Soft, _Near, _Facade, _Baked, _Skin, _Burnt, _Pearl, _Flake, _Parallax, _Dirt, _Land, _Scale, _Metal, _Smooth, _UseAlpha, _BumpAmount, _Cut, _Macro, _Wet, _Kind, _Livery, _Matte, _Head, _Tail, _Bias, _Cull, _Clear, _Line, _Shape;
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex); TEXTURE2D(_Glow); SAMPLER(sampler_Glow); TEXTURE2D(_Bump); SAMPLER(sampler_Bump); TEXTURE2D(_Area); SAMPLER(sampler_Area); TEXTURE2D(_Height); SAMPLER(sampler_Height);
-        float _Soak, _Drops;       // how wet the world is, and whether it is still coming down
+        float _CardNear, _Soak, _Drops;       // how wet the world is, and whether it is still coming down
         struct A { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float4 col : COLOR; float3 at : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float2 uv1 : TEXCOORD3; float3 os : TEXCOORD4; float fog : TEXCOORD5; float4 col : TEXCOORD6; UNITY_VERTEX_INPUT_INSTANCE_ID };
         V vert(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); o.ws = TransformObjectToWorld(i.p.xyz); if (_Cut > 0) { float w = sin(_Time.y * 1.7 + o.ws.x * .35 + o.ws.z * .27) * .05 + sin(_Time.y * 4.3 + o.ws.x * 1.3 + o.ws.y) * .022; o.ws.xz += w * float2(1, .6); }   // leaves in the wind
@@ -34,7 +34,7 @@ Shader "PMW/Lit"
         {
             #if defined(_CUTOUT)    // leaves and stickers only: a shader that can throw pixels away stops the graphics card skipping what is hidden
             clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cut);
-            if (_Near > 0) clip(distance(i.ws.xz, _WorldSpaceCameraPos.xz) - _Near - 9 * InterleavedGradientNoise(i.cs.xy, 0));     // the picture of a tree steps aside for the tree
+            if (_Near > 0 && _CardNear > 0) clip(distance(i.ws.xz, _WorldSpaceCameraPos.xz) - _CardNear - 9 * InterleavedGradientNoise(i.cs.xy, 0));     // the picture of a tree steps aside for the tree
             #endif
         }
         ENDHLSL

@@ -92,9 +92,13 @@ namespace PMW
                 var px = Mathf.Clamp(me.x, i * Cell, (i + 1) * Cell) - me.x; var pz = Mathf.Clamp(me.z, j * Cell, (j + 1) * Cell) - me.z; if (px * px + pz * pz > low * low || Deep((i + .5f) * Cell, (j + .5f) * Cell) < .05f) continue;
                 foreach (var t in Floor(i, j)) { var d = Mathf.Sqrt((t.p.x - me.x) * (t.p.x - me.x) + (t.p.z - me.z) * (t.p.z - me.z)); if (d > low || !Seen(t.p, 2.5f)) continue; var b = under[t.kind]; if (b.n >= 1023) continue; var g = Mathf.Clamp01((low - d) / 9); var m = t.m; if (g < 1) for (var c = 0; c < 3; c++) m.SetColumn(c, m.GetColumn(c) * g); b.at[b.n++] = m; }      // they rise out of the ground rather than pop up
             }
-            foreach (var b in tree) Draw(b); foreach (var b in under) Draw(b); if (Time.time > solidAt) { solidAt = Time.time + .2f; Solids(); } Shafts(cam, me, woods);
+            for (var k = 0; k < 3; k++) for (var q = 0; q < 3; q++) if ((Hide & 1 << q) == 0) Draw(tree[k, q]); if ((Hide & 8) == 0) foreach (var b in under) Draw(b); if (Time.time > solidAt) { solidAt = Time.time + .2f; Solids(); } Shafts(cam, me, woods);
         }
-        void Draw(Batch b) { if (b.n == 0) return; Drawn += b.n; var rp = new RenderParams { layer = 0, renderingLayerMask = 1, shadowCastingMode = b.shade, receiveShadows = true, worldBounds = new Bounds(Camera.main.transform.position, Vector3.one * 320) }; for (var k = 0; k < b.mats.Length; k++) { rp.material = b.mats[k]; Graphics.RenderMeshInstanced(rp, b.mesh, k, b.at, b.n); } }
+        /// For measuring: 1 near trees, 2 middle, 4 far, 8 undergrowth, 16 their shadows.
+        public static int Hide; void OnEnable() => RenderPipelineManager.beginCameraRendering += Step; void OnDisable() => RenderPipelineManager.beginCameraRendering -= Step;
+        /// Only your own view swaps the pictures of trees for real ones; the mirror and the reflections keep the pictures all the way in.
+        void Step(ScriptableRenderContext c, Camera cam) => Shader.SetGlobalFloat("_CardNear", cam == Camera.main ? Far - 7 : 0);
+        void Draw(Batch b) { if (b.n == 0) return; Drawn += b.n; var rp = new RenderParams { camera = Camera.main, layer = 0, renderingLayerMask = 1, shadowCastingMode = (Hide & 16) != 0 ? ShadowCastingMode.Off : b.shade, receiveShadows = true, worldBounds = new Bounds(Camera.main.transform.position, Vector3.one * 320) }; for (var k = 0; k < b.mats.Length; k++) { rp.material = b.mats[k]; Graphics.RenderMeshInstanced(rp, b.mesh, k, b.at, b.n); } }
         /// The rocks, logs and stumps you could actually hit are solid.
         void Solids()
         {
