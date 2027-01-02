@@ -149,7 +149,7 @@ namespace PMW
 
         static SaveData Capture(string name)
         {
-            var game = Game.I;
+            var game = Game.I; if (game) game.Note();      // a crash is not undone by leaving and coming back
             var vehicle = game && game.player ? game.player : null;
             var transform = vehicle ? vehicle.transform : null;
             var at = transform ? transform.position : Vector3.zero;
@@ -213,7 +213,7 @@ namespace PMW
         public static void Restore(SaveData data)
         {
             if (data == null || data.entries == null) return;
-            var allowed = ProfileKeys();
+            Game.Loading = true; var allowed = ProfileKeys();
             foreach (var key in ProfileKeys())
                 if (!GlobalSettings.Contains(key)) PlayerPrefs.DeleteKey(key);
 
@@ -242,6 +242,7 @@ namespace PMW
 
         public static void NewGame()
         {
+            Game.Loading = true;
             foreach (var key in ProfileKeys())
             {
                 if (GlobalSettings.Contains(key)) continue;
